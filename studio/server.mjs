@@ -144,7 +144,7 @@ const bg = (p, fn) => { if (busy.has(p.id)) throw new Error("this project is bus
 // Live progress: a turn waits for Qwen's whole reply (the first one writes the app, 10-20 minutes),
 // so read llama.cpp's /slots every 4 s and tell open pages how far the writing has got. Not saved.
 const SLOTS = (process.env.PROOFBOX_LOCAL_URL ?? "http://127.0.0.1:8114/v1/chat/completions").replace(/\/v1\/.*$/, "/slots");
-let lastTok = 0, lastAt = Date.now();
+let lastTok = 0, lastAt = Date.now(), lastWriting = null;
 setInterval(async () => {
   if (!busy.size) return;
   try {
@@ -152,6 +152,7 @@ setInterval(async () => {
     const on = slots.filter((x) => x.is_processing), tokens = on.reduce((n, x) => n + (x.next_token?.[0]?.n_decoded ?? 0), 0);
     const now = Date.now(), tps = tokens >= lastTok ? Math.round(((tokens - lastTok) * 1000) / (now - lastAt)) : null; lastTok = tokens; lastAt = now;
     const ev = { type: "writing", tokens, replies: on.length, jobs: busy.size, tps, t: now };
+    lastWriting = ev;
     for (const id of busy) for (const r of streams.get(id) ?? []) r.write(`data: ${JSON.stringify(ev)}\n\n`);
   } catch {}
 }, 4000);
@@ -182,6 +183,8 @@ http.createServer(async (req, res) => {
       if (act === "events") {
         res.writeHead(200, { "content-type": "text/event-stream", "cache-control": "no-cache", connection: "keep-alive" });
         for (const ev of p.events ?? []) res.write(`data: ${JSON.stringify(ev)}\n\n`);
+        // A page that opens mid-turn sees how far Qwen has got at once, not after the next poll.
+        if (busy.has(p.id) && lastWriting) res.write(`data: ${JSON.stringify(lastWriting)}\n\n`);
         if (!streams.has(p.id)) streams.set(p.id, new Set()); streams.get(p.id).add(res);
         req.on("close", () => streams.get(p.id)?.delete(res)); return;
       }
