@@ -38,7 +38,8 @@ const busy = new Set();
 const ctl = new Map(); // id -> AbortController for a running build
 function emit(p, ev) {
   ev.t = Date.now();
-  if (!["file"].includes(ev.type)) { p.events = [...(p.events ?? []).slice(-400), ev]; }
+  // Saved with every event, so a reload replays exactly what happened (it used to lag until the next status change).
+  if (!["file"].includes(ev.type)) { p.events = [...(p.events ?? []).slice(-400), ev]; save(p); }
   for (const r of streams.get(p.id) ?? []) r.write(`data: ${JSON.stringify(ev)}\n\n`);
 }
 const status = (p, s, extra = {}) => { p.status = s; Object.assign(p, extra); save(p); emit(p, { type: "status", status: s, pending: p.pending ?? null }); };
