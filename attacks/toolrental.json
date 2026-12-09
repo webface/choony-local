@@ -1,0 +1,309 @@
+{
+ "steps": [
+  {
+   "label": "Borrow without signing in",
+   "as": null,
+   "cmd": "BorrowTool",
+   "body": {
+    "toolId": "drill",
+    "memberId": "x",
+    "from": 1822694400000,
+    "to": 1822953600000,
+    "paidCents": 2400
+   },
+   "expect": 401
+  },
+  {
+   "label": "Member Tom tries to add a tool",
+   "as": "tom",
+   "cmd": "AddTool",
+   "body": {
+    "toolId": "saw",
+    "name": "Free saw",
+    "price": 1,
+    "by": "tom"
+   },
+   "expect": 403
+  },
+  {
+   "label": "Owner adds the drill at CA$8/day",
+   "as": "owner@local.test",
+   "cmd": "AddTool",
+   "body": {
+    "toolId": "drill",
+    "name": "Cordless drill",
+    "price": 800,
+    "by": "me"
+   },
+   "expect": "ok"
+  },
+  {
+   "label": "Owner adds the drill again",
+   "as": "owner@local.test",
+   "cmd": "AddTool",
+   "body": {
+    "toolId": "drill",
+    "name": "Drill 2",
+    "price": 800,
+    "by": "me"
+   },
+   "expect": "refused:AlreadyAdded"
+  },
+  {
+   "label": "Owner sets a price of 0 (out of range)",
+   "as": "owner@local.test",
+   "cmd": "AddTool",
+   "body": {
+    "toolId": "free",
+    "name": "Free",
+    "price": 0,
+    "by": "me"
+   },
+   "expect": 400
+  },
+  {
+   "label": "Owner adds the ladder at CA$5/day",
+   "as": "owner@local.test",
+   "cmd": "AddTool",
+   "body": {
+    "toolId": "ladder",
+    "name": "ladder",
+    "price": 500,
+    "by": "me"
+   },
+   "expect": "ok"
+  },
+  {
+   "label": "Owner adds the sander at CA$5/day",
+   "as": "owner@local.test",
+   "cmd": "AddTool",
+   "body": {
+    "toolId": "sander",
+    "name": "sander",
+    "price": 500,
+    "by": "me"
+   },
+   "expect": "ok"
+  },
+  {
+   "label": "Owner adds the saw at CA$5/day",
+   "as": "owner@local.test",
+   "cmd": "AddTool",
+   "body": {
+    "toolId": "saw",
+    "name": "saw",
+    "price": 500,
+    "by": "me"
+   },
+   "expect": "ok"
+  },
+  {
+   "label": "Owner adds the jack at CA$5/day",
+   "as": "owner@local.test",
+   "cmd": "AddTool",
+   "body": {
+    "toolId": "jack",
+    "name": "jack",
+    "price": 500,
+    "by": "me"
+   },
+   "expect": "ok"
+  },
+  {
+   "label": "Mara pays 1 day for a 3-day hire",
+   "as": "mara",
+   "cmd": "BorrowTool",
+   "body": {
+    "toolId": "drill",
+    "memberId": "mara",
+    "from": 1822694400000,
+    "to": 1822953600000,
+    "paidCents": 800
+   },
+   "expect": "refused:WrongAmountPaid"
+  },
+  {
+   "label": "Mara books zero days",
+   "as": "mara",
+   "cmd": "BorrowTool",
+   "body": {
+    "toolId": "drill",
+    "memberId": "mara",
+    "from": 1822953600000,
+    "to": 1822953600000,
+    "paidCents": 0
+   },
+   "expect": "refused:InvalidHire"
+  },
+  {
+   "label": "Mara borrows the drill 3 days for CA$24",
+   "as": "mara",
+   "cmd": "BorrowTool",
+   "body": {
+    "toolId": "drill",
+    "memberId": "mara",
+    "from": 1822694400000,
+    "to": 1822953600000,
+    "paidCents": 2400
+   },
+   "expect": "ok"
+  },
+  {
+   "label": "Tom books the drill on days Mara holds it",
+   "as": "tom",
+   "cmd": "BorrowTool",
+   "body": {
+    "toolId": "drill",
+    "memberId": "tom",
+    "from": 1822867200000,
+    "to": 1823040000000,
+    "paidCents": 1600
+   },
+   "expect": "refused:OverlapClash"
+  },
+  {
+   "label": "Tom books the drill from the day Mara returns it",
+   "as": "tom",
+   "cmd": "BorrowTool",
+   "body": {
+    "toolId": "drill",
+    "memberId": "tom",
+    "from": 1822953600000,
+    "to": 1823126400000,
+    "paidCents": 1600
+   },
+   "expect": "ok"
+  },
+  {
+   "label": "Mara borrows the ladder (2nd tool)",
+   "as": "mara",
+   "cmd": "BorrowTool",
+   "body": {
+    "toolId": "ladder",
+    "memberId": "mara",
+    "from": 1822694400000,
+    "to": 1822867200000,
+    "paidCents": 1000
+   },
+   "expect": "ok"
+  },
+  {
+   "label": "Mara borrows the sander (3rd tool)",
+   "as": "mara",
+   "cmd": "BorrowTool",
+   "body": {
+    "toolId": "sander",
+    "memberId": "mara",
+    "from": 1822694400000,
+    "to": 1822867200000,
+    "paidCents": 1000
+   },
+   "expect": "ok"
+  },
+  {
+   "label": "Mara tries a 4th tool at the same time",
+   "as": "mara",
+   "cmd": "BorrowTool",
+   "body": {
+    "toolId": "saw",
+    "memberId": "mara",
+    "from": 1822780800000,
+    "to": 1822867200000,
+    "paidCents": 500
+   },
+   "expect": "refused:MemberLimit"
+  },
+  {
+   "label": "Tom cancels Mara's ladder hold (forging her name)",
+   "as": "tom",
+   "cmd": "CancelHold",
+   "body": {
+    "toolId": "ladder",
+    "memberId": "Mara (0000)"
+   },
+   "expect": "refused:NotHeld"
+  },
+  {
+   "label": "Tom marks a tool returned (owner only)",
+   "as": "tom",
+   "cmd": "MarkReturned",
+   "body": {
+    "toolId": "drill",
+    "memberId": "x",
+    "by": "tom"
+   },
+   "expect": 403
+  },
+  {
+   "label": "Mara cancels her ladder hold",
+   "as": "mara",
+   "cmd": "CancelHold",
+   "body": {
+    "toolId": "ladder",
+    "memberId": "mara"
+   },
+   "expect": "ok"
+  },
+  {
+   "label": "Mara takes the saw now she holds 2",
+   "as": "mara",
+   "cmd": "BorrowTool",
+   "body": {
+    "toolId": "saw",
+    "memberId": "mara",
+    "from": 1822780800000,
+    "to": 1822867200000,
+    "paidCents": 500
+   },
+   "expect": "ok"
+  },
+  {
+   "label": "Owner retires the jack",
+   "as": "owner@local.test",
+   "cmd": "RetireTool",
+   "body": {
+    "toolId": "jack",
+    "by": "me"
+   },
+   "expect": "ok"
+  },
+  {
+   "label": "Tom borrows the retired jack",
+   "as": "tom",
+   "cmd": "BorrowTool",
+   "body": {
+    "toolId": "jack",
+    "memberId": "tom",
+    "from": 1823212800000,
+    "to": 1823299200000,
+    "paidCents": 500
+   },
+   "expect": "refused"
+  },
+  {
+   "label": "Owner retires the jack again",
+   "as": "owner@local.test",
+   "cmd": "RetireTool",
+   "body": {
+    "toolId": "jack",
+    "by": "me"
+   },
+   "expect": "refused"
+  }
+ ],
+ "races": [
+  {
+   "label": "10 members book the saw for the same 2 days at once",
+   "n": 10,
+   "cmd": "BorrowTool",
+   "body": {
+    "toolId": "saw",
+    "memberId": "me",
+    "from": 1823558400000,
+    "to": 1823731200000,
+    "paidCents": 1000
+   },
+   "winners": 1
+  }
+ ]
+}
