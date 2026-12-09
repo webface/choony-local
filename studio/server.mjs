@@ -1,0 +1,167 @@
+// Choony Local studio: interview -> Qwen4 builds an Alchemy app -> sealed gates -> live preview.
+// Everything runs on this machine. Nothing is sent anywhere except the local model server.
+// node studio/server.mjs   (then open http://127.0.0.1:7788)
+import http from "node:http";
+import fs from "node:fs";
+import path from "node:path";
+import { spawn, execFileSync } from "node:child_process";
+import { randomUUID } from "node:crypto";
+
+const ROOT = path.resolve(path.dirname(new URL(import.meta.url).pathname), "..");
+const DATA = process.env.CHOONY_DATA ?? path.join(ROOT, "data");
+const MODEL = process.env.CHOONY_MODEL ?? "local/qwen4-35b";
+const PORT = Number(process.env.CHOONY_PORT ?? 7788);
+const IMAGE = process.env.CHOONY_IMAGE ?? "choony-local-engine:dev";
+const LLM = process.env.PROOFBOX_LOCAL_URL ?? "http://127.0.0.1:8114/v1/chat/completions";
+fs.mkdirSync(path.join(DATA, "projects"), { recursive: true });
+fs.mkdirSync(path.join(DATA, "jobs"), { recursive: true });
+fs.mkdirSync(path.join(DATA, "apps"), { recursive: true });
+// The engine reads these when it is first imported.
+Object.assign(process.env, { PROOFBOX_MODEL: MODEL, PROOFBOX_BUILD_MODEL: MODEL, PROOFBOX_JOBS: path.join(DATA, "jobs"), PROOFBOX_TEMPLATE: path.join(ROOT, "engine/template"), PROOFBOX_SANDBOX_IMAGE: IMAGE, PROOFBOX_LOCAL_URL: LLM });
+const E = (f) => import(path.join(ROOT, "engine/runner/src", f));
+const { grillStep, questionFromBreak } = await E("grill.mjs");
+const { build } = await E("build.mjs");
+const { makeJob } = await E("workspace.mjs");
+const { usage } = await E("model.mjs");
+
+// ---------- projects ----------
+const file = (id) => path.join(DATA, "projects", id + ".json");
+const load = (id) => (/^[a-z0-9]{8}$/.test(id) && fs.existsSync(file(id)) ? JSON.parse(fs.readFileSync(file(id), "utf8")) : null);
+const save = (p) => { p.updated = Date.now(); fs.writeFileSync(file(p.id), JSON.stringify(p, null, 1)); return p; };
+const list = () => fs.readdirSync(path.join(DATA, "projects")).filter((f) => f.endsWith(".json")).map((f) => JSON.parse(fs.readFileSync(path.join(DATA, "projects", f), "utf8"))).sort((a, b) => b.created - a.created);
+const summary = (p) => ({ id: p.id, brief: p.brief, title: p.ui?.brand?.name ?? null, status: p.status, created: p.created, decisions: p.decisions.length, preview: p.preview?.url ?? null, stats: p.stats ?? null });
+
+// ---------- live events (SSE) ----------
+const streams = new Map(); // id -> Set(res)
+const busy = new Set();
+function emit(p, ev) {
+  ev.t = Date.now();
+  if (!["file"].includes(ev.type)) { p.events = [...(p.events ?? []).slice(-400), ev]; }
+  for (const r of streams.get(p.id) ?? []) r.write(`data: ${JSON.stringify(ev)}\n\n`);
+}
+const status = (p, s, extra = {}) => { p.status = s; Object.assign(p, extra); save(p); emit(p, { type: "status", status: s, pending: p.pending ?? null }); };
+
+// ---------- interview ----------
+async function ask(p, lastAnswer) {
+  emit(p, { type: "thinking", what: lastAnswer ? "writing the rule and the next question" : "reading the brief" });
+  const t0 = Date.now();
+  const s = await grillStep({ brief: p.brief, decisions: p.decisions.filter((d) => d.id !== lastAnswer?.id), lastAnswer });
+  p.stats = { ...(p.stats ?? {}), grillMs: (p.stats?.grillMs ?? 0) + Date.now() - t0, questions: p.decisions.length + (s.next ? 1 : 0) };
+  if (s.rule && lastAnswer) Object.assign(lastAnswer, { story: s.rule.story, always: s.rule.always, refusal: s.rule.refusal, kind: s.rule.kind === "setup" ? "setup" : "rule" });
+  if (lastAnswer) emit(p, { type: "rule", id: lastAnswer.id, story: lastAnswer.story, always: lastAnswer.always, kind: lastAnswer.kind });
+  p.pending = s.done || !s.next || p.decisions.length >= 10 ? null : { ...s.next, n: p.decisions.length + 1 };
+  status(p, p.pending ? "interview" : "ready");
+}
+async function answer(p, text) {
+  const q = p.pending; if (!q) throw new Error("no open question");
+  const d = { id: `d${p.decisions.length + 1}`, branch: q.branch, question: q.question, answer: String(text).slice(0, 600), fromProof: q.fromProof ? true : undefined };
+  p.decisions.push(d); p.pending = null; save(p);
+  emit(p, { type: "answer", id: d.id, question: d.question, answer: d.answer });
+  if (!q.fromProof) return ask(p, d);
+  // Answer to a checker question: settle its rule, then rebuild keeping every earlier rule locked.
+  await ask(p, d); p.pending = null; save(p);
+  return runBuild(p, `The person settled ${d.id} after the prover found a sequence that broke a rule. Change the model and stories so ${d.id} holds and every earlier rule still holds.`);
+}
+const pick = (q) => `${q.options[0].label}: ${q.options[0].detail ?? ""}`;
+async function autoAnswer(p) {
+  while (p.pending) await answer(p, pick(p.pending));
+}
+
+// ---------- build ----------
+async function runBuild(p, followUp) {
+  if (!p.decisions.length) throw new Error("answer at least one question first");
+  status(p, "building");
+  const { dir } = makeJob(followUp ? p.files ?? {} : {});
+  const t0 = Date.now(), u0 = { ...usage };
+  emit(p, { type: "build-start", dir: path.basename(dir), followUp: !!followUp });
+  const res = await build({ dir, brief: p.brief, decisions: p.decisions, followUp, lock: followUp ? p.lock : undefined,
+    emit: (e) => emit(p, e.type === "file" ? { type: "file", path: e.path, content: String(e.content ?? "").slice(0, 20000) } : e) });
+  const ms = Date.now() - t0;
+  const stats = { ...(p.stats ?? {}), builds: (p.stats?.builds ?? 0) + 1, turns: (p.stats?.turns ?? 0) + res.turns, buildMs: (p.stats?.buildMs ?? 0) + ms,
+    tokensOut: (p.stats?.tokensOut ?? 0) + usage.completion - u0.completion, tokensIn: (p.stats?.tokensIn ?? 0) + usage.prompt - u0.prompt, cost: 0 };
+  Object.assign(p, { dir, files: res.files, report: res.report ?? p.report, ui: res.ui ?? p.ui, stats });
+  emit(p, { type: "build-end", status: res.status, turns: res.turns, ms });
+  if (res.status === "green") { status(p, "green"); return startPreview(p).catch((e) => emit(p, { type: "error", msg: "preview: " + e.message })); }
+  if (res.status === "question") {
+    p.lock = res.lock;
+    emit(p, { type: "thinking", what: "turning the broken rule into a question" });
+    const q = await questionFromBreak({ brief: p.brief, decisions: p.decisions, rule: res.rule, story: res.story });
+    p.pending = { ...q, n: p.decisions.length + 1 };
+    return status(p, "interview");
+  }
+  status(p, "stopped");
+}
+
+// ---------- preview (the built app, in a locked-down container on localhost) ----------
+function freePort() { const used = new Set(list().map((x) => x.preview?.port).filter(Boolean)); for (let port = 8901; port < 8999; port++) if (!used.has(port)) return port; throw new Error("no free port"); }
+async function startPreview(p) {
+  if (!p.dir || !fs.existsSync(p.dir)) throw new Error("no build to preview");
+  const app = path.join(DATA, "apps", p.id);
+  fs.rmSync(app, { recursive: true, force: true }); fs.mkdirSync(app, { recursive: true });
+  for (const d of ["src", "server", "ui"]) fs.cpSync(path.join(p.dir, d), path.join(app, d), { recursive: true });
+  fs.copyFileSync(path.join(ROOT, "engine/preview/preview.ts"), path.join(app, "server/preview.ts"));
+  const rules = { title: p.ui?.brand?.name ?? "App", brief: p.brief, rules: p.decisions.map((d) => ({ id: d.id, branch: d.branch, story: d.story, always: d.always, refusal: d.refusal })), ui: p.ui, assets: {},
+    proof: (p.report?.rules ?? []).map((r) => ({ name: r.name, kind: r.kind, standing: r.standing, seen: r.seen, depth: r.depth })) };
+  fs.writeFileSync(path.join(app, "server/rules.json"), JSON.stringify(rules));
+  execFileSync("node", [path.join(app, "server/pack.mjs")]);
+  const port = p.preview?.port ?? freePort(), name = "choony-app-" + p.id;
+  try { execFileSync("docker", ["rm", "-f", name], { stdio: "ignore" }); } catch {}
+  execFileSync("docker", ["run", "-d", "--name", name, "-p", `127.0.0.1:${port}:8899`, "-e", "PORT=8899", "-e", `PREVIEW_OWNER=${process.env.CHOONY_OWNER ?? "owner@local.test"}`,
+    "--user", "65534", "--read-only", "--cap-drop", "ALL", "--security-opt", "no-new-privileges", "--memory", "512m", "--pids-limit", "128",
+    "-v", `${app}/src:/app/template/src:ro`, "-v", `${app}/server:/app/template/server:ro`, "-v", `${app}/ui:/app/template/ui:ro`, "-w", "/app/template", IMAGE, "node", "server/preview.ts"]);
+  for (let i = 0; i < 40; i++) { await new Promise((r) => setTimeout(r, 500)); try { if ((await fetch(`http://127.0.0.1:${port}/manifest.json`)).ok) break; } catch {} }
+  p.preview = { port, url: `http://127.0.0.1:${port}` }; save(p);
+  emit(p, { type: "preview", url: p.preview.url });
+}
+
+// ---------- health ----------
+async function health() {
+  const out = { model: MODEL, llm: LLM };
+  try { const r = await fetch(LLM.replace(/\/v1\/chat\/completions$/, "/health"), { signal: AbortSignal.timeout(3000) }); out.modelServer = r.ok; } catch { out.modelServer = false; }
+  try { execFileSync("docker", ["info"], { stdio: "ignore", timeout: 8000 }); out.docker = true; } catch { out.docker = false; }
+  try { execFileSync("docker", ["image", "inspect", IMAGE], { stdio: "ignore" }); out.image = true; } catch { out.image = false; }
+  out.template = fs.existsSync(path.join(ROOT, "engine/template/node_modules/@alchemy.run/domain"));
+  out.ok = out.modelServer && out.docker && out.image && out.template;
+  return out;
+}
+
+// ---------- http ----------
+const send = (res, code, body, type = "application/json") => { res.writeHead(code, { "content-type": type }); res.end(typeof body === "string" || Buffer.isBuffer(body) ? body : JSON.stringify(body)); };
+const bodyOf = async (req) => { let b = ""; for await (const c of req) b += c; try { return JSON.parse(b || "{}"); } catch { return {}; } };
+const bg = (p, fn) => { if (busy.has(p.id)) throw new Error("this project is busy"); busy.add(p.id);
+  fn().catch((e) => { console.error(e); emit(p, { type: "error", msg: String(e.message ?? e).slice(0, 400) }); status(p, p.status === "building" ? "stopped" : p.status); }).finally(() => busy.delete(p.id)); };
+
+http.createServer(async (req, res) => {
+  const url = new URL(req.url, "http://x"), parts = url.pathname.split("/").filter(Boolean);
+  try {
+    if (url.pathname === "/" ) return send(res, 200, fs.readFileSync(path.join(ROOT, "studio/ui.html")), "text/html; charset=utf-8");
+    if (url.pathname === "/api/health") return send(res, 200, await health());
+    if (url.pathname === "/api/projects" && req.method === "GET") return send(res, 200, list().map(summary));
+    if (url.pathname === "/api/projects" && req.method === "POST") {
+      const b = await bodyOf(req); const brief = String(b.brief ?? "").trim().slice(0, 1000);
+      if (brief.length < 15) return send(res, 400, { error: "describe the app in a sentence or two" });
+      const p = save({ id: randomUUID().replace(/-/g, "").slice(0, 8), brief, created: Date.now(), decisions: [], status: "interview", events: [] });
+      bg(p, () => (b.auto ? ask(p).then(() => autoAnswer(p)).then(() => runBuild(p)) : ask(p)));
+      return send(res, 200, summary(p));
+    }
+    if (parts[0] === "api" && parts[1] === "p" && parts[2]) {
+      const p = load(parts[2]); if (!p) return send(res, 404, { error: "no such project" });
+      const act = parts[3];
+      if (!act) return send(res, 200, { ...p, files: undefined, events: undefined, busy: busy.has(p.id) });
+      if (act === "events") {
+        res.writeHead(200, { "content-type": "text/event-stream", "cache-control": "no-cache", connection: "keep-alive" });
+        for (const ev of p.events ?? []) res.write(`data: ${JSON.stringify(ev)}\n\n`);
+        if (!streams.has(p.id)) streams.set(p.id, new Set()); streams.get(p.id).add(res);
+        req.on("close", () => streams.get(p.id)?.delete(res)); return;
+      }
+      if (act === "files") return send(res, 200, p.files ?? {});
+      const b = await bodyOf(req);
+      if (act === "answer") { bg(p, () => answer(p, b.text ?? pick(p.pending))); return send(res, 200, { ok: true }); }
+      if (act === "auto") { bg(p, async () => { await autoAnswer(p); if (b.build) await runBuild(p); }); return send(res, 200, { ok: true }); }
+      if (act === "enough") { p.pending = null; status(p, "ready"); return send(res, 200, { ok: true }); }
+      if (act === "build") { bg(p, () => runBuild(p)); return send(res, 200, { ok: true }); }
+      if (act === "preview") { bg(p, () => startPreview(p)); return send(res, 200, { ok: true }); }
+    }
+    send(res, 404, { error: "not found" });
+  } catch (e) { send(res, 400, { error: String(e.message ?? e) }); }
+}).listen(PORT, "127.0.0.1", () => console.log(`Choony Local studio  http://127.0.0.1:${PORT}`));

@@ -1,0 +1,19 @@
+# Proofbox runner: the grill, the builder, the gates and Alchemy deploys.
+FROM node:24-bookworm-slim
+ENV NODE_ENV=production NPM_CONFIG_UPDATE_NOTIFIER=false NPM_CONFIG_FUND=false
+WORKDIR /app
+
+# The template every app is built in, with its packages installed (Alchemy main builds are remote tarballs).
+COPY engine/template/package.json engine/template/package-lock.json /app/template/
+RUN cd /app/template && npm ci --allow-remote=all --include=dev --no-audit --legacy-peer-deps \
+ && mkdir -p node_modules/.vite node_modules/.vitest && chmod 1777 node_modules/.vite node_modules/.vitest
+COPY engine/template/ /app/template/
+
+COPY engine/runner/package.json engine/runner/package-lock.json /app/runner/
+RUN cd /app/runner && npm ci --no-audit
+COPY engine/runner/src /app/runner/src
+
+ENV PROOFBOX_TEMPLATE=/app/template PROOFBOX_JOBS=/tmp/jobs PORT=8080
+EXPOSE 8080
+# The runner starts as root only so each gate can drop to nobody; gates never see the runner's secrets.
+CMD ["node", "/app/runner/src/server.mjs"]

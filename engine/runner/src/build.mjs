@@ -1,0 +1,173 @@
+// The builder: a cheap model writes the model and its stories until every gate passes.
+// It can only write src/*.ts and test/*.ts and read its own files. Only gates pass gates.
+import { readFileSync, existsSync } from "node:fs";
+import { join } from "node:path";
+import { chat, BUILD_MODEL } from "./model.mjs";
+import { gatesIn } from "./sandboxed.mjs";
+import { makeImagery } from "./imagery.mjs";
+import { writeAgentFile, readAgentFiles, exampleFiles, exampleFiles2, referenceDocs, SAFE_PATH } from "./workspace.mjs";
+
+const MAX_TURNS = Number(process.env.PROOFBOX_MAX_TURNS ?? 48);
+const MAX_COST = Number(process.env.PROOFBOX_MAX_COST ?? 1.0);
+let REF = null;
+
+const system = () => `You build software as an @alchemy.run/domain model (Effect 4.1, main-branch API) from rules a person settled in an interview.
+
+Conventions you must follow:
+- src/App.model.ts exports \`App\` (Domain.Model). Other src/*.ts files are fine; import them with relative "./X.ts" paths.
+- Only aggregates, Domain.Decision (a command that reads and records on several aggregates at once, for a rule across them) and views. No policies, sagas, projections, queries, external systems or middleware.
+- Commands carry the id of the instance they are for in their input; aggregates have keyOf.
+- Draw each aggregate as the smallest thing that contains its rules. Three cases:
+  1. A rule about one thing (a class never has more people than seats): that thing is the aggregate (one aggregate per class, per room, per item). This is the default. Never put every class or every item into one big "Studio" or "Shop" aggregate: it cannot be checked in time.
+  2. A rule about a whole set ("no dish is brought twice", "a household brings at most two dishes", "no two bookings overlap in this room"): the set is the aggregate (one Potluck holding its dishes, one Room holding its bookings). Do not make one aggregate per dish and try to relate them.
+  3. A rule about one person across a few things ("a member cannot hold seats in two classes that overlap"): keep the things as separate aggregates, give the person an aggregate of their own, and use a Domain.Decision that reads both.
+- Write decide, evolve and invariants so the checker can read them: plain comparisons, arithmetic, object spreads and array methods (some, every, filter, map, includes, find, length). No string methods (toLowerCase, trim, normalize, split), no regular expressions, no Date, no helpers defined elsewhere. Compare text exactly as given.
+- A "sometimes" rule must be reachable within three requests on a fresh app.
+- Keep what an aggregate holds small enough to check: give every list a maximum (Schema.Array(...).check(Schema.isMaxLength(n)) or refuse past a limit in decide) and narrow every number and string input with Schema checks.
+- Every rule with an "always" sentence becomes a named invariant (or transition) on the aggregate it is about, or a model invariant. Name them in PascalCase after the sentence (NeverOverbooked).
+- The model has at least one \`sometimes\` rule saying the main thing can actually happen (so a model that refuses everything fails).
+- One story file or more in test/*.story.test.ts. Every decision id gets at least one passing story whose name starts with it: it.effect("[d3] ...", ...). Stories use Story.make(App, {}).
+- src files may import only "@alchemy.run/domain", "@alchemy.run/domain/<Module>", "effect", "effect/<Module>" and "./X.ts". Tests may also import "@effect/vitest" and "../src/X.ts". No process, globalThis, fetch, timers or I/O.
+- test/verify.test.ts and the server/ folder are fixed; never write them.
+
+The app's screens: write ui/app.json (JSON). It is drawn by a fixed renderer, so it can only refer to what the model has; the ui gate checks every reference.
+- For every kind of thing people should see listed, add a directory view in src: a Domain.View keyed by a constant (key: Schema.Literal("all"), keyOf: { <Aggregate>: () => "all" as const }) whose state holds an array of rows built in evolve from the events (ctx.source.id is the record's id). Add it to the model's views. Rows hold what a screen shows (ids, names, counts, status, times).
+- ui/app.json: { "brand": { "name", "tagline", "accent": "#rrggbb" (the colour that suits the app), "logo": "what the logo mark should show, no words", "hero": "a photo for the top of the home screen: subject and setting, no people's faces" },
+  "screens": [ { "id", "title", "icon" (calendar|users|box|tool|book|cart|star|home|list|plus|chat|heart|clock|shield), "sections": [ ... ] } ] }
+- Sections: {"type":"hero","headline","text","cta":{"label","screen"}} · {"type":"list","title","view","list","item":{"title":"{col} text","subtitle":"{col} …","meta":["col"]},"empty","actions":[{"label","command","fill":{"commandField":"rowColumn"},"fields":{"field":{"label","hint"}},"done":"message"}]} · {"type":"form","command","title","submit","done","fields":{"field":{"label","hint","placeholder","from":"View.list.column"}}} · {"type":"stat","view","list","label","count":true | "sum":"column"}.
+- A list action only works on a row that already exists. The command that makes the FIRST row of a list (book a stand for an evening, claim a dish, register a child, add a tool) must also be a form section with its own fields, or nobody can start when the list is empty. Example: a BookingList with a "Book this stand" action is not enough: add a form for BookStand with standId and evening.
+- Sign-in: when the rules are about who someone is (their own booking, their own items, "only the person who booked can cancel"), set "signIn": true at the top of ui/app.json and mark the field that names the person with "me": true in every form and action that has it (for example "fields": {"by": {"me": true}}). People then sign in with an emailed link; the server fills "me" fields with the signed-in person as text like "Maya (4821)", so nobody can act in someone else's name. Keep such fields plain Schema.String in the model; stories still pass names as text.
+- The person who runs the app: a form or action only they may use (schedule a class, add stock, remove someone else's booking, anything a member or customer must not do) gets "owner": true, and needs "signIn": true. Nobody else sees it, and the server refuses it from anyone else. The owner is the person the app is built for; they sign in like everyone else. Put the owner's forms on a screen of their own (titled for them, for example "Manage").
+- Photos and documents: give a form field "file": true (a plain Schema.String in the model; it stores the uploaded file's address). Show it on cards with "item": {"image": "{column}"}.
+- Payments: only when a rule from the interview states an amount (for example "a seat costs $15"), give that form or action "price": {"amount": cents, "currency": "cad"} and a "label", using exactly that amount. Never choose a price yourself: with no stated amount, the action is free. A priced command must never quietly accept a request that changes nothing (someone already booked booking again): refuse it with a rejection, so nobody pays for nothing. The person pays on a Stripe page first; the command runs only once paid, and if a rule refuses it then, the payment is refunded. The owner switches payouts on in Choony.
+- Email: on a form or action, "email": "me" sends the signed-in person a confirmation (needs signIn), "notify": "owner" emails the person who runs the app; "emailLine" is the one-line subject (else "done"). Use them when the brief asks for confirmations or alerts.
+- Dates and times: people pick them from a date picker, so never write a hint or placeholder about formats (no "epoch milliseconds", no "ISO", no example numbers). A hint says what the date means ("When the class begins").
+- Words a stranger understands: the brand name says what the place is ("Riverside Pottery Studio", "Elm Street Tool Library"), never an in-joke or a trade term that needs explaining ("Eight Wheels"). The home headline says what a visitor can do there ("Book a pottery class"). Buttons and labels use everyday words for the thing ("seat", "class", "tool"), not the insider's word for it.
+- A person's own things: a list with "mine": "<column>" shows only the rows whose column is the signed-in person (needs signIn; the column is the one you fill from a "me" field). Use it for "My bookings", "My orders", "What I borrowed".
+- By day: a list with "layout": "agenda" and "date": "<time column>" groups its rows under day headings (timetables, appointments, events).
+- Never show an id or a raw number of cents to people: leave id columns out of "meta", and write a price column as plain {price} (the page shows it as money).
+- A price per item (shops, ticket tiers, rentals): the row holds the price in cents in a column, and the action says "price": {"column": "<that column>", "currency": "cad"} instead of an amount. The owner sets each item's price when adding it; the person pays that item's price. The command must carry the item's id through "fill" so the server can find the row.
+- Two or three screens: a home screen (hero, stats, the main list with its actions) and screens for the forms people use. Write the words for the people who will use the app, in the brief's language. Use "from" so people pick existing records instead of typing ids.
+
+Work in this order: stories first, then the model and its directory views, then ui/app.json, then call check (purity, types, stories and the ui), fix until it passes, then call prove, fix until it passes. Never weaken, skip or delete a story or a rule to make a gate pass. Write whole files. Be brief in text; act with tools.
+
+The library reference:
+${REF ??= referenceDocs()}
+
+A complete working example (a different app):
+${Object.entries(exampleFiles()).map(([p, c]) => `--- ${p}\n${c}`).join("\n")}
+
+A second complete working example (a different app again): paid bookings with an owner side, cover photos, a rule across one person's bookings, a list of the person's own things, and a by-day timetable. Follow its shapes for anything similar; do not copy its names or rules.
+${Object.entries(exampleFiles2()).map(([p, c]) => `--- ${p}\n${c}`).join("\n")}`;
+
+const TOOLS = [
+  { name: "write_file", description: "Write a whole file: src/<Name>.ts, test/<Name>.story.test.ts or ui/app.json", parameters: { type: "object", properties: { path: { type: "string" }, content: { type: "string" } }, required: ["path", "content"] } },
+  { name: "read_file", description: "Read one of your own files", parameters: { type: "object", properties: { path: { type: "string" } }, required: ["path"] } },
+  { name: "check", description: "Run the purity, type, story and ui gates (fast)", parameters: { type: "object", properties: {} } },
+  { name: "prove", description: "Run the proof: the solver tries to prove each rule for every case; the rest are checked in every sequence of up to 3 requests (about a minute or two)", parameters: { type: "object", properties: {} } },
+].map((f) => ({ type: "function", function: f }));
+
+// The lock with one rule taken out: the rule a question is about is the one allowed to change.
+function lockWithout(lock, ruleName) {
+  try {
+    const j = JSON.parse(lock), short = String(ruleName).split(".").pop();
+    for (const group of Object.values(j.rules ?? {})) for (const name of Object.keys(group)) if (name === ruleName || name.split(".").pop() === short) delete group[name];
+    return JSON.stringify(j);
+  } catch { return undefined; }
+}
+
+export function spec(brief, decisions) {
+  const line = (d) => `${d.id} [${d.branch}] ${d.question}\n  answer: ${d.answer}\n  story: ${d.story ?? ""}${d.always ? `\n  always: ${d.always}` : ""}${d.refusal ? `\n  refusal: ${d.refusal}` : ""}`;
+  const rules = decisions.filter((d) => d.kind !== "setup"), setup = decisions.filter((d) => d.kind === "setup");
+  return `Brief: ${brief}\n\nRules from the interview (each needs a passing story named with its id):\n` + rules.map(line).join("\n")
+    + (setup.length ? `\n\nSettled about the app around the rules. Do NOT model these or write stories for them: meet them in ui/app.json ("signIn", "me", "owner": true on the owner's forms and actions, "file", "email", "notify", item.image):\n` + setup.map(line).join("\n") : "");
+}
+
+// lock: the rules as they stood when the checker raised its question. A follow-up build must
+// keep every one of them at least as strong (only the rule the question was about may change).
+export async function build({ dir, brief, decisions, emit, signal, followUp, lock, model }) {
+  // Stories are owed for business rules; setup answers (who signs in, who runs it, what a card shows) are met by ui/app.json.
+  const ids = decisions.filter((d) => d.kind !== "setup").map((d) => d.id);
+  const state = { pure: null, types: null, stories: null, ui: null, proof: null };
+  const allGreen = () => !!(state.pure?.ok && state.types?.ok && state.stories?.ok && state.ui?.ok && state.proof?.ok);
+  let cost = 0, turns = 0, proveFails = 0;
+  const messages = [{ role: "system", content: system() }, { role: "user", content: spec(brief, decisions) + (followUp ? `\n\n${followUp}` : "") }];
+  if (followUp) messages[1].content += `\n\nYour current files:\n${Object.entries(readAgentFiles(dir)).map(([p, c]) => `--- ${p}\n${c}`).join("\n")}`;
+
+  const gate = (r) => { state[r.name] = r; emit({ type: "gate", name: r.name, ok: r.ok, ms: r.ms, summary: r.summary, detail: r.detail?.slice(0, 4000), tests: r.tests, report: r.report && { rules: r.report.rules, runs: r.report.runs, ms: r.report.ms, undone: r.report.undone, explored: r.report.explored }, spec: r.spec }); return r; };
+  // Every gate runs in a throwaway container with no network and no secrets; nothing here executes the model's code.
+  const runCheck = async () => {
+    emit({ type: "gate-start", names: ["pure", "types", "stories", "ui"] });
+    const res = (await gatesIn(readAgentFiles(dir), ids, ["pure", "types", "stories", "ui"])).map(gate);
+    return { ok: res.every((g) => g.ok), text: res.map((g) => `${g.name}: ${g.ok ? "PASS" : "FAIL"} ${g.summary}${g.ok ? "" : "\n" + g.detail}`).join("\n\n") };
+  };
+
+  const checksPass = () => !!(state.pure?.ok && state.types?.ok && state.stories?.ok && state.ui?.ok);
+  async function runProve() {
+    const c = checksPass() ? { ok: true } : await runCheck();
+    if (!c.ok) return "check must pass before prove:\n" + c.text;
+    emit({ type: "gate-start", names: ["proof"] });
+    const [r] = (await gatesIn(readAgentFiles(dir), ids, ["proof"], { lock: followUp ? lock : undefined })).map(gate);
+    if (!r.ok) proveFails++;
+    return `proof: ${r.ok ? "PASS" : "FAIL"} ${r.summary}\n${r.detail}`;
+  }
+
+  async function tool(name, args) {
+    if (name === "write_file") {
+      try { writeAgentFile(dir, args.path, args.content ?? ""); } catch (e) { return String(e.message); }
+      for (const k of Object.keys(state)) state[k] = null;
+      emit({ type: "file", path: args.path, content: args.content });
+      return "written";
+    }
+    if (name === "read_file") {
+      if (!SAFE_PATH.test(args.path ?? "")) return "refused: only your own src/*.ts, test/*.ts and ui/app.json";
+      return existsSync(join(dir, args.path)) ? readFileSync(join(dir, args.path), "utf8") : "no such file";
+    }
+    // A checker that could not run (a dropped call to its container) is not a failed gate:
+    // say so and let the model ask again, instead of ending the build.
+    if (name === "check") { try { return (await runCheck()).text; } catch (e) { return `the checker could not run (${e.message}); call check again`; } }
+    if (name === "prove") { try { return await runProve(); } catch (e) { return `the prover could not run (${e.message}); call prove again`; } }
+    return "unknown tool";
+  }
+
+  for (; turns < MAX_TURNS; turns++) {
+    if (signal?.aborted) return { status: "cancelled", cost, turns };
+    if (cost > MAX_COST) return { status: "over-budget", cost, turns };
+    const { message, cost: c } = await chat(messages, { tools: TOOLS, signal, model: model ?? BUILD_MODEL });
+    cost += c;
+    messages.push({ role: "assistant", content: message.content ?? "", tool_calls: message.tool_calls });
+    if (message.content?.trim()) emit({ type: "say", text: message.content.trim().slice(0, 400) });
+    emit({ type: "turn", turn: turns + 1, cost });
+    if (!message.tool_calls?.length) {
+      if (allGreen()) break;
+      messages.push({ role: "user", content: "Every gate must pass after your last write: call check, then prove." });
+      continue;
+    }
+    for (const call of message.tool_calls) {
+      let args = {};
+      try { args = JSON.parse(call.function.arguments || "{}"); } catch {}
+      emit({ type: "tool", name: call.function.name, path: args.path });
+      const out = await tool(call.function.name, args);
+      messages.push({ role: "tool", tool_call_id: call.id, content: String(out).slice(0, 12000) });
+    }
+    // Every check passed and nothing has been written since: run the proof now rather than
+    // spending a model turn (and possibly the last one) asking for it.
+    if (checksPass() && !state.proof) {
+      let out; try { out = await runProve(); } catch (e) { out = `the prover could not run (${e.message}); call prove again`; }
+      messages.push({ role: "user", content: `Every check passed, so the proof ran:\n${String(out).slice(0, 12000)}` });
+    }
+    if (allGreen()) { turns++; break; }
+    // A rule that stays broken after two honest attempts is a question for the person.
+    if (proveFails >= 2 && state.proof && !state.proof.ok) {
+      const broken = state.proof.report?.rules?.find((r) => r.standing === "broken");
+      if (broken?.story) return { status: "question", rule: broken.name, story: broken.story, cost, turns: turns + 1, files: readAgentFiles(dir), report: state.proof.report, lock: lockWithout(state.proof.report.lock, broken.name) };
+    }
+  }
+  // Out of turns with every check passing but no proof yet: prove once before giving up.
+  if (!allGreen() && checksPass() && !state.proof) { try { await runProve(); } catch {} }
+  const green = allGreen();
+  // Brand imagery is made here on the runner (the fal key never reaches the sandbox or the app).
+  const ui = state.ui?.spec ?? null;
+  const assets = green && ui?.brand ? await makeImagery(ui.brand, emit) : {};
+  return { status: green ? "green" : "stopped", cost, turns, files: readAgentFiles(dir), report: state.proof?.report, ui, assets };
+}

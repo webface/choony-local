@@ -1,0 +1,7 @@
+#!/bin/sh
+# Start Qwen4 for Choony Local on 127.0.0.1:8114 (4 parallel slots sharing one context pool).
+MODELS=${CHOONY_MODELS:-$HOME/.choony/models}
+M=$(ls "$MODELS"/*Qwen4-35B-A3B*-00001-of-*.gguf "$MODELS"/*Qwen4-35B-A3B*.gguf 2>/dev/null | grep -v mmproj | grep -v mtp | head -1)
+[ -n "$M" ] || { echo "No Qwen4 GGUF in $MODELS (run ./install.sh)"; exit 1; }
+exec llama-server -m "$M" -c ${CHOONY_CTX:-262144} -np 4 --kv-unified -ngl 99 --cache-ram 4096 \
+  --reasoning-effort ${CHOONY_EFFORT:-low} --host 127.0.0.1 --port 8114 --alias qwen4-35b

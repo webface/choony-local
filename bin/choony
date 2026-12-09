@@ -1,0 +1,64 @@
+#!/usr/bin/env node
+// choony: Choony Local from the terminal.
+//   choony doctor                 check the model server, the sandbox and the engine
+//   choony studio                 start the studio (http://127.0.0.1:7788)
+//   choony build "<brief>"        interview with recommended answers, build, check, preview (needs the studio running)
+//   choony list                   your apps and their state
+//   choony open <id>              open an app's studio page
+import { spawn, execFileSync } from "node:child_process";
+import path from "node:path";
+const ROOT = path.resolve(path.dirname(new URL(import.meta.url).pathname), "..");
+const S = process.env.CHOONY_STUDIO ?? "http://127.0.0.1:7788";
+const [cmd, ...rest] = process.argv.slice(2);
+const get = (u) => fetch(S + u).then((r) => r.json());
+const post = (u, b) => fetch(S + u, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify(b ?? {}) }).then((r) => r.json());
+const up = async () => { try { await get("/api/health"); return true; } catch { return false; } };
+const need = async () => { if (!(await up())) { console.error(`The studio is not running. Start it with: choony studio`); process.exit(1); } };
+const tick = (ok) => (ok ? "\x1b[32m✓\x1b[0m" : "\x1b[31m✗\x1b[0m");
+
+if (cmd === "studio") {
+  const p = spawn(process.execPath, [path.join(ROOT, "studio/server.mjs")], { stdio: "inherit" });
+  p.on("exit", (c) => process.exit(c ?? 0));
+} else if (cmd === "doctor") {
+  const out = [];
+  let llm = false; try { llm = (await fetch((process.env.PROOFBOX_LOCAL_URL ?? "http://127.0.0.1:8114/v1/chat/completions").replace(/\/v1\/chat\/completions$/, "/health"))).ok; } catch {}
+  out.push([llm, "Qwen4 model server (llama.cpp on :8114)", "start it: see README, 'Model'"]);
+  let docker = false; try { execFileSync("docker", ["info"], { stdio: "ignore" }); docker = true; } catch {}
+  out.push([docker, "Docker / OrbStack", "install OrbStack (Apple silicon build) and start it"]);
+  let image = false; try { execFileSync("docker", ["image", "inspect", process.env.CHOONY_IMAGE ?? "choony-local-engine:dev"], { stdio: "ignore" }); image = true; } catch {}
+  out.push([image, "Sandbox image choony-local-engine:dev", "run ./install.sh"]);
+  let mem = 0; try { mem = Number(execFileSync("sysctl", ["-n", "hw.memsize"]).toString()) / 2 ** 30; } catch {}
+  out.push([mem >= 48, `Memory ${mem.toFixed(0)} GB (Qwen4 8-bit needs about 47 GB)`, "use a smaller quant or a machine with 64 GB"]);
+  out.push([await up(), "Studio on " + S, "choony studio"]);
+  for (const [ok, what, fix] of out) console.log(` ${tick(ok)} ${what}${ok ? "" : `  → ${fix}`}`);
+  process.exit(out.slice(0, 3).every((x) => x[0]) ? 0 : 1);
+} else if (cmd === "list") {
+  await need();
+  for (const p of await get("/api/projects")) console.log(`${p.id}  ${p.status.padEnd(9)} ${(p.title ?? p.brief).slice(0, 60)}${p.preview ? "  " + p.preview : ""}`);
+} else if (cmd === "build") {
+  await need();
+  const brief = rest.join(" ").trim();
+  if (!brief) { console.error('usage: choony build "<what the app should do>"'); process.exit(1); }
+  const p = await post("/api/projects", { brief, auto: true });
+  if (p.error) { console.error(p.error); process.exit(1); }
+  console.log(`app ${p.id}: watch it at ${S}/#${p.id}`);
+  const es = await fetch(`${S}/api/p/${p.id}/events`);
+  const dec = new TextDecoder(); let buf = "";
+  for await (const chunk of es.body) {
+    buf += dec.decode(chunk); let i;
+    while ((i = buf.indexOf("\n\n")) >= 0) {
+      const line = buf.slice(0, i).replace(/^data: /, ""); buf = buf.slice(i + 2);
+      let e; try { e = JSON.parse(line); } catch { continue; }
+      if (e.type === "answer") console.log(`  ${e.id}  ${e.question}\n      → ${e.answer.split(":")[0]}`);
+      if (e.type === "gate") console.log(`    ${e.ok ? "PASS" : "FAIL"} ${e.name} ${e.summary}`);
+      if (e.type === "build-end") console.log(`  build ${e.status} after ${e.turns} turns, ${Math.round(e.ms / 1000)} s`);
+      if (e.type === "preview") { console.log(`\n  live: ${e.url}`); process.exit(0); }
+      if (e.type === "status" && (e.status === "stopped")) { console.log("  stopped before every gate passed"); process.exit(2); }
+      if (e.type === "error") console.log("  error: " + e.msg);
+    }
+  }
+} else if (cmd === "open") {
+  execFileSync("open", [`${S}/#${rest[0] ?? ""}`]);
+} else {
+  console.log(`choony doctor | studio | build "<brief>" | list | open <id>`);
+}

@@ -1,0 +1,33 @@
+{
+  "brand": {
+    "name": "Morning Mat",
+    "tagline": "Small yoga classes, a mat always waiting for you",
+    "accent": "#2f8f83",
+    "logo": "A simple geometric mark: a rounded yoga mat rolled into a circle, single teal colour, flat",
+    "hero": "Bright minimal yoga studio with white walls, pale grey floor and teal mats rolled out in a row, large windows, calm, no people, photographic"
+  },
+  "screens": [
+    {
+      "id": "classes", "title": "Classes", "icon": "calendar",
+      "sections": [
+        { "type": "hero", "headline": "Find your mat", "text": "Every class has a fixed number of mats, and nobody can book past it.", "cta": { "label": "Schedule a class", "screen": "teach" } },
+        { "type": "stat", "view": "Classes", "list": "items", "label": "Classes on the sheet", "count": true },
+        { "type": "stat", "view": "Classes", "list": "items", "label": "Mats taken", "sum": "taken" },
+        { "type": "list", "title": "On the sheet", "view": "Classes", "list": "items",
+          "item": { "title": "{classId}", "subtitle": "{taken} of {seats} mats taken" },
+          "empty": "No classes yet. Schedule the first one.",
+          "actions": [
+            { "label": "Take a mat", "command": "TakeSeat", "fill": { "classId": "classId" }, "fields": { "by": { "label": "Your name" } }, "done": "Your mat is waiting" },
+            { "label": "Give it back", "command": "FreeSeat", "fill": { "classId": "classId" }, "fields": { "by": { "label": "Your name" } }, "done": "Mat freed for someone else" }
+          ] }
+      ]
+    },
+    {
+      "id": "teach", "title": "Teach", "icon": "plus",
+      "sections": [
+        { "type": "form", "command": "ScheduleClass", "title": "Schedule a class", "submit": "Put it on the sheet", "done": "Class scheduled",
+          "fields": { "classId": { "label": "Class name", "placeholder": "Tuesday 7am flow" }, "seats": { "label": "Mats", "hint": "1 to 40" } } }
+      ]
+    }
+  ]
+}

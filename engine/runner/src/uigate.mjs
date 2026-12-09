@@ -1,0 +1,131 @@
+// The UI gate: ui/app.json may only refer to commands, fields, views and columns the model really has.
+import { readFileSync, existsSync } from "node:fs";
+import { join } from "node:path";
+import { run } from "./gates.mjs";
+
+const ICONS = new Set(["calendar", "users", "box", "tool", "book", "cart", "star", "home", "list", "plus", "chat", "heart", "clock", "shield"]);
+
+export function uiCheck(spec, shape) {
+  const p = [];
+  if (!spec || typeof spec !== "object") return ["ui/app.json is not a JSON object"];
+  const b = spec.brand || {};
+  if (!b.name) p.push("brand.name is missing");
+  if (b.accent && !/^#[0-9a-fA-F]{6}$/.test(b.accent)) p.push("brand.accent must be a #rrggbb colour");
+  if (!Array.isArray(spec.screens) || !spec.screens.length) return [...p, "screens must be a non-empty array"];
+  const ids = new Set(spec.screens.map((s) => s.id));
+  const cmd = (tag) => shape.commands.find((c) => c.tag === tag);
+  const view = (n) => shape.views.find((v) => v.name === n);
+  const tplRefs = (s) => [...String(s ?? "").matchAll(/\{(\w+)\}/g)].map((m) => m[1]);
+  if (spec.signIn !== undefined && typeof spec.signIn !== "boolean") p.push("signIn must be true or false");
+  let usesMe = false;
+  const checkFields = (where, c, fields) => {
+    for (const [k, o] of Object.entries(fields || {})) {
+      const field = c.fields.find((f) => f.name === k);
+      if (!field) p.push(`${where}: ${c.tag} has no field "${k}" (it has ${c.fields.map((f) => f.name).join(", ")})`);
+      if (o?.file !== undefined) {
+        if (o.file !== true) p.push(`${where}: "file" can only be true`);
+        else if (field && field.type !== "string") p.push(`${where}: ${c.tag}.${k} is a file field but is not text (it stores the file's address)`);
+      }
+      if (o?.me !== undefined) {
+        usesMe = true;
+        if (o.me !== true) p.push(`${where}: "me" can only be true`);
+        else if (field && field.type !== "string") p.push(`${where}: ${c.tag}.${k} is marked "me" but is not text (the signed-in person is filled in as text, like "Maya (4821)")`);
+        if (o.from) p.push(`${where}: ${c.tag}.${k} cannot be both "me" and "from"`);
+      }
+      if (o?.from) {
+        const [vn, list, col] = String(o.from).split("."), v = view(vn);
+        if (!v) p.push(`${where}: field ${k} reads from unknown view "${vn}"`);
+        else if (!v.state.lists[list]) p.push(`${where}: view ${vn} has no list "${list}"`);
+        else if (!v.state.lists[list].some((f) => f.name === col)) p.push(`${where}: ${vn}.${list} has no column "${col}"`);
+      }
+    }
+  };
+  spec.screens.forEach((s, si) => {
+    const at = `screens[${si}] (${s.id})`;
+    if (!s.id || !s.title) p.push(`${at}: id and title are required`);
+    if (s.icon && !ICONS.has(s.icon)) p.push(`${at}: icon must be one of ${[...ICONS].join(", ")}`);
+    if (!Array.isArray(s.sections) || !s.sections.length) { p.push(`${at}: sections must be a non-empty array`); return; }
+    s.sections.forEach((x, xi) => {
+      const w = `${at}.sections[${xi}] (${x.type})`;
+      if (x.type === "hero") { if (x.cta && !ids.has(x.cta.screen)) p.push(`${w}: cta.screen "${x.cta?.screen}" is not a screen id`); return; }
+      if (x.type === "form") { const c = cmd(x.command); if (!c) p.push(`${w}: unknown command "${x.command}" (commands: ${shape.commands.map((c) => c.tag).join(", ")})`); else checkFields(w, c, x.fields); return; }
+      if (x.type === "list" || x.type === "stat") {
+        const v = view(x.view);
+        if (!v) { p.push(`${w}: unknown view "${x.view}" (views: ${shape.views.map((v) => v.name).join(", ") || "none, so add a directory view"})`); return; }
+        if (!v.constKey && !x.key) p.push(`${w}: view ${x.view} is keyed per record; give "key", or use a directory view keyed by a constant`);
+        const cols = x.list ? v.state.lists[x.list] : null;
+        if (x.list && !cols) { p.push(`${w}: view ${x.view} has no list "${x.list}" (lists: ${Object.keys(v.state.lists).join(", ") || "none"})`); return; }
+        if (x.type === "stat") {
+          if (x.sum && !cols?.some((f) => f.name === x.sum)) p.push(`${w}: no column "${x.sum}" to sum`);
+          if (!x.count && !x.sum && !x.field) p.push(`${w}: a stat needs count, sum or field`);
+          return;
+        }
+        if (!cols) { p.push(`${w}: a list needs "list"`); return; }
+        const has = (k) => cols.some((f) => f.name === k);
+        const it = x.item || {};
+        if (!it.title) p.push(`${w}: item.title is required`);
+        if (x.mine !== undefined) { if (!has(x.mine)) p.push(`${w}: "mine" names "${x.mine}", which is not a column of ${x.view}.${x.list}`); if (spec.signIn !== true) p.push(`${w}: "mine" needs "signIn": true`); }
+        if (x.layout !== undefined && !["cards", "agenda"].includes(x.layout)) p.push(`${w}: "layout" can be "cards" or "agenda"`);
+        if (x.layout === "agenda" && !has(x.date)) p.push(`${w}: an agenda needs "date": a time column of ${x.view}.${x.list} (${cols.map((f) => f.name).join(", ")})`);
+        (x.actions || []).forEach((a, ai) => {
+          if (a?.price?.column === undefined) return;
+          const col = cols.find((f) => f.name === a.price.column);
+          if (!col) p.push(`${w}.actions[${ai}]: price.column "${a.price.column}" is not a column of ${x.view}.${x.list}`);
+          else if (col.type !== "integer" && col.type !== "number") p.push(`${w}.actions[${ai}]: price.column "${a.price.column}" must be a whole number of cents`);
+          if (!Object.keys(a.fill || {}).length) p.push(`${w}.actions[${ai}]: a per-item price needs "fill" (the item's id), so the server can find the row and its price`);
+        });
+        for (const tpl of [it.title, it.subtitle, ...(it.meta || [])]) {
+          if (tpl == null) continue;
+          for (const r of /\{/.test(tpl) ? tplRefs(tpl) : [tpl]) if (!has(r)) p.push(`${w}: item refers to "${r}", which is not a column of ${x.view}.${x.list} (${cols.map((f) => f.name).join(", ")})`);
+        }
+        (x.actions || []).forEach((a, ai) => {
+          const c = cmd(a.command), aw = `${w}.actions[${ai}]`;
+          if (!c) { p.push(`${aw}: unknown command "${a.command}"`); return; }
+          for (const [k, col] of Object.entries(a.fill || {})) {
+            if (!c.fields.some((f) => f.name === k)) p.push(`${aw}: ${c.tag} has no field "${k}"`);
+            if (!has(col)) p.push(`${aw}: fill uses "${col}", which is not a column`);
+          }
+          checkFields(aw, c, a.fields);
+        });
+        return;
+      }
+      p.push(`${w}: unknown section type (use hero, list, stat or form)`);
+    });
+  });
+  for (const s of spec.screens ?? []) for (const x of s.sections ?? []) for (const a of [x, ...(x.actions ?? [])]) {
+    if (a.email !== undefined && a.email !== "me") p.push(`"email" can only be "me" (in ${a.command ?? x.type})`);
+    if (a.email === "me" && spec.signIn !== true) p.push(`"email": "me" needs "signIn": true (the email goes to the signed-in person)`);
+    if (a.price !== undefined) {
+      const cur = ["cad", "usd"].includes(String(a.price?.currency ?? "cad").toLowerCase());
+      const fixed = a.price && Number.isInteger(a.price.amount) && a.price.amount >= 100 && a.price.amount <= 500000;
+      const perItem = a.price && typeof a.price.column === "string" && a.price.amount === undefined && a !== x;
+      if (!cur || !(fixed || perItem)) p.push(`"price" needs "amount" in cents (100 to 500000), or on a list action "column" (the row's price in cents), and "currency" "cad" or "usd" (in ${a.command ?? x.type})`);
+    }
+    if (a.notify !== undefined && a.notify !== "owner") p.push(`"notify" can only be "owner" (in ${a.command ?? x.type})`);
+    if (a.owner !== undefined && a.owner !== true) p.push(`"owner" can only be true (in ${a.command ?? x.type})`);
+    if (a.owner === true && spec.signIn !== true) p.push(`"owner": true needs "signIn": true (the person who runs the app signs in to use it)`);
+    if (a.owner === true && !a.command) p.push(`"owner": true goes on a form or an action (something with a command)`);
+    if (x.item?.image) { const col = String(x.item.image).replace(/[{}]/g, ""); const v = shape.views.find((v) => v.name === x.view); if (v && x.list && !(v.state.lists[x.list] ?? []).some((f) => f.name === col)) p.push(`item.image "${col}" is not a column of ${x.view}.${x.list}`); }
+  }
+  // Every command must be reachable from some screen, or the app has parts nobody can use
+  // (a list with no way to add to it).
+  const used = new Set();
+  for (const s of spec.screens ?? []) for (const x of s.sections ?? []) { if (x.type === "form" && x.command) used.add(x.command); for (const a of x.actions ?? []) if (a.command) used.add(a.command); }
+  const missing = shape.commands.map((c) => c.tag).filter((tag) => !used.has(tag));
+  if (missing.length) p.push(`these commands are on no screen, so nobody can use them: ${missing.join(", ")}. Give each a form or a list action (for example a screen for the person who runs the app).`);
+  if (usesMe && spec.signIn !== true) p.push(`fields are marked "me" but signIn is not true: set "signIn": true at the top of ui/app.json`);
+  return [...new Set(p)];
+}
+
+// Runs inside the sandbox: reading the model's shape executes its code.
+export async function ui(dir) {
+  const t = Date.now(), f = join(dir, "ui/app.json");
+  if (!existsSync(f)) return { name: "ui", ok: false, ms: 0, summary: "no ui/app.json yet", detail: "Write ui/app.json: the app's screens (see the example)." };
+  let spec;
+  try { spec = JSON.parse(readFileSync(f, "utf8")); } catch (e) { return { name: "ui", ok: false, ms: Date.now() - t, summary: "ui/app.json is not valid JSON", detail: String(e.message) }; }
+  const r = await run(dir, process.execPath, ["server/shape-cli.ts"], { timeoutMs: 60_000 });
+  if (r.code !== 0) return { name: "ui", ok: false, ms: Date.now() - t, summary: "could not read the model's shape", detail: r.out.slice(-2000) };
+  const problems = uiCheck(spec, JSON.parse(r.out));
+  const n = spec.screens?.length ?? 0;
+  return { name: "ui", ok: problems.length === 0, ms: Date.now() - t, summary: problems.length ? `${problems.length} problem(s) in the screens` : `${n} screen${n === 1 ? "" : "s"}, every reference checked`, detail: problems.join("\n"), spec: problems.length ? undefined : spec };
+}

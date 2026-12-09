@@ -1,0 +1,448 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+<title>App</title>
+<link rel="preconnect" href="https://fonts.googleapis.com" />
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+<link href="https://fonts.googleapis.com/css2?family=Inter+Tight:wght@400;500;600;700;800&display=swap" rel="stylesheet" />
+<style>
+:root { --accent:#3499cc; --accent-ink:#fff; --bg:color-mix(in srgb, var(--accent) 5%, #f7f8fa); --card:#fff; --ink:#0d1117; --muted:#5b6472; --line:rgba(13,17,23,.08); --line2:rgba(13,17,23,.16); --ok:#1f8a4c; --ok-bg:#e8f5ee; --no:#c43d3d; --no-bg:#fdeeee; --ui:"Inter Tight",ui-sans-serif,system-ui,sans-serif; }
+* { box-sizing:border-box } html,body { margin:0; background:var(--bg); background-image:radial-gradient(900px 480px at 100% -5%, color-mix(in srgb, var(--accent) 10%, transparent), transparent 70%); background-repeat:no-repeat; color:var(--ink); font:15px/1.5 var(--ui); -webkit-font-smoothing:antialiased }
+button,input,select,textarea { font:inherit; font-size:16px; color:inherit } button { cursor:pointer } img { max-width:100% }
+:focus-visible { outline:2px solid var(--accent); outline-offset:2px; border-radius:10px }
+.top { position:sticky; top:0; z-index:5; display:flex; align-items:center; justify-content:space-between; gap:14px; padding:calc(12px + env(safe-area-inset-top)) max(20px, calc((100% - 1180px) / 2)) 12px; background:color-mix(in srgb, var(--bg) 96%, transparent); backdrop-filter:saturate(1.5) blur(18px); border-bottom:1px solid var(--line) }
+.brand { display:flex; align-items:center; gap:12px; min-width:0 }
+.brand img { width:42px; height:42px; object-fit:contain }
+.brand b { font-size:20px; font-weight:800; letter-spacing:-.02em; white-space:nowrap; overflow:hidden; text-overflow:ellipsis }
+.tabs { display:flex; gap:2px; background:rgba(13,17,23,.05); border-radius:999px; padding:4px }
+.tabs:empty { display:none }
+.tabs button { border:0; background:none; padding:9px 16px; border-radius:999px; font-weight:650; font-size:14.5px; color:var(--muted); display:flex; gap:7px; align-items:center; transition:background .2s, color .2s }
+.tabs button:hover { color:var(--ink) }
+.tabs button.on { background:var(--card); color:var(--ink); box-shadow:0 1px 3px rgba(13,17,23,.12), 0 0 0 1px var(--line) }
+.tabs button.on svg { color:var(--accent) }
+main { max-width:1180px; margin:0 auto; padding:22px 20px 120px; display:grid; gap:26px }
+.hero { position:relative; overflow:hidden; border-radius:32px; min-height:min(58vh, 480px); display:flex; align-items:flex-end; background:linear-gradient(135deg, var(--accent), color-mix(in srgb, var(--accent) 35%, #0d1117)); color:#fff; box-shadow:0 30px 70px -40px color-mix(in srgb, var(--accent) 70%, #000) }
+.hero img { position:absolute; inset:0; width:100%; height:100%; object-fit:cover }
+.hero::after { content:""; position:absolute; inset:0; background:linear-gradient(100deg, rgba(8,10,16,.82) 0%, rgba(8,10,16,.5) 42%, rgba(8,10,16,.08) 78%), linear-gradient(180deg, transparent 55%, rgba(8,10,16,.55) 100%) }
+.hero .in { position:relative; z-index:1; padding:clamp(22px, 4.5vw, 52px); max-width:680px }
+.hero .kick { display:inline-block; margin-bottom:14px; padding:6px 12px; border-radius:999px; background:rgba(255,255,255,.16); backdrop-filter:blur(8px); font-size:13px; font-weight:650; letter-spacing:.01em }
+.hero h1 { margin:0 0 12px; font-size:clamp(36px, 6.4vw, 68px); line-height:.98; letter-spacing:-.035em; font-weight:850; text-wrap:balance }
+.hero p { margin:0 0 24px; font-size:clamp(16px, 1.6vw, 19px); line-height:1.5; opacity:.94; max-width:34em }
+.btn { display:inline-flex; align-items:center; justify-content:center; gap:8px; min-height:48px; padding:12px 22px; border-radius:14px; border:0; background:var(--accent); color:var(--accent-ink); font-weight:700; letter-spacing:-.005em; box-shadow:0 10px 24px -12px var(--accent); transition:transform .15s, box-shadow .15s, filter .15s }
+.btn:hover:not(:disabled) { transform:translateY(-1px); filter:brightness(1.05) }
+.btn.light { background:#fff; color:var(--ink); min-height:54px; padding:14px 26px; font-size:17px; border-radius:16px; box-shadow:0 14px 36px -14px rgba(0,0,0,.6) }
+.btn.ghost { background:transparent; color:var(--ink); border:1px solid var(--line2); box-shadow:none }
+.btn.quiet { background:rgba(13,17,23,.05); color:var(--ink); box-shadow:none; font-weight:650 }
+.btn:disabled { opacity:.55 }
+.section h2 { display:flex; align-items:center; gap:10px; margin:4px 0 16px; font-size:clamp(22px, 2.4vw, 28px); letter-spacing:-.025em; font-weight:800 }
+.section h2 .count { font-size:13px; font-weight:700; letter-spacing:0; padding:3px 10px; border-radius:999px; background:color-mix(in srgb, var(--accent) 14%, #fff); color:color-mix(in srgb, var(--accent) 80%, #000) }
+.cards { display:grid; grid-template-columns:repeat(auto-fill,minmax(280px,1fr)); gap:18px }
+.card { background:var(--card); border-radius:24px; overflow:hidden; display:flex; flex-direction:column; box-shadow:0 0 0 1px var(--line), 0 18px 40px -28px rgba(13,17,23,.35); transition:transform .2s, box-shadow .2s }
+.card:hover { transform:translateY(-3px); box-shadow:0 0 0 1px var(--line2), 0 28px 54px -28px rgba(13,17,23,.45) }
+.cover { position:relative; aspect-ratio:16/9; background:#e9edf2; overflow:hidden }
+.cover img { width:100%; height:100%; object-fit:cover; display:block }
+.cover .art { position:absolute; inset:0; display:grid; place-items:center; color:rgba(255,255,255,.92); filter:hue-rotate(var(--h)); background:radial-gradient(120% 90% at 100% 0%, rgba(255,255,255,.28), transparent 55%), radial-gradient(90% 80% at 0% 100%, rgba(0,0,0,.28), transparent 60%), linear-gradient(135deg, var(--accent), color-mix(in srgb, var(--accent) 55%, #10131a)) }
+.cover .art svg { position:relative; z-index:1; opacity:.95 }
+.cover .art span { position:absolute; right:-6px; bottom:-34px; font-size:150px; font-weight:900; line-height:1; letter-spacing:-.06em; color:rgba(255,255,255,.13) }
+.cover .price { position:absolute; top:12px; right:12px; padding:7px 12px; border-radius:999px; background:rgba(13,17,23,.78); color:#fff; font-weight:750; font-size:14px; backdrop-filter:blur(8px) }
+.cover .file { position:absolute; left:12px; bottom:12px; padding:6px 10px; border-radius:8px; background:#fff; color:var(--ink); font-weight:750; font-size:12px; text-decoration:none }
+.cb { padding:18px 18px 16px; display:grid; gap:10px; flex:1; align-content:start }
+.card .t { font-weight:800; font-size:19px; letter-spacing:-.02em; line-height:1.2 } .card .s { color:var(--muted); font-size:14.5px; line-height:1.4 }
+.meter { height:7px; border-radius:999px; background:rgba(13,17,23,.08); overflow:hidden } .meter i { display:block; height:100%; border-radius:inherit; background:var(--accent) }
+.chips { display:flex; flex-wrap:wrap; gap:6px }
+.chip { font-size:12.5px; font-weight:650; padding:5px 10px; border-radius:999px; background:rgba(13,17,23,.05); color:var(--muted) }
+.chip.good { background:var(--ok-bg); color:var(--ok) } .chip.bad { background:var(--no-bg); color:var(--no) }
+.card .acts { display:grid; grid-template-columns:1fr 1fr; gap:8px; margin-top:6px }
+.card .acts .btn { min-height:44px; padding:10px 12px; font-size:14.5px }
+.card .acts .btn:first-child { grid-column:1 / -1; min-height:48px; font-size:15.5px }
+.card .acts .btn.quiet:last-child:nth-child(even) { grid-column:1 / -1 }
+.agenda { display:grid; grid-template-columns:repeat(auto-fill,minmax(280px,1fr)); gap:22px 18px; align-items:start }
+.day { display:grid; gap:12px } .day .cards { grid-template-columns:1fr } .day h3 { margin:0; display:flex; align-items:baseline; gap:10px; font-size:18px; letter-spacing:-.01em } .day h3 span { color:var(--muted); font-weight:500; font-size:15px }
+.empty .btn { margin-top:6px }
+.empty { color:var(--muted); background:var(--card); border:1px dashed var(--line2); border-radius:24px; padding:36px 22px; text-align:center; display:grid; gap:8px; justify-items:center } .empty p { margin:0 } .empty svg { color:var(--accent); opacity:.7 }
+.stats { display:grid; grid-template-columns:repeat(auto-fit,minmax(150px,1fr)); gap:0; background:var(--card); border-radius:24px; box-shadow:0 0 0 1px var(--line), 0 18px 40px -30px rgba(13,17,23,.3); overflow:hidden }
+.stat { padding:22px 24px; border-right:1px solid var(--line) } .stat:last-child { border-right:0 }
+.stat b { display:block; font-size:clamp(34px, 4vw, 46px); line-height:1; letter-spacing:-.04em; font-weight:850; color:color-mix(in srgb, var(--accent) 78%, #0d1117); font-variant-numeric:tabular-nums } .stat span { display:block; margin-top:8px; color:var(--muted); font-size:14px; font-weight:550 }
+.inline-no { background:var(--no-bg); border:1px solid rgba(196,61,61,.3); border-radius:14px; padding:12px 14px } .inline-no b { display:block } .inline-no p { margin:4px 0 0; font-weight:600 }
+.f { background:var(--card); border:0; border-radius:24px; padding:24px; display:grid; gap:14px; box-shadow:0 0 0 1px var(--line), 0 18px 40px -30px rgba(13,17,23,.3) }
+.f h3 { margin:0; font-size:22px; letter-spacing:-.02em; font-weight:800 }
+.f .s { margin:0; color:var(--muted); font-size:14px }
+.grid2 { display:grid; grid-template-columns:repeat(auto-fit,minmax(200px,1fr)); gap:12px; align-items:end }
+label.fl { display:grid; gap:6px; font-size:13px; font-weight:600; color:var(--muted) }
+label.fl { min-width:0 }
+/* Every field is the same box: same height, same edges, text on the left. Date pickers and
+   dropdowns have their own look on phones (extra width, centred text, a taller box), so the
+   native look is switched off and the box is drawn here. Under 16px, iPhone Safari zooms on focus. */
+label.fl input, label.fl select { box-sizing:border-box; display:block; width:100%; min-width:0; max-width:100%; height:48px; margin:0; padding:0 12px; border-radius:12px; border:1px solid var(--line2); background-color:#fff; color:var(--ink); font-weight:500; font-size:16px; line-height:46px; text-align:left; -webkit-appearance:none; appearance:none }
+label.fl input::-webkit-date-and-time-value { text-align:left; margin:0; min-height:46px; line-height:46px }
+label.fl input::-webkit-datetime-edit { padding:0; line-height:46px }
+label.fl input::-webkit-calendar-picker-indicator { margin:0; padding:0 0 0 8px; opacity:.6 }
+label.fl select { padding-right:38px; background-image:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='16' height='16' viewBox='0 0 24 24' fill='none' stroke='%235b6472' stroke-width='2.2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M6 9l6 6 6-6'/%3E%3C/svg%3E"); background-repeat:no-repeat; background-position:right 12px center; text-overflow:ellipsis }
+label.fl input[type=file] { height:auto; min-height:48px; line-height:1.3; padding:11px 12px }
+label.fl input:focus, label.fl select:focus { outline:none; border-color:var(--accent); box-shadow:0 0 0 3px rgba(52,153,204,.18) }
+label.fl small { font-weight:400 }
+.sheet-bg { position:fixed; inset:0; z-index:20; background:rgba(13,17,23,.4); display:flex; align-items:flex-end; justify-content:center; padding:20px }
+.sheet { width:min(560px,100%); max-height:90vh; overflow:auto; animation:up .22s ease-out }
+@keyframes up { from { transform:translateY(16px); opacity:0 } to { transform:none; opacity:1 } }
+.toast { position:fixed; left:50%; bottom:calc(84px + env(safe-area-inset-bottom)); transform:translateX(-50%); z-index:30; width:min(520px,calc(100% - 32px)); padding:14px 16px; border-radius:16px; box-shadow:0 18px 50px -18px rgba(13,17,23,.4); background:var(--card); border:1px solid var(--line2); animation:up .2s ease-out }
+.toast.ok { border-color:rgba(31,138,76,.35) } .toast.no { background:var(--no-bg); border-color:rgba(196,61,61,.35) }
+.toast b { display:block } .toast p { margin:4px 0 0; color:var(--ink); font-weight:600 }
+.foot { color:var(--muted); font-size:13px; display:flex; gap:8px; align-items:center; justify-content:center; padding:14px 0 0; border-top:1px solid var(--line); margin-top:8px }
+.foot svg { color:var(--accent) } .foot a { color:inherit; text-decoration:underline; text-underline-offset:3px }
+.foot { flex-wrap:wrap } .foot .link { border:0; background:none; color:var(--accent); font-weight:650; font-size:12px; cursor:pointer; padding:10px 6px; min-height:44px }
+.card .t.open { border:0; background:none; padding:0; text-align:left; cursor:pointer; color:inherit; font:inherit; font-weight:800; font-size:19px; letter-spacing:-.02em; line-height:1.2 }
+.card .t.open:hover { text-decoration:underline }
+.search { width:100%; min-height:44px; padding:10px 14px; border-radius:12px; border:1px solid var(--line2); background:var(--card); font-size:16px; margin:0 0 12px }
+.more { margin:12px auto 0; display:flex }
+.detail dl, .rulebook ol { margin:0; padding:0; list-style:none; display:grid; gap:10px }
+.detail dl > div { display:grid; grid-template-columns:minmax(90px,34%) 1fr; gap:10px; font-size:15px } .detail dt { color:var(--muted) } .detail dd { margin:0; font-weight:600; word-break:break-word }
+.detail .pic { width:100%; border-radius:14px; aspect-ratio:16/10; object-fit:cover }
+.rulebook li { display:grid; grid-template-columns:34px 1fr; gap:10px; align-items:start } .rulebook .n { font-weight:800; color:var(--accent); font-variant-numeric:tabular-nums }
+.rulebook li b { display:block; font-size:16px; line-height:1.35 } .rulebook li p { margin:4px 0 0; color:var(--muted); font-size:14px; line-height:1.45 }
+.rulebook .checks { margin:4px 0 0; padding:12px 14px; list-style:none; display:grid; gap:6px; border-radius:14px; background:var(--ok-bg); color:var(--ok); font-size:14px; font-weight:600 }
+.sheet:focus { outline:none } :focus-visible { outline:2px solid var(--accent); outline-offset:2px }
+.who { margin-left:auto; display:flex; align-items:center; gap:8px; font-size:14px; font-weight:600; color:var(--muted); white-space:nowrap }
+.who .btn { padding:8px 14px; font-size:13px } .who .link { border:0; background:none; color:var(--accent); font-weight:600; cursor:pointer; padding:4px }
+
+.as { display:flex; align-items:center; gap:7px; font-size:14px; color:var(--muted); margin:0 }
+.about { display:flex; align-items:center; gap:14px; padding:12px; border-radius:18px; background:color-mix(in srgb, var(--accent) 6%, #f6f7f9) }
+.about img { width:64px; height:64px; border-radius:12px; object-fit:cover; flex:none }
+.about div { display:grid; gap:2px; min-width:0; flex:1 } .about b { font-size:16px; letter-spacing:-.01em } .about span { font-size:13.5px; color:var(--muted) }
+.about strong { font-size:20px; letter-spacing:-.02em; white-space:nowrap }
+.paynote { display:flex; gap:8px; align-items:flex-start; margin:0; font-size:13.5px; line-height:1.45; color:var(--muted) } .paynote svg { flex:none; margin-top:2px; color:var(--ok) }
+.go { display:flex; gap:10px; flex-wrap:wrap } .go .btn:first-child { flex:1 1 200px; min-height:52px; font-size:16.5px }
+.grid2:empty { display:none }
+.bar { display:none }
+@media (max-width:720px) {
+  .tabs { display:none }
+  .bar { position:fixed; left:0; right:0; bottom:0; z-index:6; display:flex; justify-content:space-around; padding:8px 8px calc(8px + env(safe-area-inset-bottom)); background:#fff; border-top:1px solid var(--line); box-shadow:0 -10px 30px -20px rgba(13,17,23,.25) }
+  .bar:empty { display:none }
+  .bar button { border:0; background:none; display:grid; justify-items:center; gap:3px; font-size:12px; font-weight:650; color:var(--muted); min-width:72px; min-height:48px; padding:4px 8px }
+  .who { flex:none } .who > span { max-width:9ch; overflow:hidden; text-overflow:ellipsis; white-space:nowrap } .who .link { white-space:nowrap }
+  .bar button.on { color:var(--accent) }
+  .hero { min-height:340px; border-radius:24px } .hero::after { background:linear-gradient(180deg, rgba(8,10,16,.25) 0%, rgba(8,10,16,.5) 45%, rgba(8,10,16,.86) 100%) }
+  .brand img { width:36px; height:36px } .brand b { font-size:18px }
+  .stat { padding:18px; border-right:0; border-bottom:1px solid var(--line) } .stat:last-child { border-bottom:0 }
+  main { gap:22px; padding-left:16px; padding-right:16px }
+  .sheet-bg { padding:0 } .sheet { border-radius:22px 22px 0 0; width:100% }
+}
+@media (prefers-reduced-motion:reduce) { * { animation:none !important } }
+</style>
+</head>
+<body>
+<header class="top"><div class="brand" id="brand"></div><nav class="tabs" id="tabs"></nav><div class="who" id="who"></div></header>
+<main id="main"></main>
+<nav class="bar" id="bar"></nav>
+<div id="layer"></div>
+<script>
+const L = {
+  en: { yes: "Yes", no: "No", search: "Search", more: "Show more", rulesLink: "See the rules", rulesTitle: "The rules of this app", rulesNote: "A checker tried to break each rule before this app went live. This covers the app's rules; sign-in, payments and email are tested separately.", provedLine: "Proved for every case", checkedLine: "Checked in every sequence of up to {d} requests", ownerOnly: "Only the person who runs this app can do that.", choose: "Choose…", noneYet: "Nothing to choose from yet", close: "Close", failed: "That did not work. Try again.", pay: "Pay", payNote: "You pay by card on a secure Stripe page. If the app cannot accept this, you are refunded in full.", send: "Send", done: "Done", refused: "Not allowed", invalid: "Please check this", empty: "Nothing here yet.", made: "Built and checked with Choony", rules: "rules checked", proved: "proved for every case", cancel: "Cancel", loading: "Loading…", signIn: "Sign in", signOut: "Sign out", email: "Your email", yourName: "Your name", sendLink: "Email me a link", sent: "Check your email: we sent you a link to sign in.", needSignIn: "Sign in first", signInText: "We email you a link. No password.", expired: "That link has expired. Ask for a new one.", tooMany: "Too many tries. Wait a few minutes.", as: "As", paid: "Payment received. Thank you!", noPay: "Payments are not switched on for this app yet." },
+  fr: { yes: "Oui", no: "Non", search: "Rechercher", more: "Afficher plus", rulesLink: "Voir les règles", rulesTitle: "Les règles de cette application", rulesNote: "Un vérificateur a tenté de briser chaque règle avant la mise en ligne. Cela couvre les règles de l'application; la connexion, les paiements et les courriels sont testés séparément.", provedLine: "Prouvée pour tous les cas", checkedLine: "Vérifiée dans chaque suite d'au plus {d} requêtes", ownerOnly: "Seule la personne qui gère cette application peut faire cela.", choose: "Choisir…", noneYet: "Rien à choisir pour l'instant", close: "Fermer", failed: "Cela n'a pas fonctionné. Réessayez.", pay: "Payer", payNote: "Vous payez par carte sur une page Stripe sécurisée. Si l'application ne peut pas l'accepter, vous êtes remboursé en entier.", send: "Envoyer", done: "Fait", refused: "Refusé", invalid: "Vérifiez ceci", empty: "Rien pour l'instant.", made: "Construit et vérifié avec Choony", rules: "règles vérifiées", proved: "prouvées pour tous les cas", cancel: "Annuler", loading: "Chargement…", signIn: "Se connecter", signOut: "Se déconnecter", email: "Votre courriel", yourName: "Votre nom", sendLink: "Recevoir un lien", sent: "Vérifiez vos courriels : nous vous avons envoyé un lien de connexion.", needSignIn: "Connectez-vous d'abord", signInText: "Nous vous envoyons un lien. Pas de mot de passe.", expired: "Ce lien a expiré. Demandez-en un nouveau.", tooMany: "Trop d'essais. Attendez quelques minutes.", as: "En tant que", paid: "Paiement reçu. Merci !", noPay: "Les paiements ne sont pas encore activés pour cette app." },
+  es: { yes: "Sí", no: "No", search: "Buscar", more: "Ver más", rulesLink: "Ver las reglas", rulesTitle: "Las reglas de esta app", rulesNote: "Un verificador intentó romper cada regla antes de publicar la app. Esto cubre las reglas de la app; el acceso, los pagos y el correo se prueban aparte.", provedLine: "Probada para todos los casos", checkedLine: "Comprobada en cada secuencia de hasta {d} peticiones", ownerOnly: "Solo quien gestiona esta app puede hacer eso.", choose: "Elegir…", noneYet: "Aún no hay nada que elegir", close: "Cerrar", failed: "Eso no funcionó. Inténtalo de nuevo.", pay: "Pagar", payNote: "Pagas con tarjeta en una página segura de Stripe. Si la app no puede aceptarlo, se te devuelve todo.", send: "Enviar", done: "Hecho", refused: "No permitido", invalid: "Revisa esto", empty: "Nada todavía.", made: "Construido y comprobado con Choony", rules: "reglas comprobadas", proved: "probadas para todos los casos", cancel: "Cancelar", loading: "Cargando…", signIn: "Entrar", signOut: "Salir", email: "Tu correo", yourName: "Tu nombre", sendLink: "Enviarme un enlace", sent: "Revisa tu correo: te enviamos un enlace para entrar.", needSignIn: "Entra primero", signInText: "Te enviamos un enlace. Sin contraseña.", expired: "Ese enlace caducó. Pide otro.", tooMany: "Demasiados intentos. Espera unos minutos.", as: "Como", paid: "Pago recibido. ¡Gracias!", noPay: "Los pagos aún no están activados para esta app." },
+};
+const lang = L[(navigator.language || "en").slice(0, 2)] ? (navigator.language || "en").slice(0, 2) : "en", t = L[lang];
+document.documentElement.lang = lang;
+const $ = (id) => document.getElementById(id);
+const esc = (s) => String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
+const words = (s) => String(s).replace(/(At|Time|Date|Day)(Ms|Millis|Epoch)$/, "$1").replace(/([a-z0-9])([A-Z])/g, "$1 $2").replace(/^./, (c) => c.toUpperCase());
+const ICON = { calendar: "M7 3v3M17 3v3M4 8h16M5 5h14v15H5z", users: "M9 11a4 4 0 100-8 4 4 0 000 8zM2 21c0-4 3-6 7-6s7 2 7 6M17 11a3 3 0 100-6M22 21c0-3-2-5-5-5", box: "M3 7l9-4 9 4-9 4-9-4zM3 7v10l9 4 9-4V7", tool: "M14 6a4 4 0 105 5l2 2-8 8-6-6 8-8z", book: "M4 5a2 2 0 012-2h13v16H6a2 2 0 00-2 2zM4 5v16", cart: "M3 4h2l2 12h11l2-8H7M10 20a1 1 0 100-2M18 20a1 1 0 100-2", star: "M12 3l2.7 5.6 6.1.9-4.4 4.3 1 6.1L12 17l-5.4 2.9 1-6.1L3.2 9.5l6.1-.9z", home: "M3 11l9-8 9 8M5 10v10h14V10", list: "M8 6h13M8 12h13M8 18h13M3 6h.01M3 12h.01M3 18h.01", plus: "M12 5v14M5 12h14", chat: "M4 5h16v11H8l-4 4z", heart: "M12 20s-8-5-8-11a4 4 0 018-1 4 4 0 018 1c0 6-8 11-8 11z", clock: "M12 7v5l3 2M12 21a9 9 0 100-18 9 9 0 000 18z", shield: "M12 3l7.5 3v6c0 4.4-3.2 7.9-7.5 9-4.3-1.1-7.5-4.6-7.5-9V6zM9 12l2 2 4-4" };
+const icon = (n, s = 18) => `<svg width="${s}" height="${s}" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="${ICON[n] || ICON.list}"/></svg>`;
+let M, UI, screen = 0, views = {}, poll, ME = null;
+let snap = "", stale = false, opener = null;
+const LS = {}; // per list: what is typed in its search box and how many rows are shown
+// Owner-only forms and actions are shown only to the person who runs the app (the server refuses them from anyone else anyway).
+const canSee = (x) => !x?.owner || !!ME?.owner;
+// A screen whose forms and lists are all the owner's is the owner's screen: nobody else gets its tab
+// (a leftover number on it is not a reason to show it).
+const shown = (s) => { const main = s.sections.filter((x) => x.type === "form" || x.type === "list"); return main.length === 0 || main.some(canSee); };
+// Sheets are dialogs: Escape closes them, Tab stays inside, and focus goes back where it was.
+function openLayer(inner, label) {
+  opener = document.activeElement;
+  $("layer").innerHTML = `<div class="sheet-bg"><div class="sheet" role="dialog" aria-modal="true" aria-label="${esc(label || "")}" tabindex="-1">${inner}</div></div>`;
+  const bg = $("layer").firstChild;
+  bg.onclick = (e) => { if (e.target === bg || e.target.dataset.close !== undefined) closeLayer(); };
+  (bg.querySelector("input:not([type=hidden]),select,textarea") || bg.querySelector(".sheet")).focus();
+  return bg;
+}
+function closeLayer() {
+  if (!$("layer").innerHTML) return;
+  $("layer").innerHTML = "";
+  if (opener && document.contains(opener)) opener.focus();
+  opener = null;
+  if (location.pathname === "/rules") history.replaceState(null, "", "/");
+  if (stale) refresh(true);
+}
+document.addEventListener("keydown", (e) => {
+  const sheet = document.querySelector("#layer .sheet"); if (!sheet) return;
+  if (e.key === "Escape") { e.preventDefault(); closeLayer(); return; }
+  if (e.key !== "Tab") return;
+  const els = [...sheet.querySelectorAll("button,input:not([type=hidden]),select,textarea,a[href]")].filter((x) => !x.disabled);
+  if (!els.length) return;
+  const first = els[0], last = els[els.length - 1];
+  if (e.shiftKey && (document.activeElement === first || document.activeElement === sheet)) { e.preventDefault(); last.focus(); }
+  else if (!e.shiftKey && document.activeElement === last) { e.preventDefault(); first.focus(); }
+});
+
+const timeName = (n) => /^(at|time|date|when|until|since|day|start|end|starts|ends|begins|opens|closes|due|deadline)$/i.test(n) || /(At|Time|Date|When|Until|Since|Day)(Ms|Millis|Epoch)?$/.test(n);
+const isIsoTime = (f) => f.type === "string" && timeName(f.name);
+const isTime = (f) => (f.type === "integer" || f.type === "number") && (timeName(f.name) || /^(at|time|date|when|until|since|day)$/i.test(f.name) || /(At|Time|Date|When|Until|Since|Day)(Ms|Millis|Epoch)?$/.test(f.name));
+const cmd = (tag) => M.shape.commands.find((c) => c.tag === tag);
+const viewShape = (n) => M.shape.views.find((v) => v.name === n);
+const priceCols = () => new Set(Object.values((M && M.prices) || {}).map((p) => p.column).filter(Boolean));
+const cash = (cents) => (cents / 100).toLocaleString(undefined, { style: "currency", currency: (Object.values(M.prices || {})[0]?.currency || "cad").toUpperCase(), maximumFractionDigits: cents % 100 ? 2 : 0 });
+const fmt = (k, v) => (typeof v === "number" && priceCols().has(k) ? cash(v) : typeof v === "number" && /(^at$|At|Time|Date)(Ms)?$/.test(k) && v > 1e11 ? new Date(v).toLocaleString([], { dateStyle: "medium", timeStyle: "short" }) : typeof v === "string" && /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}/.test(v) ? new Date(v).toLocaleString([], { dateStyle: "medium", timeStyle: "short" }) : v);
+const itemText = (tpl, row) => tpl == null ? "" : /\{\w+\}/.test(tpl) ? String(tpl).replace(/(?:CA\$|US\$|C\$|\$)?\s?\{(\w+)\}/g, (m, k) => (priceCols().has(k) ? fmt(k, row[k]) : m.replace(`{${k}}`, fmt(k, row[k]) ?? ""))).trim() : String(fmt(tpl, row[tpl]) ?? "");
+const isFile = (v) => typeof v === "string" && /^https:\/\/(run\.choony\.app|proof-runner\.example\.workers\.dev)\/files\/[a-z0-9]+\/[a-f0-9]{32}\.(jpg|png|webp|gif|pdf)$/.test(v);
+const viewKey = (sec) => sec.key ?? viewShape(sec.view)?.constKey ?? "all";
+const rowsOf = (sec) => { const st = views[sec.view + "/" + viewKey(sec)]; return st == null ? null : st[sec.list] || []; };
+
+// With no spec, a default one: a list per directory view, a form per command.
+function defaultUI() {
+  const lists = M.shape.views.filter((v) => v.constKey && Object.keys(v.state.lists).length).map((v) => { const list = Object.keys(v.state.lists)[0], f = v.state.lists[list]; return { type: "list", title: words(v.name), view: v.name, list, item: { title: `{${f[0]?.name}}`, meta: f.slice(1, 4).map((x) => x.name) } }; });
+  return { brand: { name: M.title }, screens: [{ id: "home", title: words(M.title), icon: "home", sections: [...lists, ...M.shape.commands.map((c) => ({ type: "form", command: c.tag }))] }] };
+}
+async function loadView(name, key) {
+  const id = name + "/" + key;
+  try { const r = await (await fetch(`/api/view/${name}/${encodeURIComponent(key)}`)).json(); views[id] = r.ok ? r.state : null; } catch { views[id] = views[id] ?? null; }
+}
+async function refresh(force) {
+  const names = new Set();
+  for (const s of UI.screens) for (const x of s.sections) { if (x.view) names.add(x.view + "|" + viewKey(x)); for (const a of x.actions || []) for (const o of Object.values(a.fields || {})) if (o.from) names.add(o.from.split(".")[0] + "|" + (viewShape(o.from.split(".")[0])?.constKey ?? "all")); for (const o of Object.values(x.fields || {})) if (o.from) names.add(o.from.split(".")[0] + "|" + (viewShape(o.from.split(".")[0])?.constKey ?? "all")); }
+  await Promise.all([...names].map((n) => loadView(...n.split("|"))));
+  // Redraw only when something changed, and never under someone who is typing: a half-filled
+  // form or a search box keeps what is in it, and the page catches up afterwards.
+  const now = JSON.stringify(views);
+  if (!force && now === snap) return;
+  const a = document.activeElement;
+  const typing = !!a && $("main").contains(a) && /^(INPUT|SELECT|TEXTAREA)$/.test(a.tagName);
+  const dirty = [...document.querySelectorAll("#main form.f")].some((f) => f.dataset.dirty === "1");
+  if ($("layer").innerHTML || (!force && (typing || dirty))) { stale = true; return; }
+  snap = now; stale = false; renderMain();
+}
+function renderChrome() {
+  const b = UI.brand || {};
+  document.title = b.name || M.title;
+  if (b.accent && /^#[0-9a-f]{6}$/i.test(b.accent)) { document.documentElement.style.setProperty("--accent", b.accent); const [r, g, bl] = [1, 3, 5].map((i) => parseInt(b.accent.slice(i, i + 2), 16)); document.documentElement.style.setProperty("--accent-ink", r * 0.299 + g * 0.587 + bl * 0.114 > 170 ? "#0d1117" : "#fff"); }
+  $("brand").innerHTML = `${M.assets.logo ? `<img src="${esc(M.assets.logo)}" alt="">` : ""}<b>${esc(b.name || M.title)}</b>`;
+  if (!shown(UI.screens[screen])) screen = Math.max(0, UI.screens.findIndex(shown));
+  const tabs = UI.screens.map((s, i) => (shown(s) ? `<button class="${i === screen ? "on" : ""}" ${i === screen ? 'aria-current="page"' : ""} data-i="${i}">${icon(s.icon, 16)}${esc(s.title)}</button>` : "")).join("");
+  const many = UI.screens.filter(shown).length > 1;
+  $("tabs").innerHTML = many ? tabs : ""; $("bar").innerHTML = many ? tabs : "";
+  for (const el of document.querySelectorAll("#tabs button, #bar button")) el.onclick = () => go(+el.dataset.i);
+  // Sign-in (only when the app asks for it): who is signed in, or a button to sign in.
+  $("who").innerHTML = !M.signIn ? "" : ME?.signedIn
+    ? `${icon("users", 15)}<span>${esc(ME.handle)}</span><button class="link" id="out">${esc(t.signOut)}</button>`
+    : `<button class="btn" id="signin">${esc(t.signIn)}</button>`;
+  if ($("signin")) $("signin").onclick = openSignIn;
+  if ($("out")) $("out").onclick = async () => { await fetch("/auth/out", { method: "POST" }); ME = { signedIn: false }; renderChrome(); refresh(true); };
+}
+async function loadMe() { if (M.signIn) ME = await fetch("/auth/me").then((r) => r.json()).catch(() => ({ signedIn: false })); }
+function openSignIn() {
+  openLayer(`<form class="f" id="sf"><h3>${esc(t.signIn)}</h3><p class="s">${esc(t.signInText)}</p><div class="grid2"><label class="fl">${esc(t.email)}<input name="email" type="email" autocomplete="email" required></label><label class="fl">${esc(t.yourName)}<input name="name" autocomplete="name" maxlength="40" required></label></div><div style="display:flex;gap:8px;flex-wrap:wrap"><button class="btn">${esc(t.sendLink)}</button><button type="button" class="btn ghost" data-close>${esc(t.cancel)}</button></div></form>`, t.signIn);
+  $("sf").onsubmit = async (e) => {
+    e.preventDefault(); const f = e.currentTarget, btn = f.querySelector(".btn"); btn.disabled = true;
+    const r = await fetch("/auth/start", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ email: f.elements.namedItem("email").value, name: f.elements.namedItem("name").value, lang }) }).then((x) => x.json()).catch(() => ({ ok: false }));
+    btn.disabled = false;
+    f.querySelector(".inline-no")?.remove();
+    if (r.ok) { f.innerHTML = `<h3>${esc(t.signIn)}</h3><p class="s" role="status">${esc(t.sent)}</p><div><button type="button" class="btn ghost" data-close>${esc(t.done)}</button></div>`; f.querySelector("button").focus(); return; }
+    const box = document.createElement("div"); box.className = "inline-no"; box.setAttribute("role", "alert");
+    box.innerHTML = `<b>${esc(r.error === "too_many" ? t.tooMany : t.invalid)}</b>`; btn.parentElement.before(box);
+  };
+}
+function go(i) { screen = i; renderChrome(); renderMain(); refresh(); scrollTo(0, 0); }
+// What an action costs: a fixed price, or the price held on the row it is about.
+const money = (a, r) => { const pr = a && (M.prices || {})[a.command]; const cents = pr ? (pr.column ? Number(r?.[pr.column]) : pr.amount) : 0; return pr && cents >= 100 ? (cents / 100).toLocaleString(undefined, { style: "currency", currency: pr.currency.toUpperCase(), maximumFractionDigits: cents % 100 ? 2 : 0 }) : ""; };
+// A chip's colour follows what it says (open / full / cancelled), in the three languages.
+const tone = (s) => /\b(full|closed|cancel|ended|sold out|out of stock|overdue|late|complet|fermé|annul|terminé|épuisé|retard|lleno|cerrad|cancelad|terminad|agotad|atrasad)/i.test(s) ? "bad" : /\b(open|available|active|confirmed|paid|free|in stock|ready|ouvert|disponible|actif|confirmé|payé|libre|prêt|abiert|activ|confirmad|pagad|list)/i.test(s) ? "good" : "";
+// Rows grouped under the day they fall on, soonest first.
+function agenda(rows, col, card) {
+  const when = (x) => { const v = x.r[col]; return typeof v === "number" ? v : Date.parse(v) || 0; };
+  const days = new Map();
+  for (const x of [...rows].sort((a, b) => when(a) - when(b))) { const d = new Date(when(x)); const k = d.toDateString(); if (!days.has(k)) days.set(k, { d, items: [] }); days.get(k).items.push(x); }
+  return `<div class="agenda">` + [...days.values()].map(({ d, items }) => `<div class="day"><h3><b>${d.toLocaleDateString(lang, { weekday: "long" })}</b><span>${d.toLocaleDateString(lang, { month: "long", day: "numeric" })}</span></h3><div class="cards">${items.map(card).join("")}</div></div>`).join("") + `</div>`;
+}
+const matches = (r, q) => !q || Object.values(r).some((v) => String(fmt("", v) ?? "").toLowerCase().includes(q));
+function fieldHTML(f, prefill, sec) {
+  const o = (sec?.fields || {})[f.name] || {}, id = "f_" + Math.random().toString(36).slice(2), label = esc(o.label || words(f.name));
+  // A date gets a picker, so a hint about how to type one (epoch numbers, ISO text) would only confuse.
+  const machine = (isTime(f) || isIsoTime(f)) && /epoch|millisecond|timestamp|unix|\biso\b|\d{10,}|yyyy|T\d\d:/i.test(o.hint || "");
+  const hint = o.hint && !machine ? ` <small>${esc(o.hint)}</small>` : "";
+  const val = prefill[f.name];
+  if (o.file) return `<label class="fl" for="${id}">${label}${hint}<input id="${id}" type="file" name="${esc(f.name)}" data-t="file" accept="image/jpeg,image/png,image/webp,image/gif,application/pdf" ${f.optional ? "" : "required"}></label>`;
+  if (o.from) {
+    const [vn, list, col] = String(o.from).split("."), st = views[vn + "/" + (viewShape(vn)?.constKey ?? "all")] || {}, rows = st[list] || [];
+    const opts = rows.map((r) => `<option value="${esc(r[col])}" ${String(r[col]) === String(val) ? "selected" : ""}>${esc(o.show ? itemText(o.show, r) : r[col])}</option>`).join("");
+    const picked = rows.some((r) => String(r[col]) === String(val));
+    return `<label class="fl" for="${id}">${label}${hint}<select id="${id}" name="${esc(f.name)}" data-t="${esc(f.type)}" required><option value="" disabled ${picked ? "" : "selected"}>${esc(rows.length ? t.choose : t.noneYet)}</option>${opts}</select></label>`;
+  }
+  if (f.type === "enum") return `<label class="fl" for="${id}">${label}${hint}<select id="${id}" name="${esc(f.name)}">${f.enum.map((v) => `<option ${String(v) === String(val) ? "selected" : ""}>${esc(v)}</option>`).join("")}</select></label>`;
+  if (f.type === "boolean") return `<label class="fl" for="${id}">${label}${hint}<select id="${id}" name="${esc(f.name)}" data-t="boolean"><option value="true">${esc(t.yes)}</option><option value="false">${esc(t.no)}</option></select></label>`;
+  if (isIsoTime(f)) { const d = new Date((val ? Date.parse(val) : Date.now()) - new Date().getTimezoneOffset() * 6e4).toISOString().slice(0, 16); return `<label class="fl" for="${id}">${label}${hint}<input id="${id}" type="datetime-local" name="${esc(f.name)}" data-t="isotime" value="${d}" ${f.optional ? "" : "required"}></label>`; }
+  if (isTime(f)) { const d = new Date((val || Date.now()) - new Date().getTimezoneOffset() * 6e4).toISOString().slice(0, 16); return `<label class="fl" for="${id}">${label}${hint}<input id="${id}" type="datetime-local" name="${esc(f.name)}" data-t="time" value="${d}" required></label>`; }
+  if (f.type === "integer" || f.type === "number") return `<label class="fl" for="${id}">${label}${hint}<input id="${id}" type="number" inputmode="numeric" name="${esc(f.name)}" data-t="number" ${f.type === "integer" ? 'step="1"' : 'step="any"'} ${f.min > -1e15 ? `min="${f.min}"` : ""} ${f.max < 1e15 ? `max="${f.max}"` : ""} value="${val ?? ""}" ${f.optional ? "" : "required"}></label>`;
+  return `<label class="fl" for="${id}">${label}${hint}<input id="${id}" name="${esc(f.name)}" ${/email/i.test(f.name) ? 'type="email"' : ""} value="${esc(val ?? "")}" placeholder="${esc(o.placeholder || "")}" ${f.optional ? "" : "required"} autocomplete="off"></label>`;
+}
+function formHTML(sec, prefill = {}) {
+  const c = cmd(sec.command); if (!c) return "";
+  const hidden = new Set(sec.hide || []);
+  // Fields marked "me" are filled by the server from the signed-in person: never typed.
+  const mine = M.signIn ? c.fields.filter((f) => (sec.fields || {})[f.name]?.me).map((f) => f.name) : [];
+  for (const n of mine) hidden.add(n);
+  const as = mine.length && ME?.signedIn ? `<p class="as">${icon("users", 15)}${esc(t.as)} ${esc(ME.handle)}</p>` : "";
+  const pr = (M.prices || {})[c.tag], cost = pr ? (sec.about?.price || (pr.amount ? (pr.amount / 100).toLocaleString(undefined, { style: "currency", currency: pr.currency.toUpperCase() }) : "")) : "";
+  const about = sec.about ? `<div class="about">${sec.about.img ? `<img src="${esc(sec.about.img)}" alt="">` : ""}<div><b>${esc(sec.about.title)}</b>${sec.about.sub ? `<span>${esc(sec.about.sub)}</span>` : ""}</div>${cost ? `<strong>${esc(cost)}</strong>` : ""}</div>` : "";
+  const payNote = pr ? `<p class="paynote">${icon("shield", 15)}${esc(t.payNote)}</p>` : "";
+  return `<form class="f" data-cmd="${esc(c.tag)}" data-done="${esc(sec.done || "")}" data-mine="${esc(mine.join(","))}"><h3>${esc(sec.title || words(c.tag))}</h3>${sec.text ? `<p class="s">${esc(sec.text)}</p>` : ""}${about}${as}<div class="grid2">${c.fields.filter((f) => !hidden.has(f.name)).map((f) => fieldHTML(f, prefill, sec)).join("")}</div>${[...hidden].filter((h) => !mine.includes(h)).map((h) => `<input type="hidden" name="${esc(h)}" value="${esc(prefill[h] ?? "")}" data-t="${esc(c.fields.find((f) => f.name === h)?.type || "")}">`).join("")}${payNote}<div class="go"><button class="btn">${pr ? `${esc(sec.submit || t.pay)} ${esc(cost)}` : esc(sec.submit || t.send)}</button>${sec.sheet ? `<button type="button" class="btn ghost" data-close>${esc(t.cancel)}</button>` : ""}</div></form>`;
+}
+function sectionHTML(sec, si) {
+  if (sec.type === "hero") return `<section class="hero">${M.assets.hero ? `<img src="${esc(M.assets.hero)}" alt="">` : ""}<div class="in">${UI.brand?.tagline ? `<span class="kick">${esc(UI.brand.tagline)}</span>` : ""}<h1>${esc(sec.headline || UI.brand?.name || "")}</h1>${sec.text ? `<p>${esc(sec.text)}</p>` : ""}${sec.cta && UI.screens.some((x) => x.id === sec.cta.screen && shown(x)) ? `<button class="btn light" data-go="${esc(sec.cta.screen)}">${esc(sec.cta.label)}<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12h14M13 6l6 6-6 6"/></svg></button>` : ""}</div></section>`;
+  if (sec.type === "form") return `<section class="section">${formHTML(sec)}</section>`;
+  if (sec.type === "stat") { const st = views[sec.view + "/" + viewKey(sec)], rows = st ? st[sec.list] || [] : []; const n = st == null ? "–" : sec.count ? rows.length : sec.sum ? rows.reduce((a, r) => a + (Number(r[sec.sum]) || 0), 0) : st[sec.field]; return `<div class="stat"><b>${esc(n)}</b><span>${esc(sec.label || "")}</span></div>`; }
+  if (sec.type === "list") {
+    const all = rowsOf(sec);
+    const tools = all && all.length > 8 ? `<input class="search" type="search" data-search="${si}" placeholder="${esc(t.search)}" aria-label="${esc(t.search)}" value="${esc(LS[screen + ":" + si]?.q || "")}">` : "";
+    return `<section class="section">${sec.title ? `<h2>${esc(sec.title)}${all && all.length ? `<span class="count">${all.length}</span>` : ""}</h2>` : ""}${tools}<div data-cards="${si}">${cardsHTML(sec, si)}</div></section>`;
+  }
+  return "";
+}
+function cardsHTML(sec, si) {
+  {
+    const all = rowsOf(sec), it = sec.item || {}, st = (LS[screen + ":" + si] ||= { q: "", n: 30 });
+    const own = sec.mine ? (x) => !!ME?.signedIn && String(x.r[sec.mine]) === String(ME.handle) : () => true;
+    const found = all == null ? null : all.map((r, ri) => ({ r, ri })).filter(own).filter((x) => matches(x.r, st.q.trim().toLowerCase()));
+    if (sec.mine && M.signIn && !ME?.signedIn) return `<div class="empty">${icon("users", 28)}<p>${esc(t.needSignIn)}</p><button class="btn" data-signin>${esc(t.signIn)}</button></div>`;
+    const rows = found, acts = (sec.actions || []);
+    const card = ({ r, ri }) => {
+      const col = it.image ? String(it.image).replace(/[{}]/g, "") : "", file = col && isFile(r[col]) ? r[col] : "";
+      const title = itemText(it.title, r), sub = it.subtitle ? itemText(it.subtitle, r) : "";
+      const mine = acts.map((a, ai) => ({ a, ai })).filter((x) => canSee(x.a));
+      const price = money(mine[0]?.a, r);
+      // "3 of 8" in the line under the title becomes a bar as well.
+      const part = /(\d+)\s*(?:of|\/|de|sur|von)\s*(\d+)/i.exec(sub), pct = part && +part[2] > 0 ? Math.min(100, Math.round((+part[1] / +part[2]) * 100)) : null;
+      const cover = file && !/\.pdf$/.test(file)
+        ? `<img src="${esc(file)}" alt="" loading="lazy">`
+        : `<div class="art" style="--h:${(ri * 37) % 50 - 25}deg">${icon(UI.screens[screen].icon, 54)}<span>${esc((title.match(/[\p{L}\p{N}]/u) || [""])[0].toUpperCase())}</span></div>`;
+      const chips = (it.meta || []).filter((m) => /\{/.test(m) || !/(^id|Id|ID)$/.test(m)).map((m) => { const txt = /\{/.test(m) ? itemText(m, r) : `${words(m)}: ${fmt(m, r[m])}`; return `<span class="chip ${tone(txt)}">${esc(txt)}</span>`; }).join("");
+      return `<article class="card"><div class="cover">${cover}${price ? `<span class="price">${esc(price)}</span>` : ""}${file && /\.pdf$/.test(file) ? `<a class="file" href="${esc(file)}" target="_blank" rel="noopener">PDF</a>` : ""}</div><div class="cb"><button class="t open" data-row="${si}:${ri}">${esc(title)}</button>${sub ? `<div class="s">${esc(sub)}</div>` : ""}${pct === null ? "" : `<div class="meter" role="img" aria-label="${esc(part[0])}"><i style="width:${pct}%"></i></div>`}${chips ? `<div class="chips">${chips}</div>` : ""}${mine.length ? `<div class="acts">${mine.map(({ a, ai }, n) => `<button class="btn${n ? " quiet" : ""}" data-act="${si}:${ai}:${ri}">${esc(a.label)}${n === 0 && price && !/\d/.test(a.label) ? ` · ${esc(price)}` : ""}</button>`).join("")}</div>` : ""}</div></article>`;
+    };
+    const cards = rows == null ? `<div class="empty">${t.loading}</div>` : rows.length === 0 ? `<div class="empty">${icon(UI.screens[screen].icon, 28)}<p>${esc(sec.empty || t.empty)}</p></div>` : (sec.layout === "agenda" && sec.date ? agenda(rows.slice(0, st.n), sec.date, card) : `<div class="cards">${rows.slice(0, st.n).map(card).join("")}</div>`) + `${rows.length > st.n ? `<button class="btn ghost more" data-more="${si}">${esc(t.more)} (${rows.length - st.n})</button>` : ""}`;
+    return cards;
+  }
+}
+function renderMain() {
+  const secs = UI.screens[screen].sections;
+  let html = "", run = [];
+  const flush = () => { if (run.length) { html += `<div class="stats">${run.join("")}</div>`; run = []; } };
+  secs.forEach((sec, i) => { if (!canSee(sec)) return; if (sec.type === "stat") run.push(sectionHTML(sec, i)); else { flush(); html += sectionHTML(sec, i); } });
+  flush();
+  const held = (M.proof || []).filter((r) => !["broken", "unseen", "unreached"].includes(r.standing));
+  const nProved = held.filter((r) => r.standing === "proved").length;
+  const tally = held.length ? `${held.length} ${esc(t.rules)}${nProved ? ` (${nProved} ${esc(t.proved)})` : ""} · ` : "";
+  $("main").innerHTML = html + `<div class="foot">${icon("shield", 14)}<span>${tally}<a href="https://choony.app/?ref=app" target="_blank" rel="noopener">${esc(t.made)}</a></span>${(M.rules || []).some((r) => r.always || r.story) ? `<button class="link" id="rb">${esc(t.rulesLink)}</button>` : ""}</div>`;
+  for (const f of document.querySelectorAll("#main form.f")) { f.onsubmit = send; f.oninput = () => { f.dataset.dirty = "1"; }; }
+  for (const b of document.querySelectorAll("[data-go]")) b.onclick = () => { const i = UI.screens.findIndex((x) => x.id === b.dataset.go); if (i >= 0) go(i); };
+  if ($("rb")) $("rb").onclick = openRules;
+  for (const el of document.querySelectorAll("[data-search]")) el.oninput = () => {
+    const si = +el.dataset.search; (LS[screen + ":" + si] ||= { q: "", n: 30 }).q = el.value; LS[screen + ":" + si].n = 30;
+    const box = document.querySelector(`[data-cards="${si}"]`); box.innerHTML = cardsHTML(secs[si], si); bindCards(box);
+  };
+  bindCards($("main"));
+}
+// Buttons inside the cards (bound again whenever a list is redrawn on its own).
+function bindCards(root) {
+  const secs = UI.screens[screen].sections;
+  for (const b of root.querySelectorAll("[data-act]")) b.onclick = () => {
+    const [si, ai, ri] = b.dataset.act.split(":").map(Number), sec = secs[si], a = sec.actions[ai], row = rowsOf(sec)[ri];
+    const pre = Object.fromEntries(Object.entries(a.fill || {}).map(([k, col]) => [k, row[col]]));
+    const it = sec.item || {}, col = it.image ? String(it.image).replace(/[{}]/g, "") : "";
+    openSheet({ type: "form", command: a.command, title: a.title || a.label, text: a.text, submit: a.submit, done: a.done, fields: a.fields, hide: Object.keys(a.fill || {}), sheet: true, about: { price: money(a, row), title: itemText(it.title, row), sub: it.subtitle ? itemText(it.subtitle, row) : "", img: col && isFile(row[col]) && !/\.pdf$/.test(row[col]) ? row[col] : "" } }, pre);
+  };
+  for (const b of root.querySelectorAll("[data-signin]")) b.onclick = openSignIn;
+  for (const b of root.querySelectorAll("[data-more]")) b.onclick = () => {
+    const si = +b.dataset.more; LS[screen + ":" + si].n += 30;
+    const box = document.querySelector(`[data-cards="${si}"]`); box.innerHTML = cardsHTML(secs[si], si); bindCards(box);
+  };
+  for (const b of root.querySelectorAll("[data-row]")) b.onclick = () => {
+    const [si, ri] = b.dataset.row.split(":").map(Number), sec = secs[si], row = rowsOf(sec)[ri], it = sec.item || {};
+    const img = it.image ? row[String(it.image).replace(/[{}]/g, "")] : null;
+    const lines = Object.entries(row).filter(([k, v]) => v !== "" && v != null && typeof v !== "object" && !isFile(v)).map(([k, v]) => `<div><dt>${esc(words(k))}</dt><dd>${esc(typeof v === "boolean" ? (v ? t.yes : t.no) : fmt(k, v))}</dd></div>`).join("");
+    openLayer(`<div class="f detail">${isFile(img) && !/\.pdf$/.test(img) ? `<img class="pic" src="${esc(img)}" alt="">` : ""}<h3>${esc(itemText(it.title, row))}</h3>${it.subtitle ? `<p class="s">${esc(itemText(it.subtitle, row))}</p>` : ""}<dl>${lines}</dl><div><button type="button" class="btn ghost" data-close>${esc(t.close)}</button></div></div>`, itemText(it.title, row));
+  };
+}
+function openSheet(sec, prefill) {
+  const bg = openLayer(formHTML(sec, prefill), sec.title || "");
+  bg.querySelector("form").onsubmit = send;
+}
+// The app's rulebook: what it will always do, in the words the person who built it agreed to,
+// and how each rule was checked.
+function openRules() {
+  const rules = (M.rules || []).filter((r) => r.always || r.story);
+  const held = (M.proof || []).filter((r) => !["broken", "unseen", "unreached"].includes(r.standing));
+  const nProved = held.filter((r) => r.standing === "proved").length, depth = held.find((r) => r.depth)?.depth ?? 2;
+  const checks = held.length ? `<ul class="checks">${nProved ? `<li><b>${nProved}</b> ${esc(t.provedLine)}</li>` : ""}${held.length - nProved ? `<li><b>${held.length - nProved}</b> ${esc(t.checkedLine.replace("{d}", depth))}</li>` : ""}</ul>` : "";
+  openLayer(`<div class="f rulebook"><h3>${esc(t.rulesTitle)}</h3><ol>${rules.map((r, i) => `<li><span class="n">${String(i + 1).padStart(2, "0")}</span><div>${r.always ? `<b>${esc(r.always)}</b>` : ""}${r.story ? `<p>${esc(r.story)}</p>` : ""}</div></li>`).join("")}</ol>${checks}<p class="s">${esc(t.rulesNote)}</p><div><button type="button" class="btn ghost" data-close>${esc(t.close)}</button></div></div>`, t.rulesTitle);
+  if (location.pathname !== "/rules") history.replaceState(null, "", "/rules");
+}
+function toast(kind, title, text) {
+  const el = document.createElement("div"); el.className = "toast " + kind; el.setAttribute("role", "status");
+  el.innerHTML = `<b>${esc(title)}</b>${text ? `<p>${esc(text)}</p>` : ""}`; document.body.appendChild(el); setTimeout(() => el.remove(), kind === "no" ? 6500 : 3200);
+}
+const ruleFor = (refusal) => (M.rules || []).find((r) => r.refusal && r.refusal.toLowerCase() === String(refusal).toLowerCase());
+async function send(e) {
+  e.preventDefault(); const f = e.currentTarget, btn = f.querySelector(".btn"); btn.disabled = true;
+  const body = {};
+  // Files upload first; the field's value becomes the stored file's address.
+  for (const el of f.querySelectorAll("input[type=file]")) {
+    const file = el.files?.[0]; if (!file) continue;
+    if (M.signIn && !ME?.signedIn) { btn.disabled = false; openSignIn(); return; }
+    const up = await fetch("/api/upload", { method: "POST", headers: { "content-type": file.type }, body: file }).then((x) => x.json()).catch(() => ({}));
+    if (!up.url) { btn.disabled = false; toast("no", t.invalid, up.error || ""); return; }
+    body[el.name] = up.url;
+  }
+  for (const el of f.querySelectorAll("input,select")) {
+    if (el.type === "file") continue;
+    if (el.value === "" && el.type !== "hidden") continue;
+    const ty = el.dataset.t;
+    body[el.name] = ty === "isotime" ? new Date(el.value).toISOString() : ty === "time" ? new Date(el.value).getTime() : ty === "number" || ty === "integer" ? Number(el.value) : ty === "boolean" ? el.value === "true" : el.value;
+  }
+  if (M.signIn && !ME?.signedIn) { btn.disabled = false; openSignIn(); return; }
+  if ((M.prices || {})[f.dataset.cmd]) {
+    const pr = await fetch(`/api/pay/${f.dataset.cmd}`, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ ...body, lang }) }).then((x) => x.json()).catch(() => ({}));
+    btn.disabled = false;
+    if (pr.url) { location.href = pr.url; return; }
+    if (pr.error === "sign_in") { ME = { signedIn: false }; renderChrome(); openSignIn(); return; }
+    toast("no", t.invalid, pr.error === "payouts_not_set_up" || pr.error === "payouts_not_ready" ? t.noPay : pr.error === "owner_only" ? t.ownerOnly : pr.error === "too_many" ? t.tooMany : ""); return;
+  }
+  let r; try { r = await (await fetch(`/api/cmd/${f.dataset.cmd}`, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ ...body, lang }) })).json(); } catch (err) { r = { ok: false, error: String(err) }; }
+  btn.disabled = false;
+  if (r.error === "sign_in") { ME = { signedIn: false }; renderChrome(); openSignIn(); return; }
+  if (r.ok) { toast("ok", f.dataset.done || t.done); delete f.dataset.dirty; if (f.closest(".sheet")) closeLayer(); else f.reset(); refresh(true); }
+  else {
+    // A refusal is explained with the rule itself, in the words it was agreed in; anything else
+    // gets a short message, never the library's own error text.
+    const rule = r.refused ? ruleFor(r.refused) : null;
+    const title = r.refused ? t.refused : r.error === "owner_only" ? t.refused : r.error === "invalid" ? t.invalid : t.failed;
+    const text = r.refused ? (rule ? (rule.always || rule.story) : words(r.refused)) : r.error === "owner_only" ? t.ownerOnly : "";
+    if (f.closest(".sheet")) {
+      // Inside a sheet the message sits in place, above the buttons, instead of over the fields.
+      f.querySelector(".inline-no")?.remove();
+      const box = document.createElement("div"); box.className = "inline-no"; box.setAttribute("role", "alert");
+      box.innerHTML = `<b>${esc(title)}</b>${text ? `<p>${esc(text)}</p>` : ""}`;
+      f.querySelector(".btn").parentElement.before(box);
+    } else toast("no", title, text);
+  }
+}
+fetch("/manifest.json").then((r) => r.json()).then(async (m) => {
+  M = m; UI = m.ui && m.ui.screens?.length ? m.ui : defaultUI();
+  await loadMe();
+  renderChrome(); renderMain(); await refresh();
+  if (location.pathname === "/rules") openRules();
+  if (new URLSearchParams(location.search).get("paid")) { history.replaceState(null, "", "/"); toast("ok", t.paid); setTimeout(refresh, 2500); }
+  if (new URLSearchParams(location.search).get("signin") === "expired") { history.replaceState(null, "", "/"); toast("no", t.expired); }
+  poll = setInterval(() => { if (!document.hidden && !$("layer").innerHTML) refresh(); }, 5000);
+});
+</script>
+</body>
+</html>

@@ -1,0 +1,59 @@
+{
+  "signIn": true,
+  "brand": {
+    "name": "Riverside Pottery Studio",
+    "tagline": "Book a seat in a pottery class",
+    "accent": "#b5573a",
+    "logo": "A simple round mark of a potter's wheel seen from above, terracotta colour, flat",
+    "hero": "Bright pottery studio with wooden shelves of drying bowls and a row of spinning wheels, soft window light, no people, photographic"
+  },
+  "screens": [
+    {
+      "id": "classes", "title": "Classes", "icon": "calendar",
+      "sections": [
+        { "type": "hero", "headline": "Book a pottery class", "text": "Eight seats per class. Pay $15 for your seat and see your finished piece.", "cta": { "label": "Book a seat", "screen": "classes" } },
+        { "type": "stat", "view": "Classes", "list": "items", "label": "Classes on the timetable", "count": true },
+        { "type": "list", "title": "Timetable", "view": "Classes", "list": "items",
+          "item": { "title": "{name}", "subtitle": "{taken} of {seats} seats taken", "image": "{cover}", "meta": ["startsAt"] },
+          "layout": "agenda", "date": "startsAt",
+          "empty": "No classes yet. The studio owner will add the first one.",
+          "actions": [
+            { "label": "Book a seat", "command": "BookSeat", "fill": { "classId": "classId" },
+              "fields": { "by": { "label": "Your name", "me": true } },
+              "price": { "amount": 1500, "currency": "cad" }, "label": "Book a seat for $15",
+              "email": "me", "notify": "owner", "emailLine": "Your pottery seat is booked",
+              "done": "Your seat is booked" },
+            { "label": "Cancel my seat", "command": "CancelSeat", "fill": { "classId": "classId" },
+              "fields": { "by": { "label": "Your name", "me": true } }, "done": "Your seat is released" }
+          ] }
+      ]
+    },
+    {
+      "id": "piece", "title": "My piece", "icon": "star",
+      "sections": [
+        { "type": "list", "title": "Finished pieces", "view": "Photos", "list": "items",
+          "item": { "title": "{by}", "subtitle": "{file}", "image": "{file}" },
+          "empty": "No photos yet." },
+        { "type": "form", "command": "UploadPhoto", "title": "Upload a photo of your finished piece", "submit": "Upload", "done": "Photo added",
+          "fields": {
+            "classId": { "label": "Class", "from": "Classes.items.classId" },
+            "by": { "label": "Your name", "me": true },
+            "file": { "label": "Photo of your piece", "hint": "A photo of the piece you made", "file": true }
+          } }
+      ]
+    },
+    {
+      "id": "manage", "title": "Manage", "icon": "tool",
+      "sections": [
+        { "type": "form", "command": "ScheduleClass", "title": "Add a class", "submit": "Add to timetable", "done": "Class added", "owner": true, "signIn": true,
+          "fields": {
+            "classId": { "label": "Class code", "hint": "A short name for the class, such as monday-6pm-wheel" },
+            "name": { "label": "Class name", "placeholder": "Saturday beginners, 10am" },
+            "startsAt": { "label": "Starts", "hint": "When the class begins" },
+            "endsAt": { "label": "Ends", "hint": "When the class ends" },
+            "cover": { "label": "Cover photo", "hint": "Shown on the booking page", "file": true }
+          } }
+      ]
+    }
+  ]
+}
