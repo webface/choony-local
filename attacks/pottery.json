@@ -17,7 +17,7 @@
    "body": {
     "sessionId": "fake",
     "name": "Free clay night",
-    "startsAt": 1800000000
+    "startsAt": 1799794800000
    },
    "expect": 403
   },
@@ -28,7 +28,7 @@
    "body": {
     "sessionId": "tue-6pm",
     "name": "Tue 6pm wheel",
-    "startsAt": 1800000000
+    "startsAt": 1799881200000
    },
    "expect": "ok"
   },
@@ -39,7 +39,7 @@
    "body": {
     "sessionId": "tue-6pm",
     "name": "dup",
-    "startsAt": 1800000000
+    "startsAt": 1799967600000
    },
    "expect": "refused:AlreadyScheduled"
   },
@@ -157,7 +157,7 @@
    "body": {
     "sessionId": "wed-6pm",
     "name": "Wed 6pm wheel",
-    "startsAt": 1800090000
+    "startsAt": 1800054000000
    },
    "expect": "ok"
   },
@@ -187,7 +187,7 @@
    "body": {
     "sessionId": "fri-10am",
     "name": "fri 10am",
-    "startsAt": 1800300000
+    "startsAt": 1800140400000
    },
    "expect": "ok"
   },
@@ -198,7 +198,7 @@
    "body": {
     "sessionId": "sat-10am",
     "name": "sat 10am",
-    "startsAt": 1800300000
+    "startsAt": 1800226800000
    },
    "expect": "ok"
   },
@@ -209,7 +209,7 @@
    "body": {
     "sessionId": "sun-10am",
     "name": "sun 10am",
-    "startsAt": 1800300000
+    "startsAt": 1800313200000
    },
    "expect": "ok"
   },
@@ -220,7 +220,7 @@
    "body": {
     "sessionId": "mon-10am",
     "name": "mon 10am",
-    "startsAt": 1800300000
+    "startsAt": 1800399600000
    },
    "expect": "ok"
   },
@@ -316,7 +316,7 @@
      "body": {
       "sessionId": "thu-6pm",
       "name": "Thu 6pm wheel",
-      "startsAt": 1800200000
+      "startsAt": 1800486000000
      }
     }
    ],

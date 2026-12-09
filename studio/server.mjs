@@ -106,6 +106,8 @@ async function startPreview(p) {
   fs.rmSync(app, { recursive: true, force: true }); fs.mkdirSync(app, { recursive: true });
   for (const d of ["src", "server", "ui"]) fs.cpSync(path.join(p.dir, d), path.join(app, d), { recursive: true });
   fs.copyFileSync(path.join(ROOT, "engine/preview/preview.ts"), path.join(app, "server/preview.ts"));
+  // The page is ours, not the model's: always serve the current one.
+  fs.copyFileSync(path.join(ROOT, "engine/template/server/page.html"), path.join(app, "server/page.html"));
   const rules = { title: p.ui?.brand?.name ?? "App", brief: p.brief, rules: p.decisions.map((d) => ({ id: d.id, branch: d.branch, story: d.story, always: d.always, refusal: d.refusal })), ui: p.ui, assets: p.assets ?? {},
     proof: (p.report?.rules ?? []).map((r) => ({ name: r.name, kind: r.kind, standing: r.standing, seen: r.seen, depth: r.depth })) };
   fs.writeFileSync(path.join(app, "server/rules.json"), JSON.stringify(rules));
