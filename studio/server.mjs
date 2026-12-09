@@ -141,6 +141,21 @@ const bodyOf = async (req) => { let b = ""; for await (const c of req) b += c; t
 const bg = (p, fn) => { if (busy.has(p.id)) throw new Error("this project is busy"); busy.add(p.id);
   fn().catch((e) => { console.error(e); emit(p, { type: "error", msg: String(e.message ?? e).slice(0, 400) }); status(p, p.status === "building" ? "stopped" : p.status); }).finally(() => busy.delete(p.id)); };
 
+// Live progress: a turn waits for Qwen's whole reply (the first one writes the app, 10-20 minutes),
+// so read llama.cpp's /slots every 4 s and tell open pages how far the writing has got. Not saved.
+const SLOTS = (process.env.PROOFBOX_LOCAL_URL ?? "http://127.0.0.1:8114/v1/chat/completions").replace(/\/v1\/.*$/, "/slots");
+let lastTok = 0, lastAt = Date.now();
+setInterval(async () => {
+  if (!busy.size) return;
+  try {
+    const slots = await (await fetch(SLOTS, { signal: AbortSignal.timeout(3000) })).json();
+    const on = slots.filter((x) => x.is_processing), tokens = on.reduce((n, x) => n + (x.next_token?.[0]?.n_decoded ?? 0), 0);
+    const now = Date.now(), tps = tokens >= lastTok ? Math.round(((tokens - lastTok) * 1000) / (now - lastAt)) : null; lastTok = tokens; lastAt = now;
+    const ev = { type: "writing", tokens, replies: on.length, jobs: busy.size, tps, t: now };
+    for (const id of busy) for (const r of streams.get(id) ?? []) r.write(`data: ${JSON.stringify(ev)}\n\n`);
+  } catch {}
+}, 4000);
+
 http.createServer(async (req, res) => {
   const url = new URL(req.url, "http://x"), parts = url.pathname.split("/").filter(Boolean);
   try {

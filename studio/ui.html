@@ -157,6 +157,7 @@ function result(){const r=$("#result");if(!r)return;const s=P.stats||{};
 async function onEv(e){
  if(e.type==="status"){const was=P.status;P=await api("/api/p/"+P.id);if((["interview","ready"].includes(was))!==(["interview","ready"].includes(P.status))||!$("#stage")){render()}else if(["interview","ready"].includes(P.status)){rail();qbox()}else{rail();result()}plist();$("#think").textContent=""}
  if(e.type==="thinking")$("#think").textContent="Qwen4 is "+e.what+"…";
+ if(e.type==="writing"&&P.status!=="green"){const th=$("#think");if(th)th.textContent=e.replies?`Qwen4 is writing · ${e.tokens.toLocaleString()} tokens so far${e.tps?` · ${e.tps} tok/s`:""}${e.jobs>1?` · shared by ${e.jobs} jobs`:""}`:"Qwen4 is reading the reply and running the checks…"}
  if(e.type==="rule"){P=await api("/api/p/"+P.id);rail()}
  if(e.type==="error"){$("#err").textContent=e.msg}
  if(e.type==="build-start"){t0=e.t;gates={};{const er=$("#err");if(er)er.textContent=""}if(logEl)logEl.innerHTML="";for(const g of ["pure","types","stories","ui","proof"])paintGate(g,{});clearInterval(timer);timer=setInterval(()=>{const c=$("#clock");if(c&&t0&&P.status==="building"){const s=Math.floor((Date.now()-t0)/1000);c.textContent=`${Math.floor(s/60)}:${String(s%60).padStart(2,"0")}`}},500);line(e.followUp?"▶ rebuilding with the new answer, earlier rules locked":"▶ build started in a fresh workspace","dim")}
