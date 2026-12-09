@@ -1,0 +1,12 @@
+{ "source": "proofbox AGENTS.md and the brain page proofbox-proved-agent-builder (measured on the cloud builder, 2026-12-03)",
+  "rows": [
+    { "app": "Pottery studio (owner side, photos)", "model": "GPT-5.6 Luna", "tries": 19, "cost": 0.04, "seconds": 220, "result": "green" },
+    { "app": "Pottery studio (owner side, photos)", "model": "Claude Haiku 5.5", "tries": 32, "cost": 0.34, "seconds": 1320, "result": "green" },
+    { "app": "Pottery studio (owner side, photos)", "model": "DeepSeek V4 Pro", "tries": 27, "cost": 0.84, "seconds": null, "result": "green" },
+    { "app": "Pottery studio (owner side, photos)", "model": "Claude Sonnet 5.5", "tries": null, "cost": 1.0, "seconds": null, "result": "hit the US$1 cap" },
+    { "app": "Pottery studio (owner side, photos)", "model": "DeepSeek V4.1 Flash", "tries": null, "cost": null, "seconds": null, "result": "13 of 14 limits, stopped with a question" },
+    { "app": "Tool rental, price per tool", "model": "GPT-5.6 Luna", "tries": 10, "cost": 0.027, "seconds": 106, "result": "green" },
+    { "app": "Dance studio (real interview)", "model": "GPT-5.6 Luna", "tries": 7, "cost": 0.018, "seconds": 71, "result": "green" },
+    { "app": "Bike Room", "model": "GPT-5.6 Luna", "tries": 45, "cost": null, "seconds": null, "result": "green (slowest)" },
+    { "app": "Street Potluck", "model": "every model tried", "tries": 48, "cost": null, "seconds": null, "result": "failed: 2 rules broken" }
+  ] }

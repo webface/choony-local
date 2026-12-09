@@ -22,8 +22,11 @@ const byTag = new Map(commands.map((c: any) => [c.tag ?? c.identifier, c]));
 const shape = shapeOf(App);
 const viewNames = new Set(shape.views.map((v: any) => v.name));
 const meFields = meFieldsOf(R.ui), ownerCmds = ownerCmdsOf(R.ui);
+// Brand images (from fal at build time) arrive as data URIs in rules.assets, served like the Worker does.
+const assetFiles = new Map<string, { type: string; bytes: Buffer }>();
+for (const [name, uri] of Object.entries<string>(R.assets ?? {})) { const m = /^data:([\w/+.-]+);base64,(.*)$/.exec(uri ?? ""); if (m && /^[a-z]+$/.test(name)) assetFiles.set(name, { type: m[1], bytes: Buffer.from(m[2], "base64") }); }
 const manifest = {
-  shape, ui: R.ui ?? null, assets: {}, title: R.title ?? "App", signIn: R.ui?.signIn === true, ownerOnly: [...ownerCmds], prices: {},
+  shape, ui: R.ui ?? null, assets: Object.fromEntries([...assetFiles.keys()].map((k) => [k, `/assets/${k}`])), title: R.title ?? "App", signIn: R.ui?.signIn === true, ownerOnly: [...ownerCmds], prices: {},
   brief: R.brief ?? "", rules: R.rules ?? [], proof: R.proof ?? [],
   commands: commands.map((c: any) => ({ tag: c.tag ?? c.identifier, schema: Schema.toJsonSchemaDocument(c), rejects: (c.rejects ?? []).map((r: any) => r.identifier ?? r.name), events: (c.events ?? []).map((e: any) => e.identifier ?? e.name) })),
 };
@@ -43,6 +46,8 @@ http.createServer(async (req, res) => {
   try {
     if ((p === "/" || p === "/rules") && req.method === "GET") return send(res, 200, html);
     if (p === "/manifest.json") return send(res, 200, manifest);
+    const a = p.match(/^\/assets\/([a-z]+)$/);
+    if (a && assetFiles.has(a[1])) { const f = assetFiles.get(a[1])!; res.writeHead(200, { "content-type": f.type, "cache-control": "public, max-age=86400" }); return res.end(f.bytes); }
     if (p === "/auth/me") { const me = personOf(req); return send(res, 200, me ? { signedIn: true, name: me.name, handle: me.handle, owner: me.email === OWNER } : { signedIn: false }); }
     if (p === "/auth/start" && req.method === "POST") { const b = await bodyOf(req); const e = String(b.email ?? "").trim().toLowerCase(), n = String(b.name ?? "").trim().slice(0, 40);
       if (!/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(e)) return send(res, 400, { ok: false, error: "bad_email" }); if (!n) return send(res, 400, { ok: false, error: "bad_name" });

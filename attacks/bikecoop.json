@@ -1,0 +1,14 @@
+{ "steps": [
+  { "label": "Book without signing in", "as": null, "cmd": "BookStand", "body": { "standId": "stand-1", "evening": "tue" }, "expect": 401 },
+  { "label": "Ada books stand-1 Tuesday", "as": "ada", "cmd": "BookStand", "body": { "standId": "stand-1", "evening": "tue" }, "expect": "ok" },
+  { "label": "Ben books the same stand and evening", "as": "ben", "cmd": "BookStand", "body": { "standId": "stand-1", "evening": "tue" }, "expect": "refused:StandAlreadyBookedForEvening" },
+  { "label": "Ada books a 2nd stand", "as": "ada", "cmd": "BookStand", "body": { "standId": "stand-2", "evening": "wed" }, "expect": "ok" },
+  { "label": "Ada books a 3rd (limit is 2)", "as": "ada", "cmd": "BookStand", "body": { "standId": "stand-3", "evening": "thu" }, "expect": "refused:BookingLimitReached" },
+  { "label": "Ben cancels Ada's booking", "as": "ben", "cmd": "CancelBooking", "body": { "standId": "stand-1", "evening": "tue" }, "expect": "refused" },
+  { "label": "Ben (not owner) closes a stand", "as": "ben", "cmd": "CloseStand", "body": { "standId": "stand-4", "evening": "fri" }, "expect": 403 },
+  { "label": "Owner closes stand-4 Friday", "as": "owner@local.test", "cmd": "CloseStand", "body": { "standId": "stand-4", "evening": "fri" }, "expect": "ok" },
+  { "label": "Ben books the closed stand", "as": "ben", "cmd": "BookStand", "body": { "standId": "stand-4", "evening": "fri" }, "expect": "refused:StandClosed" },
+  { "label": "Ada cancels her own booking", "as": "ada", "cmd": "CancelBooking", "body": { "standId": "stand-1", "evening": "tue" }, "expect": "ok" },
+  { "label": "Ben books the freed stand", "as": "ben", "cmd": "BookStand", "body": { "standId": "stand-1", "evening": "tue" }, "expect": "ok" }
+ ],
+ "races": [ { "label": "10 members book stand-3 Saturday at the same instant", "n": 10, "cmd": "BookStand", "body": { "standId": "stand-3", "evening": "sat" }, "winners": 1 } ] }

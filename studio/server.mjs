@@ -23,10 +23,11 @@ const { grillStep, questionFromBreak } = await E("grill.mjs");
 const { build } = await E("build.mjs");
 const { makeJob } = await E("workspace.mjs");
 const { usage } = await E("model.mjs");
+const { makeImagery, imageryAvailable } = await E("imagery.mjs");
 
 // ---------- projects ----------
 const file = (id) => path.join(DATA, "projects", id + ".json");
-const load = (id) => (/^[a-z0-9]{8}$/.test(id) && fs.existsSync(file(id)) ? JSON.parse(fs.readFileSync(file(id), "utf8")) : null);
+const load = (id) => { if (!/^[a-z0-9]{8}$/.test(id) || !fs.existsSync(file(id))) return null; const p = JSON.parse(fs.readFileSync(file(id), "utf8")); if (p.status === "building" && !busy.has(p.id)) p.status = "stopped"; return p; };
 const save = (p) => { p.updated = Date.now(); fs.writeFileSync(file(p.id), JSON.stringify(p, null, 1)); return p; };
 const list = () => fs.readdirSync(path.join(DATA, "projects")).filter((f) => f.endsWith(".json")).map((f) => JSON.parse(fs.readFileSync(path.join(DATA, "projects", f), "utf8"))).sort((a, b) => b.created - a.created);
 const summary = (p) => ({ id: p.id, brief: p.brief, title: p.ui?.brand?.name ?? null, status: p.status, created: p.created, decisions: p.decisions.length, preview: p.preview?.url ?? null, stats: p.stats ?? null });
@@ -34,6 +35,7 @@ const summary = (p) => ({ id: p.id, brief: p.brief, title: p.ui?.brand?.name ?? 
 // ---------- live events (SSE) ----------
 const streams = new Map(); // id -> Set(res)
 const busy = new Set();
+const ctl = new Map(); // id -> AbortController for a running build
 function emit(p, ev) {
   ev.t = Date.now();
   if (!["file"].includes(ev.type)) { p.events = [...(p.events ?? []).slice(-400), ev]; }
@@ -64,6 +66,9 @@ async function answer(p, text) {
 }
 const pick = (q) => `${q.options[0].label}: ${q.options[0].detail ?? ""}`;
 async function autoAnswer(p) {
+  // An interview cut off mid-way (no open question yet) picks up where it stopped.
+  const last = p.decisions.at(-1);
+  if (!p.pending && (p.status === "interview" || (last && !last.story && !last.always))) await ask(p, last);
   while (p.pending) await answer(p, pick(p.pending));
 }
 
@@ -74,12 +79,13 @@ async function runBuild(p, followUp) {
   const { dir } = makeJob(followUp ? p.files ?? {} : {});
   const t0 = Date.now(), u0 = { ...usage };
   emit(p, { type: "build-start", dir: path.basename(dir), followUp: !!followUp });
-  const res = await build({ dir, brief: p.brief, decisions: p.decisions, followUp, lock: followUp ? p.lock : undefined,
+  const ac = new AbortController(); ctl.set(p.id, ac);
+  const res = await build({ dir, brief: p.brief, decisions: p.decisions, followUp, lock: followUp ? p.lock : undefined, signal: ac.signal,
     emit: (e) => emit(p, e.type === "file" ? { type: "file", path: e.path, content: String(e.content ?? "").slice(0, 20000) } : e) });
   const ms = Date.now() - t0;
   const stats = { ...(p.stats ?? {}), builds: (p.stats?.builds ?? 0) + 1, turns: (p.stats?.turns ?? 0) + res.turns, buildMs: (p.stats?.buildMs ?? 0) + ms,
     tokensOut: (p.stats?.tokensOut ?? 0) + usage.completion - u0.completion, tokensIn: (p.stats?.tokensIn ?? 0) + usage.prompt - u0.prompt, cost: 0 };
-  Object.assign(p, { dir, files: res.files, report: res.report ?? p.report, ui: res.ui ?? p.ui, stats });
+  Object.assign(p, { dir, files: res.files, report: res.report ?? p.report, ui: res.ui ?? p.ui, assets: Object.keys(res.assets ?? {}).length ? res.assets : p.assets, stats });
   emit(p, { type: "build-end", status: res.status, turns: res.turns, ms });
   if (res.status === "green") { status(p, "green"); return startPreview(p).catch((e) => emit(p, { type: "error", msg: "preview: " + e.message })); }
   if (res.status === "question") {
@@ -100,7 +106,7 @@ async function startPreview(p) {
   fs.rmSync(app, { recursive: true, force: true }); fs.mkdirSync(app, { recursive: true });
   for (const d of ["src", "server", "ui"]) fs.cpSync(path.join(p.dir, d), path.join(app, d), { recursive: true });
   fs.copyFileSync(path.join(ROOT, "engine/preview/preview.ts"), path.join(app, "server/preview.ts"));
-  const rules = { title: p.ui?.brand?.name ?? "App", brief: p.brief, rules: p.decisions.map((d) => ({ id: d.id, branch: d.branch, story: d.story, always: d.always, refusal: d.refusal })), ui: p.ui, assets: {},
+  const rules = { title: p.ui?.brand?.name ?? "App", brief: p.brief, rules: p.decisions.map((d) => ({ id: d.id, branch: d.branch, story: d.story, always: d.always, refusal: d.refusal })), ui: p.ui, assets: p.assets ?? {},
     proof: (p.report?.rules ?? []).map((r) => ({ name: r.name, kind: r.kind, standing: r.standing, seen: r.seen, depth: r.depth })) };
   fs.writeFileSync(path.join(app, "server/rules.json"), JSON.stringify(rules));
   execFileSync("node", [path.join(app, "server/pack.mjs")]);
@@ -121,6 +127,7 @@ async function health() {
   try { execFileSync("docker", ["info"], { stdio: "ignore", timeout: 8000 }); out.docker = true; } catch { out.docker = false; }
   try { execFileSync("docker", ["image", "inspect", IMAGE], { stdio: "ignore" }); out.image = true; } catch { out.image = false; }
   out.template = fs.existsSync(path.join(ROOT, "engine/template/node_modules/@alchemy.run/domain"));
+  out.images = imageryAvailable();
   out.ok = out.modelServer && out.docker && out.image && out.template;
   return out;
 }
@@ -136,6 +143,12 @@ http.createServer(async (req, res) => {
   try {
     if (url.pathname === "/" ) return send(res, 200, fs.readFileSync(path.join(ROOT, "studio/ui.html")), "text/html; charset=utf-8");
     if (url.pathname === "/api/health") return send(res, 200, await health());
+    if (url.pathname === "/report") return send(res, 200, fs.readFileSync(path.join(ROOT, "studio/report.html")), "text/html; charset=utf-8");
+    if (url.pathname === "/api/report") {
+      const atk = (id) => { const f = path.join(DATA, "attacks", id + ".json"); return fs.existsSync(f) ? JSON.parse(fs.readFileSync(f, "utf8")) : null; };
+      return send(res, 200, { model: MODEL, apps: list().map((p) => ({ ...summary(p), rules: (p.report?.rules ?? []).map((r) => ({ name: r.name, standing: r.standing })), decisions: p.decisions.map((d) => ({ q: d.question, a: d.answer.split(":")[0], rule: d.always ?? d.story, kind: d.kind })), attack: atk(p.id) })),
+        baseline: JSON.parse(fs.readFileSync(path.join(ROOT, "studio/baseline.json"), "utf8")) });
+    }
     if (url.pathname === "/api/projects" && req.method === "GET") return send(res, 200, list().map(summary));
     if (url.pathname === "/api/projects" && req.method === "POST") {
       const b = await bodyOf(req); const brief = String(b.brief ?? "").trim().slice(0, 1000);
@@ -159,8 +172,15 @@ http.createServer(async (req, res) => {
       if (act === "answer") { bg(p, () => answer(p, b.text ?? pick(p.pending))); return send(res, 200, { ok: true }); }
       if (act === "auto") { bg(p, async () => { await autoAnswer(p); if (b.build) await runBuild(p); }); return send(res, 200, { ok: true }); }
       if (act === "enough") { p.pending = null; status(p, "ready"); return send(res, 200, { ok: true }); }
+      if (act === "cancel") { ctl.get(p.id)?.abort(); return send(res, 200, { ok: true }); }
       if (act === "build") { bg(p, () => runBuild(p)); return send(res, 200, { ok: true }); }
       if (act === "preview") { bg(p, () => startPreview(p)); return send(res, 200, { ok: true }); }
+      if (act === "imagery") {
+        if (!imageryAvailable()) return send(res, 400, { error: "no fal key in ~/.config/fal/key" });
+        if (!p.ui?.brand) return send(res, 400, { error: "this app has no brand in its screens" });
+        bg(p, async () => { emit(p, { type: "thinking", what: "making the logo and hero image (fal)" }); p.assets = await makeImagery(p.ui.brand, (e) => emit(p, e)); save(p); emit(p, { type: "thinking", what: "" }); await startPreview(p); });
+        return send(res, 200, { ok: true });
+      }
     }
     send(res, 404, { error: "not found" });
   } catch (e) { send(res, 400, { error: String(e.message ?? e) }); }

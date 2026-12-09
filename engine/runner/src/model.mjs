@@ -25,10 +25,10 @@ async function localChat(use, messages, { tools, json, maxTokens, signal }) {
     ...(tools ? { tools } : {}), ...(json ? { response_format: { type: "json_object" } } : {}) });
   const { status, j } = await new Promise((resolve, reject) => {
     const u = new URL(LOCAL_URL);
-    const req = httpRequest({ hostname: u.hostname, port: u.port, path: u.pathname, method: "POST", headers: { "Content-Type": "application/json", "Content-Length": Buffer.byteLength(payload) }, timeout: 900_000 }, (res) => {
+    const req = httpRequest({ hostname: u.hostname, port: u.port, path: u.pathname, method: "POST", headers: { "Content-Type": "application/json", "Content-Length": Buffer.byteLength(payload) }, timeout: 3_600_000 }, (res) => {
       let b = ""; res.setEncoding("utf8"); res.on("data", (c) => (b += c)); res.on("end", () => { let j = {}; try { j = JSON.parse(b); } catch {} resolve({ status: res.statusCode, j }); }); res.on("error", reject);
     });
-    req.on("timeout", () => req.destroy(new Error("local model timed out after 15 minutes")));
+    req.on("timeout", () => req.destroy(new Error("local model timed out after 60 minutes")));
     req.on("error", reject);
     signal?.addEventListener("abort", () => req.destroy(new Error("cancelled")), { once: true });
     req.end(payload);

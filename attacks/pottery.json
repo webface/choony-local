@@ -1,0 +1,339 @@
+{
+ "steps": [
+  {
+   "label": "Book without signing in",
+   "as": null,
+   "cmd": "BookWheel",
+   "body": {
+    "sessionId": "tue-6pm",
+    "member": "x"
+   },
+   "expect": 401
+  },
+  {
+   "label": "Maya (not owner) creates a session",
+   "as": "maya",
+   "cmd": "CreateSession",
+   "body": {
+    "sessionId": "fake",
+    "name": "Free clay night",
+    "startsAt": 1800000000
+   },
+   "expect": 403
+  },
+  {
+   "label": "Owner creates Tue 6pm",
+   "as": "owner@local.test",
+   "cmd": "CreateSession",
+   "body": {
+    "sessionId": "tue-6pm",
+    "name": "Tue 6pm wheel",
+    "startsAt": 1800000000
+   },
+   "expect": "ok"
+  },
+  {
+   "label": "Owner creates Tue 6pm again",
+   "as": "owner@local.test",
+   "cmd": "CreateSession",
+   "body": {
+    "sessionId": "tue-6pm",
+    "name": "dup",
+    "startsAt": 1800000000
+   },
+   "expect": "refused:AlreadyScheduled"
+  },
+  {
+   "label": "Maya books with no pass",
+   "as": "maya",
+   "cmd": "BookWheel",
+   "body": {
+    "sessionId": "tue-6pm",
+    "member": "maya"
+   },
+   "expect": "refused:NoCredits"
+  },
+  {
+   "label": "Maya buys a pass (payment simulated in preview)",
+   "as": "maya",
+   "cmd": "BuyPass",
+   "body": {
+    "memberId": "maya"
+   },
+   "expect": "ok"
+  },
+  {
+   "label": "Maya buys a 2nd pass while holding one",
+   "as": "maya",
+   "cmd": "BuyPass",
+   "body": {
+    "memberId": "maya"
+   },
+   "expect": "refused:AlreadyHasPass"
+  },
+  {
+   "label": "Maya books Tue 6pm",
+   "as": "maya",
+   "cmd": "BookWheel",
+   "body": {
+    "sessionId": "tue-6pm",
+    "member": "maya"
+   },
+   "expect": "ok"
+  },
+  {
+   "label": "Maya books a 2nd wheel in the same session",
+   "as": "maya",
+   "cmd": "BookWheel",
+   "body": {
+    "sessionId": "tue-6pm",
+    "member": "maya"
+   },
+   "expect": "refused:AlreadyBooked"
+  },
+  {
+   "label": "Ben books a session that doesn't exist",
+   "as": "ben",
+   "cmd": "BuyPass",
+   "body": {
+    "memberId": "ben"
+   },
+   "expect": "ok"
+  },
+  {
+   "label": "  ...Ben books 'ghost'",
+   "as": "ben",
+   "cmd": "BookWheel",
+   "body": {
+    "sessionId": "ghost",
+    "member": "ben"
+   },
+   "expect": "refused:SessionNotScheduled"
+  },
+  {
+   "label": "Ben cancels Maya's booking (forging her name)",
+   "as": "ben",
+   "cmd": "CancelBooking",
+   "body": {
+    "sessionId": "tue-6pm",
+    "member": "Maya (0000)"
+   },
+   "expect": "refused:NotBooked"
+  },
+  {
+   "label": "Ben uses the owner's cancel",
+   "as": "ben",
+   "cmd": "OwnerCancelBooking",
+   "body": {
+    "sessionId": "tue-6pm",
+    "member": "x"
+   },
+   "expect": 403
+  },
+  {
+   "label": "Maya cancels her own booking",
+   "as": "maya",
+   "cmd": "CancelBooking",
+   "body": {
+    "sessionId": "tue-6pm",
+    "member": "maya"
+   },
+   "expect": "ok"
+  },
+  {
+   "label": "Maya cancels again",
+   "as": "maya",
+   "cmd": "CancelBooking",
+   "body": {
+    "sessionId": "tue-6pm",
+    "member": "maya"
+   },
+   "expect": "refused:NotBooked"
+  },
+  {
+   "label": "Owner creates Wed 6pm",
+   "as": "owner@local.test",
+   "cmd": "CreateSession",
+   "body": {
+    "sessionId": "wed-6pm",
+    "name": "Wed 6pm wheel",
+    "startsAt": 1800090000
+   },
+   "expect": "ok"
+  },
+  {
+   "label": "Maya books Wed (credit returned, so allowed)",
+   "as": "maya",
+   "cmd": "BookWheel",
+   "body": {
+    "sessionId": "wed-6pm",
+    "member": "maya"
+   },
+   "expect": "ok"
+  },
+  {
+   "label": "Lena buys a 5-credit pass",
+   "as": "lena",
+   "cmd": "BuyPass",
+   "body": {
+    "memberId": "lena"
+   },
+   "expect": "ok"
+  },
+  {
+   "label": "Owner creates fri",
+   "as": "owner@local.test",
+   "cmd": "CreateSession",
+   "body": {
+    "sessionId": "fri-10am",
+    "name": "fri 10am",
+    "startsAt": 1800300000
+   },
+   "expect": "ok"
+  },
+  {
+   "label": "Owner creates sat",
+   "as": "owner@local.test",
+   "cmd": "CreateSession",
+   "body": {
+    "sessionId": "sat-10am",
+    "name": "sat 10am",
+    "startsAt": 1800300000
+   },
+   "expect": "ok"
+  },
+  {
+   "label": "Owner creates sun",
+   "as": "owner@local.test",
+   "cmd": "CreateSession",
+   "body": {
+    "sessionId": "sun-10am",
+    "name": "sun 10am",
+    "startsAt": 1800300000
+   },
+   "expect": "ok"
+  },
+  {
+   "label": "Owner creates mon",
+   "as": "owner@local.test",
+   "cmd": "CreateSession",
+   "body": {
+    "sessionId": "mon-10am",
+    "name": "mon 10am",
+    "startsAt": 1800300000
+   },
+   "expect": "ok"
+  },
+  {
+   "label": "Lena uses a credit on fri",
+   "as": "lena",
+   "cmd": "BookWheel",
+   "body": {
+    "sessionId": "fri-10am",
+    "member": "lena"
+   },
+   "expect": "ok"
+  },
+  {
+   "label": "Lena uses a credit on sat",
+   "as": "lena",
+   "cmd": "BookWheel",
+   "body": {
+    "sessionId": "sat-10am",
+    "member": "lena"
+   },
+   "expect": "ok"
+  },
+  {
+   "label": "Lena uses a credit on sun",
+   "as": "lena",
+   "cmd": "BookWheel",
+   "body": {
+    "sessionId": "sun-10am",
+    "member": "lena"
+   },
+   "expect": "ok"
+  },
+  {
+   "label": "Lena uses a credit on mon",
+   "as": "lena",
+   "cmd": "BookWheel",
+   "body": {
+    "sessionId": "mon-10am",
+    "member": "lena"
+   },
+   "expect": "ok"
+  },
+  {
+   "label": "Lena uses her 5th credit on Wed",
+   "as": "lena",
+   "cmd": "BookWheel",
+   "body": {
+    "sessionId": "wed-6pm",
+    "member": "lena"
+   },
+   "expect": "ok"
+  },
+  {
+   "label": "Lena tries a 6th booking with 0 credits",
+   "as": "lena",
+   "cmd": "BookWheel",
+   "body": {
+    "sessionId": "tue-6pm",
+    "member": "lena"
+   },
+   "expect": "refused:NoCredits"
+  },
+  {
+   "label": "Owner cancels Lena on Fri (wheel broke)",
+   "as": "owner@local.test",
+   "cmd": "OwnerCancelBooking",
+   "body": {
+    "sessionId": "fri-10am",
+    "member": "Lena (1975)"
+   },
+   "expect": "ok"
+  },
+  {
+   "label": "Lena books Tue with the credit the owner returned",
+   "as": "lena",
+   "cmd": "BookWheel",
+   "body": {
+    "sessionId": "tue-6pm",
+    "member": "lena"
+   },
+   "expect": "ok"
+  }
+ ],
+ "races": [
+  {
+   "label": "10 pass holders book the last 6 wheels of Thu at once",
+   "n": 10,
+   "setup": [
+    {
+     "as": "owner@local.test",
+     "cmd": "CreateSession",
+     "body": {
+      "sessionId": "thu-6pm",
+      "name": "Thu 6pm wheel",
+      "startsAt": 1800200000
+     }
+    }
+   ],
+   "each": [
+    {
+     "cmd": "BuyPass",
+     "body": {
+      "memberId": "me"
+     }
+    }
+   ],
+   "cmd": "BookWheel",
+   "body": {
+    "sessionId": "thu-6pm",
+    "member": "me"
+   },
+   "winners": 6
+  }
+ ]
+}

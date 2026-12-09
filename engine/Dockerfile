@@ -8,6 +8,7 @@ COPY engine/template/package.json engine/template/package-lock.json /app/templat
 RUN cd /app/template && npm ci --allow-remote=all --include=dev --no-audit --legacy-peer-deps \
  && mkdir -p node_modules/.vite node_modules/.vitest && chmod 1777 node_modules/.vite node_modules/.vitest
 COPY engine/template/ /app/template/
+RUN cd /app/template && node server/pack.mjs && mkdir -p .proofbox
 
 COPY engine/runner/package.json engine/runner/package-lock.json /app/runner/
 RUN cd /app/runner && npm ci --no-audit
