@@ -72,6 +72,18 @@ iframe{width:100%;height:720px;border:1px solid var(--line);border-radius:18px;b
 .err{color:var(--red);margin:10px 0}
 .empty{color:var(--dim)}
 .note{font-size:12.5px;color:var(--dim);margin-top:8px}
+@media (max-width:900px){
+ header{flex-wrap:wrap;padding:12px 16px;gap:10px}.chips{margin-left:0;flex-wrap:wrap;width:100%}
+ #app{grid-template-columns:1fr;min-height:0}
+ aside{border-right:0;border-bottom:1px solid var(--line);flex-direction:row;overflow-x:auto;padding:10px 16px;-webkit-overflow-scrolling:touch}
+ aside>*{flex:none}.proj{max-width:240px}
+ main{padding:18px 16px}
+ .grid{grid-template-columns:1fr}.gates{grid-template-columns:repeat(3,1fr)}.stats{grid-template-columns:repeat(2,1fr)}
+ .steps{flex-wrap:wrap}.step{flex:1 1 40%}
+ iframe{height:78vh}
+ pre,code{white-space:pre-wrap;word-break:break-word}
+}
+@media (max-width:480px){.gates{grid-template-columns:repeat(2,1fr)}textarea{font-size:16px}h1{font-size:26px}}
 </style></head><body>
 <header><div class="logo"><i>C</i>Choony <span>Local</span></div><div class="tag">Describe an app. Qwen4 builds it on this machine. A checker tries to break its rules before you can use it.</div>
 <div class="chips" id="health"></div></header>

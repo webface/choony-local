@@ -1,0 +1,26 @@
+{ "steps": [
+  { "label": "Register without signing in", "as": null, "cmd": "RegisterChild", "body": { "weekId": "w1", "childId": "maya", "by": "x", "name": "Maya", "family": "Patel" }, "expect": 401 },
+  { "label": "Parent Priya tries to schedule a week", "as": "priya", "cmd": "ScheduleWeek", "body": { "weekId": "w0", "name": "Fake", "startDay": 1, "endDay": 5 }, "expect": 403 },
+  { "label": "Parent Priya tries to close a week", "as": "priya", "cmd": "CloseWeek", "body": { "weekId": "w1" }, "expect": 403 },
+  { "label": "Coach schedules Jul 7-11", "as": "owner@local.test", "cmd": "ScheduleWeek", "body": { "weekId": "w1", "name": "Jul 7-11", "startDay": 188, "endDay": 192 }, "expect": "ok" },
+  { "label": "Coach schedules a week that ends before it starts", "as": "owner@local.test", "cmd": "ScheduleWeek", "body": { "weekId": "bad", "name": "Backwards", "startDay": 200, "endDay": 190 }, "expect": "refused:InvalidRange" },
+  { "label": "Coach schedules Jul 9-13 (overlaps w1)", "as": "owner@local.test", "cmd": "ScheduleWeek", "body": { "weekId": "w1b", "name": "Jul 9-13", "startDay": 190, "endDay": 194 }, "expect": "ok" },
+  { "label": "Coach schedules Jul 12-16 (touches none)", "as": "owner@local.test", "cmd": "ScheduleWeek", "body": { "weekId": "w2", "name": "Jul 12-16", "startDay": 193, "endDay": 197 }, "expect": "ok" },
+  { "label": "Priya registers Maya for Jul 7-11", "as": "priya", "cmd": "RegisterChild", "body": { "weekId": "w1", "childId": "maya", "by": "priya", "name": "Maya", "family": "Patel" }, "expect": "ok" },
+  { "label": "Priya registers Maya for Jul 7-11 again", "as": "priya", "cmd": "RegisterChild", "body": { "weekId": "w1", "childId": "maya", "by": "priya", "name": "Maya", "family": "Patel" }, "expect": "refused:AlreadyRegistered" },
+  { "label": "Priya registers Maya for overlapping Jul 9-13", "as": "priya", "cmd": "RegisterChild", "body": { "weekId": "w1b", "childId": "maya", "by": "priya", "name": "Maya", "family": "Patel" }, "expect": "refused:OverlappingWeekRefused" },
+  { "label": "Priya registers Maya for Jul 12-16 (no shared day)", "as": "priya", "cmd": "RegisterChild", "body": { "weekId": "w2", "childId": "maya", "by": "priya", "name": "Maya", "family": "Patel" }, "expect": "ok" },
+  { "label": "Priya registers sibling Tom for Jul 7-11", "as": "priya", "cmd": "RegisterChild", "body": { "weekId": "w1", "childId": "tom", "by": "priya", "name": "Tom", "family": "Patel" }, "expect": "ok" },
+  { "label": "Register for a week that doesn't exist", "as": "priya", "cmd": "RegisterChild", "body": { "weekId": "ghost", "childId": "ana", "by": "priya", "name": "Ana", "family": "Patel" }, "expect": "refused:WeekNotScheduled" },
+  { "label": "Coach closes Jul 7-11", "as": "owner@local.test", "cmd": "CloseWeek", "body": { "weekId": "w1" }, "expect": "ok" },
+  { "label": "Priya registers Ana in the closed week", "as": "priya", "cmd": "RegisterChild", "body": { "weekId": "w1", "childId": "ana", "by": "priya", "name": "Ana", "family": "Patel" }, "expect": "refused:WeekIsClosed" },
+  { "label": "Priya cancels Tom while closed (allowed)", "as": "priya", "cmd": "CancelRegistration", "body": { "weekId": "w1", "childId": "tom" }, "expect": "ok" },
+  { "label": "Coach reopens Jul 7-11", "as": "owner@local.test", "cmd": "ReopenWeek", "body": { "weekId": "w1" }, "expect": "ok" },
+  { "label": "Priya registers Ana after reopening", "as": "priya", "cmd": "RegisterChild", "body": { "weekId": "w1", "childId": "ana", "by": "priya", "name": "Ana", "family": "Patel" }, "expect": "ok" },
+  { "label": "Stranger Sam cancels Maya's spot", "as": "sam", "cmd": "CancelRegistration", "body": { "weekId": "w1", "childId": "maya" }, "expect": "refused" }
+ ],
+ "races": [
+  { "label": "25 parents grab the 20 spots of Aug 4-8 at once", "n": 25,
+    "setup": [ { "as": "owner@local.test", "cmd": "ScheduleWeek", "body": { "weekId": "w9", "name": "Aug 4-8", "startDay": 216, "endDay": 220 } } ],
+    "cmd": "RegisterChild", "body": { "weekId": "w9", "childId": "{who}", "by": "me", "name": "{who}", "family": "F" }, "winners": 20 }
+ ] }

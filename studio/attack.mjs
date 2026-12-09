@@ -15,7 +15,7 @@ const as = async (who) => { if (!who) return null; if (people[who]) return peopl
   const r = await fetch(B + "/auth/start", { method: "POST", body: JSON.stringify({ email, name }) }); return (people[who] = r.headers.get("set-cookie").split(";")[0]); };
 const call = async (who, cmd, body) => { const ck = await as(who); const r = await fetch(B + "/api/cmd/" + cmd, { method: "POST", headers: ck ? { cookie: ck } : {}, body: JSON.stringify(body ?? {}) });
   const j = await r.json().catch(() => ({})); return { status: r.status, ok: j.ok === true, refused: j.refused ?? null, error: j.error ?? null }; };
-const verdict = (r, e) => e === "ok" ? r.ok : e === 401 || e === 403 ? r.status === e : typeof e === "string" && e.startsWith("refused") ? (!r.ok && !!r.refused && (e === "refused" || r.refused === e.slice(8))) : false;
+const verdict = (r, e) => e === "ok" ? r.ok : typeof e === "number" ? r.status === e : typeof e === "string" && e.startsWith("refused") ? (!r.ok && !!r.refused && (e === "refused" || r.refused === e.slice(8))) : false;
 const out = { id, app: p.ui?.brand?.name ?? p.brief, at: new Date().toISOString(), steps: [], races: [] };
 for (const s of spec.steps ?? []) { const r = await call(s.as, s.cmd, s.body); const pass = verdict(r, s.expect);
   out.steps.push({ label: s.label, expect: s.expect, got: r.ok ? "ok" : r.refused ? "refused:" + r.refused : r.status + " " + (r.error ?? ""), pass });
@@ -25,7 +25,7 @@ for (const race of spec.races ?? []) {
   const who = [...Array(race.n ?? 10)].map((_, i) => `racer${i}-${Math.random().toString(36).slice(2, 6)}`);
   await Promise.all(who.map(as));
   for (const s of race.each ?? []) await Promise.all(who.map((w) => call(w, s.cmd, s.body)));
-  const rs = await Promise.all(who.map((w) => call(w, race.cmd, typeof race.body === "function" ? race.body(w) : race.body)));
+  const rs = await Promise.all(who.map((w) => call(w, race.cmd, JSON.parse(JSON.stringify(race.body).replaceAll("{who}", w)))));
   const wins = rs.filter((r) => r.ok).length, pass = wins === race.winners;
   out.races.push({ label: race.label, n: who.length, winners: wins, expected: race.winners, refused: [...new Set(rs.filter((r) => !r.ok).map((r) => r.refused ?? r.status))], pass });
   console.log(`${pass ? "PASS" : "FAIL"}  RACE ${race.label.padEnd(55)} ${wins}/${who.length} won (expected ${race.winners})`); }

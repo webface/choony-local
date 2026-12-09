@@ -1,0 +1,29 @@
+{ "steps": [
+  { "label": "Claim without signing in", "as": null, "cmd": "ClaimDish", "body": { "listId": "elm", "by": "x", "category": "main", "dish": "Lasagna" }, "expect": 401 },
+  { "label": "Neighbour Ada tries to set up the potluck", "as": "ada", "cmd": "SetupPotluck", "body": { "listId": "elm", "host": "ada" }, "expect": 403 },
+  { "label": "Host sets up the Elm Street list", "as": "owner@local.test", "cmd": "SetupPotluck", "body": { "listId": "elm", "host": "me" }, "expect": "ok" },
+  { "label": "Host caps desserts at 2", "as": "owner@local.test", "cmd": "SetCap", "body": { "listId": "elm", "by": "me", "category": "dessert", "cap": 2 }, "expect": "ok" },
+  { "label": "Host sets a cap of 0 (out of range)", "as": "owner@local.test", "cmd": "SetCap", "body": { "listId": "elm", "by": "me", "category": "side", "cap": 0 }, "expect": 400 },
+  { "label": "Ada tries to change a cap", "as": "ada", "cmd": "SetCap", "body": { "listId": "elm", "by": "ada", "category": "dessert", "cap": 20 }, "expect": 403 },
+  { "label": "Ada claims a pie", "as": "ada", "cmd": "ClaimDish", "body": { "listId": "elm", "by": "ada", "category": "dessert", "dish": "Apple pie" }, "expect": "ok" },
+  { "label": "Ada claims a second dish", "as": "ada", "cmd": "ClaimDish", "body": { "listId": "elm", "by": "ada", "category": "drink", "dish": "Lemonade" }, "expect": "refused:AlreadyClaimed" },
+  { "label": "Ben claims the same dish name", "as": "ben", "cmd": "ClaimDish", "body": { "listId": "elm", "by": "ben", "category": "dessert", "dish": "Apple pie" }, "expect": "refused:DuplicateDish" },
+  { "label": "Ben claims brownies (2nd of 2 desserts)", "as": "ben", "cmd": "ClaimDish", "body": { "listId": "elm", "by": "ben", "category": "dessert", "dish": "Brownies" }, "expect": "ok" },
+  { "label": "Cy claims a 3rd dessert", "as": "cy", "cmd": "ClaimDish", "body": { "listId": "elm", "by": "cy", "category": "dessert", "dish": "Cookies" }, "expect": "refused:CategoryFull" },
+  { "label": "Ben renames his dish to Ada's", "as": "ben", "cmd": "EditDish", "body": { "listId": "elm", "by": "ben", "dish": "Apple pie" }, "expect": "refused:DuplicateDish" },
+  { "label": "Cy edits a dish he doesn't have (forging Ben)", "as": "cy", "cmd": "EditDish", "body": { "listId": "elm", "by": "Ben (0000)", "dish": "Sabotage" }, "expect": "refused:NoClaim" },
+  { "label": "Ada tries to lock the list", "as": "ada", "cmd": "LockList", "body": { "listId": "elm", "by": "ada" }, "expect": 403 },
+  { "label": "Host locks the list", "as": "owner@local.test", "cmd": "LockList", "body": { "listId": "elm", "by": "me" }, "expect": "ok" },
+  { "label": "Cy claims a drink while locked", "as": "cy", "cmd": "ClaimDish", "body": { "listId": "elm", "by": "cy", "category": "drink", "dish": "Iced tea" }, "expect": "refused:ListLocked" },
+  { "label": "Ben drops his claim while locked", "as": "ben", "cmd": "DropClaim", "body": { "listId": "elm", "by": "ben" }, "expect": "refused:ListLocked" },
+  { "label": "Ada edits her dish while locked", "as": "ada", "cmd": "EditDish", "body": { "listId": "elm", "by": "ada", "dish": "Peach pie" }, "expect": "refused:ListLocked" },
+  { "label": "Host unlocks", "as": "owner@local.test", "cmd": "UnlockList", "body": { "listId": "elm", "by": "me" }, "expect": "ok" },
+  { "label": "Ben drops his brownies", "as": "ben", "cmd": "DropClaim", "body": { "listId": "elm", "by": "ben" }, "expect": "ok" },
+  { "label": "Cy takes the freed dessert slot", "as": "cy", "cmd": "ClaimDish", "body": { "listId": "elm", "by": "cy", "category": "dessert", "dish": "Cookies" }, "expect": "ok" },
+  { "label": "Ada renames her pie", "as": "ada", "cmd": "EditDish", "body": { "listId": "elm", "by": "ada", "dish": "Peach pie" }, "expect": "ok" }
+ ],
+ "races": [
+  { "label": "12 neighbours grab 3 drink slots at once", "n": 12,
+    "setup": [ { "as": "owner@local.test", "cmd": "SetCap", "body": { "listId": "elm", "by": "me", "category": "drink", "cap": 3 } } ],
+    "cmd": "ClaimDish", "body": { "listId": "elm", "by": "me", "category": "drink", "dish": "Drink {who}" }, "winners": 3 }
+ ] }

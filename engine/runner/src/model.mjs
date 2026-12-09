@@ -17,10 +17,10 @@ const LOCAL_URL = process.env.PROOFBOX_LOCAL_URL ?? "http://127.0.0.1:8114/v1/ch
 if (MODEL.startsWith("local/")) MODELS.push(MODEL);
 if (BUILD_MODEL.startsWith("local/")) MODELS.push(BUILD_MODEL);
 export const usage = { calls: 0, prompt: 0, completion: 0, ms: 0 };
-async function localChat(use, messages, { tools, json, maxTokens, signal }) {
+async function localChat(use, messages, { tools, json, maxTokens, signal, retry }) {
   const t0 = Date.now();
   // Plain http (not fetch): a busy local model can take minutes before the first byte, and fetch
-  // gives up on headers after 300 s. Cut off after 15 minutes or when the build is cancelled.
+  // gives up on headers after 300 s. Cut off after 60 minutes or when the build is cancelled.
   const payload = JSON.stringify({ model: use.slice(6), messages, max_tokens: Math.max(maxTokens, 24000), temperature: 0.6,
     ...(tools ? { tools } : {}), ...(json ? { response_format: { type: "json_object" } } : {}) });
   const { status, j } = await new Promise((resolve, reject) => {
@@ -33,6 +33,10 @@ async function localChat(use, messages, { tools, json, maxTokens, signal }) {
     signal?.addEventListener("abort", () => req.destroy(new Error("cancelled")), { once: true });
     req.end(payload);
   });
+  // The model sometimes writes a tool call whose JSON is broken (a long file with a missing quote).
+  // llama.cpp answers 500; ask again (twice at most) with a note instead of failing the whole build.
+  if (status === 500 && /parse tool call/i.test(JSON.stringify(j)) && (retry ?? 0) < 2)
+    return localChat(use, [...messages, { role: "user", content: "Your last tool call was not valid JSON (a string was cut off or a quote was not escaped). Make the call again; if a file is long, keep it shorter or escape every quote and newline." }], { tools, json, maxTokens, signal, retry: (retry ?? 0) + 1 });
   if (status !== 200 || !j.choices?.[0]?.message) throw new Error(`local model call failed (${status}): ${JSON.stringify(j).slice(0, 300)}`);
   usage.calls++; usage.prompt += j.usage?.prompt_tokens ?? 0; usage.completion += j.usage?.completion_tokens ?? 0; usage.ms += Date.now() - t0;
   const m = j.choices[0].message; delete m.reasoning_content;
