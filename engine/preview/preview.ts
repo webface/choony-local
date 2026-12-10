@@ -11,7 +11,8 @@ import { App } from "../src/App.model.ts";
 import { AppApi } from "./Api.ts";
 import { page, rules } from "./assets.ts";
 import { shapeOf } from "./shape.ts";
-import { meFieldsOf, ownerCmdsOf } from "./auth.ts";
+import { meFieldsOf, ownerCmdsOf, viewAccessOf, viewFor } from "./auth.ts";
+const viewAccess = viewAccessOf((rules as any).ui);
 
 const OWNER = (process.env.PREVIEW_OWNER ?? "rui@bikecoop.test").toLowerCase();
 const PORT = Number(process.env.PORT ?? 8899);
@@ -56,7 +57,8 @@ http.createServer(async (req, res) => {
     const v = p.match(/^\/api\/view\/([A-Za-z0-9_]+)\/([^/]+)$/);
     if (v) { if (!viewNames.has(v[1])) return send(res, 404, { error: "no such view" });
       const state = await rt.runPromise(Effect.gen(function* () { const c: any = yield* AppApi.clientInProcess; return yield* c[v[1]].get(decodeURIComponent(v[2])); }).pipe(Effect.scoped) as any);
-      return send(res, 200, { ok: true, state }); }
+      const me = personOf(req), r = viewFor(viewAccess.get(v[1]), state, me, !!me && me.email === OWNER);
+      return r.status === 200 ? send(res, 200, { ok: true, state: r.state }) : send(res, r.status, { ok: false, error: r.status === 401 ? "sign_in" : "owner_only" }); }
     const m = p.match(/^\/api\/cmd\/([A-Za-z0-9_]+)$/);
     if (m && req.method === "POST") { const cmd = byTag.get(m[1]); if (!cmd) return send(res, 404, { error: "no such command" });
       const person = personOf(req);

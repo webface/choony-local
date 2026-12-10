@@ -99,12 +99,18 @@ export function uiCheck(spec, shape) {
       const cur = ["cad", "usd"].includes(String(a.price?.currency ?? "cad").toLowerCase());
       const fixed = a.price && Number.isInteger(a.price.amount) && a.price.amount >= 100 && a.price.amount <= 500000;
       const perItem = a.price && typeof a.price.column === "string" && a.price.amount === undefined && a !== x;
+      const pc = shape.commands.find((c) => c.tag === a.command), intField = (n) => pc?.fields.some((f) => f.name === n && (f.type === "integer" || f.type === "number"));
+      if (a.price?.perDay !== undefined && !(Array.isArray(a.price.perDay) && a.price.perDay.length === 2 && a.price.perDay.every(intField))) p.push(`price.perDay must name two whole-number date fields of ${a.command} (from, to), in milliseconds`);
+      if (a.price?.times !== undefined && !intField(a.price.times)) p.push(`price.times must name a whole-number field of ${a.command} (how many)`);
+      if (a.price?.perDay !== undefined && a.price?.times !== undefined) p.push(`price can have perDay or times, not both (in ${a.command})`);
       if (!cur || !(fixed || perItem)) p.push(`"price" needs "amount" in cents (100 to 500000), or on a list action "column" (the row's price in cents), and "currency" "cad" or "usd" (in ${a.command ?? x.type})`);
     }
     if (a.notify !== undefined && a.notify !== "owner") p.push(`"notify" can only be "owner" (in ${a.command ?? x.type})`);
     if (a.owner !== undefined && a.owner !== true) p.push(`"owner" can only be true (in ${a.command ?? x.type})`);
     if (a.owner === true && spec.signIn !== true) p.push(`"owner": true needs "signIn": true (the person who runs the app signs in to use it)`);
-    if (a.owner === true && !a.command) p.push(`"owner": true goes on a form or an action (something with a command)`);
+    if (a.owner === true && !a.command && x.type !== "list" && x.type !== "stat") p.push(`"owner": true goes on a form, an action, or a list or stat only the owner may see`);
+    if (a === x && x.private !== undefined && (x.private !== true || (x.type !== "list" && x.type !== "stat"))) p.push(`"private": true goes on a list or stat that only signed-in people may see`);
+    if (a === x && x.private === true && spec.signIn !== true) p.push(`"private": true needs "signIn": true`);
     if (x.item?.image) { const col = String(x.item.image).replace(/[{}]/g, ""); const v = shape.views.find((v) => v.name === x.view); if (v && x.list && !(v.state.lists[x.list] ?? []).some((f) => f.name === col)) p.push(`item.image "${col}" is not a column of ${x.view}.${x.list}`); }
   }
   // Every command must be reachable from some screen, or the app has parts nobody can use

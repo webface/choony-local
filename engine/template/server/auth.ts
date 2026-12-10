@@ -106,14 +106,24 @@ export async function sendMail(cfg: { project: string; secret: string; relay: st
 // Priced actions from ui/app.json: a fixed { "amount": 1500 } or, on a list action, a price read
 // from the row being bought { "column": "priceCents" } (with the view, list and how the command's
 // fields point at the row, so the server can look the price up itself).
-export type Price = { amount: number; currency: string; label: string; from?: { view: string; list: string; column: string; fill: Record<string, string> } };
+export type Per = { days?: [string, string]; times?: string };
+export type Price = { amount: number; currency: string; label: string; per?: Per | undefined; from?: { view: string; list: string; column: string; fill: Record<string, string> } };
+// How many units a request buys: whole days between two of its date fields (1 to 366), or a count field (1 to 100).
+// Read from the same fields the command records, so the person cannot pay for fewer than they get.
+export function unitsOf(per: Per | undefined, input: any): number {
+  if (!per) return 1;
+  if (per.days) { const a = Number(input?.[per.days[0]]), b = Number(input?.[per.days[1]]); const n = Math.floor((b - a) / 86400000); return Number.isFinite(n) && n >= 1 && n <= 366 ? n : 0; }
+  if (per.times) { const n = Number(input?.[per.times]); return Number.isInteger(n) && n >= 1 && n <= 100 ? n : 0; }
+  return 1;
+}
 export function pricesOf(ui: any): Map<string, Price> {
   const out = new Map<string, Price>();
   const add = (s: any, sec?: any) => {
     if (!s || typeof s.command !== "string" || !s.price) return;
     const currency = String(s.price.currency ?? "cad").toLowerCase(), label = String(s.label ?? s.title ?? s.submit ?? s.command).slice(0, 80);
-    if (Number(s.price.amount) >= 100) out.set(s.command, { amount: Math.round(Number(s.price.amount)), currency, label });
-    else if (typeof s.price.column === "string" && sec?.view && sec?.list && s.fill && Object.keys(s.fill).length) out.set(s.command, { amount: 0, currency, label, from: { view: String(sec.view), list: String(sec.list), column: s.price.column, fill: Object.fromEntries(Object.entries<any>(s.fill).map(([k, v]) => [k, String(v)])) } });
+    const per: Per | undefined = Array.isArray(s.price.perDay) && s.price.perDay.length === 2 ? { days: [String(s.price.perDay[0]), String(s.price.perDay[1])] } : typeof s.price.times === "string" ? { times: s.price.times } : undefined;
+    if (Number(s.price.amount) >= 100) out.set(s.command, { amount: Math.round(Number(s.price.amount)), currency, label, per });
+    else if (typeof s.price.column === "string" && sec?.view && sec?.list && s.fill && Object.keys(s.fill).length) out.set(s.command, { amount: 0, currency, label, per, from: { view: String(sec.view), list: String(sec.list), column: s.price.column, fill: Object.fromEntries(Object.entries<any>(s.fill).map(([k, v]) => [k, String(v)])) } });
   };
   for (const sc of ui?.screens ?? []) for (const sec of sc?.sections ?? []) { if (sec?.type === "form") add(sec); for (const a of sec?.actions ?? []) add(a, sec); }
   return out;
@@ -123,4 +133,32 @@ export function pricesOf(ui: any): Map<string, Price> {
 export async function sign(secret: string, raw: string) {
   const key = await crypto.subtle.importKey("raw", new TextEncoder().encode(secret), { name: "HMAC", hash: "SHA-256" }, false, ["sign"]);
   return [...new Uint8Array(await crypto.subtle.sign("HMAC", key, new TextEncoder().encode(raw)))].map((x) => x.toString(16).padStart(2, "0")).join("");
+}
+
+// Who may read each directory view. A view stays public if any section shows it to everyone.
+// "owner": true on every section that shows it -> only the owner; "private": true or "mine" on every one -> signed-in
+// people only; "mine": "<column>" on every list of it -> each person gets only the rows that name them.
+export type ViewAccess = { who: "public" | "signedIn" | "owner"; mine: Record<string, string> | null };
+export function viewAccessOf(ui: any): Map<string, ViewAccess> {
+  const uses = new Map<string, any[]>();
+  for (const sc of ui?.screens ?? []) for (const sec of sc?.sections ?? []) if ((sec?.type === "list" || sec?.type === "stat") && typeof sec.view === "string") uses.set(sec.view, [...(uses.get(sec.view) ?? []), sec]);
+  const out = new Map<string, ViewAccess>();
+  for (const [view, secs] of uses) {
+    const owner = secs.every((s) => s.owner === true), signed = secs.every((s) => s.owner === true || s.private === true || typeof s.mine === "string");
+    const mineAll = secs.every((s) => s.type === "list" && typeof s.mine === "string");
+    const mine: Record<string, string> = {};
+    if (mineAll) for (const s of secs) { if (mine[s.list] && mine[s.list] !== s.mine) { mine[s.list] = ""; } else mine[s.list] = s.mine; }
+    out.set(view, { who: owner ? "owner" : signed ? "signedIn" : "public", mine: mineAll && Object.values(mine).every(Boolean) ? mine : null });
+  }
+  return out;
+}
+// Applies a view's access to what it returns: null means refuse (with the status to answer).
+export function viewFor(access: ViewAccess | undefined, state: any, person: { handle: string } | null, owner: boolean): { status: number; state?: any } {
+  const a = access ?? { who: "public", mine: null };
+  if (a.who === "owner" && !owner) return { status: person ? 403 : 401 };
+  if (a.who === "signedIn" && !person) return { status: 401 };
+  if (!a.mine || owner) return { status: 200, state };
+  const out: any = {};
+  for (const [list, col] of Object.entries(a.mine)) out[list] = (state?.[list] ?? []).filter((r: any) => String(r?.[col]) === String(person!.handle));
+  return { status: 200, state: out };
 }

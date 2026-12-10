@@ -11,7 +11,7 @@ import { App } from "../src/App.model.ts";
 import { AppApi } from "./Api.ts";
 import { page, rules } from "./assets.ts";
 import { shapeOf } from "./shape.ts";
-import { makeAuth, meFieldsOf, mailOf, sendMail, pricesOf, sign, same, ownerCmdsOf } from "./auth.ts";
+import { makeAuth, meFieldsOf, mailOf, sendMail, pricesOf, unitsOf, sign, same, ownerCmdsOf, viewAccessOf, viewFor } from "./auth.ts";
 
 const AppLive = App.layer(Layer.empty).pipe(Layer.provide(DomainCloudflare.layerDurableObjects()));
 
@@ -30,6 +30,7 @@ const signIn = !!auth && (rules as any).ui?.signIn === true;
 const meFields = meFieldsOf((rules as any).ui);
 const mail = mailOf((rules as any).ui);
 const prices = pricesOf((rules as any).ui);
+const viewAccess = viewAccessOf((rules as any).ui);
 // The person who built the app runs it: owner-only commands are refused from anyone else.
 const ownerCmds = ownerCmdsOf((rules as any).ui);
 const ownerEmail = String((rules as any).auth?.owner ?? "").trim().toLowerCase();
@@ -42,7 +43,7 @@ const manifest = {
   title: (rules as any).title ?? "App",
   signIn,
   ownerOnly: [...ownerCmds],
-  prices: Object.fromEntries([...prices].map(([k, v]) => [k, v.from ? { column: v.from.column, currency: v.currency } : { amount: v.amount, currency: v.currency }])),
+  prices: Object.fromEntries([...prices].map(([k, v]) => [k, v.from ? { column: v.from.column, currency: v.currency, per: v.per } : { amount: v.amount, currency: v.currency, per: v.per }])),
   brief: (rules as any).brief ?? "",
   rules: (rules as any).rules ?? [],
   proof: (rules as any).proof ?? [],
@@ -112,7 +113,10 @@ export default class AppWorker extends Cloudflare.Worker<AppWorker>()(
           return yield* Effect.gen(function* () {
             const client: any = yield* AppApi.clientInProcess;
             const state = yield* client[v[1]].get(decodeURIComponent(v[2]));
-            return json({ ok: true, state });
+            // Lists marked owner, private or mine are not readable by everyone (and "mine" returns only your rows).
+            const person = signIn && auth ? yield* Effect.promise(() => auth.person(request.cookies)) : null;
+            const r = viewFor(viewAccess.get(v[1]), state, person, isOwner(person));
+            return r.status === 200 ? json({ ok: true, state: r.state }) : json({ ok: false, error: r.status === 401 ? "sign_in" : "owner_only" }, r.status);
           }).pipe(
             Effect.provide(services),
             Effect.catch((e: any) => Effect.succeed(json({ ok: false, error: String(e?._tag ?? e?.message ?? e) }, 400))),
@@ -142,6 +146,13 @@ export default class AppWorker extends Cloudflare.Worker<AppWorker>()(
             for (let i = 0; i < 4 && !row; i++) { yield* Effect.sleep("450 millis"); row = find(yield* read); }
             amount = Math.round(Number(row?.[from.column] ?? 0));
             if (!row || !(amount >= 100 && amount <= 500000)) return json({ ok: false, error: "this has no price" }, 400);
+          }
+          // Per day or per item: multiply by units read from the request's own fields (the same ones the command records).
+          if (price.per) {
+            const n = unitsOf(price.per, input);
+            if (!n) return json({ ok: false, error: "please check this" }, 400);
+            amount = amount * n; label = `${label} × ${n}${price.per.days ? (n === 1 ? " day" : " days") : ""}`;
+            if (amount > 2_000_000) return json({ ok: false, error: "please check this" }, 400);
           }
           const raw = JSON.stringify({ project: a.project, command: pay[1], input, amount, currency: price.currency, label, email: person?.email, lang: ["en", "fr", "es"].includes(body?.lang) ? body.lang : "en", at: Math.floor(Date.now() / 1000) });
           const sig = yield* Effect.promise(() => sign(a.secret, raw));

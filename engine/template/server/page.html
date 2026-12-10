@@ -209,7 +209,7 @@ function defaultUI() {
 }
 async function loadView(name, key) {
   const id = name + "/" + key;
-  try { const r = await (await fetch(`/api/view/${name}/${encodeURIComponent(key)}`)).json(); views[id] = r.ok ? r.state : null; } catch { views[id] = views[id] ?? null; }
+  try { const r = await (await fetch(`/api/view/${name}/${encodeURIComponent(key)}`)).json(); views[id] = r.ok ? r.state : r.error ? {} : null; } catch { views[id] = views[id] ?? null; }
 }
 async function refresh(force) {
   const names = new Set();
@@ -298,7 +298,8 @@ function formHTML(sec, prefill = {}) {
   const pr = (M.prices || {})[c.tag], cost = pr ? (sec.about?.price || (pr.amount ? (pr.amount / 100).toLocaleString(undefined, { style: "currency", currency: pr.currency.toUpperCase() }) : "")) : "";
   const about = sec.about ? `<div class="about">${sec.about.img ? `<img src="${esc(sec.about.img)}" alt="">` : ""}<div><b>${esc(sec.about.title)}</b>${sec.about.sub ? `<span>${esc(sec.about.sub)}</span>` : ""}</div>${cost ? `<strong>${esc(cost)}</strong>` : ""}</div>` : "";
   const payNote = pr ? `<p class="paynote">${icon("shield", 15)}${esc(t.payNote)}</p>` : "";
-  return `<form class="f" data-cmd="${esc(c.tag)}" data-done="${esc(sec.done || "")}" data-mine="${esc(mine.join(","))}"><h3>${esc(sec.title || words(c.tag))}</h3>${sec.text ? `<p class="s">${esc(sec.text)}</p>` : ""}${about}${as}<div class="grid2">${c.fields.filter((f) => !hidden.has(f.name)).map((f) => fieldHTML(f, prefill, sec)).join("")}</div>${[...hidden].filter((h) => !mine.includes(h)).map((h) => `<input type="hidden" name="${esc(h)}" value="${esc(prefill[h] ?? "")}" data-t="${esc(c.fields.find((f) => f.name === h)?.type || "")}">`).join("")}${payNote}<div class="go"><button class="btn">${pr ? `${esc(sec.submit || t.pay)} ${esc(cost)}` : esc(sec.submit || t.send)}</button>${sec.sheet ? `<button type="button" class="btn ghost" data-close>${esc(t.cancel)}</button>` : ""}</div></form>`;
+  const unit = pr ? (pr.amount || sec.about?.cents || 0) : 0;
+  return `<form class="f" data-cmd="${esc(c.tag)}" data-unit="${unit}" data-done="${esc(sec.done || "")}" data-mine="${esc(mine.join(","))}"><h3>${esc(sec.title || words(c.tag))}</h3>${sec.text ? `<p class="s">${esc(sec.text)}</p>` : ""}${about}${as}<div class="grid2">${c.fields.filter((f) => !hidden.has(f.name)).map((f) => fieldHTML(f, prefill, sec)).join("")}</div>${[...hidden].filter((h) => !mine.includes(h)).map((h) => `<input type="hidden" name="${esc(h)}" value="${esc(prefill[h] ?? "")}" data-t="${esc(c.fields.find((f) => f.name === h)?.type || "")}">`).join("")}${payNote}<div class="go"><button class="btn">${pr ? `${esc(sec.submit || t.pay)} ${esc(cost)}` : esc(sec.submit || t.send)}</button>${sec.sheet ? `<button type="button" class="btn ghost" data-close>${esc(t.cancel)}</button>` : ""}</div></form>`;
 }
 function sectionHTML(sec, si) {
   if (sec.type === "hero") return `<section class="hero">${M.assets.hero ? `<img src="${esc(M.assets.hero)}" alt="">` : ""}<div class="in">${UI.brand?.tagline ? `<span class="kick">${esc(UI.brand.tagline)}</span>` : ""}<h1>${esc(sec.headline || UI.brand?.name || "")}</h1>${sec.text ? `<p>${esc(sec.text)}</p>` : ""}${sec.cta && UI.screens.some((x) => x.id === sec.cta.screen && shown(x)) ? `<button class="btn light" data-go="${esc(sec.cta.screen)}">${esc(sec.cta.label)}<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12h14M13 6l6 6-6 6"/></svg></button>` : ""}</div></section>`;
@@ -316,7 +317,7 @@ function cardsHTML(sec, si) {
     const all = rowsOf(sec), it = sec.item || {}, st = (LS[screen + ":" + si] ||= { q: "", n: 30 });
     const own = sec.mine ? (x) => !!ME?.signedIn && String(x.r[sec.mine]) === String(ME.handle) : () => true;
     const found = all == null ? null : all.map((r, ri) => ({ r, ri })).filter(own).filter((x) => matches(x.r, st.q.trim().toLowerCase()));
-    if (sec.mine && M.signIn && !ME?.signedIn) return `<div class="empty">${icon("users", 28)}<p>${esc(t.needSignIn)}</p><button class="btn" data-signin>${esc(t.signIn)}</button></div>`;
+    if ((sec.mine || sec.private) && M.signIn && !ME?.signedIn) return `<div class="empty">${icon("users", 28)}<p>${esc(t.needSignIn)}</p><button class="btn" data-signin>${esc(t.signIn)}</button></div>`;
     const rows = found, acts = (sec.actions || []);
     const card = ({ r, ri }) => {
       const col = it.image ? String(it.image).replace(/[{}]/g, "") : "", file = col && isFile(r[col]) ? r[col] : "";
@@ -361,7 +362,7 @@ function bindCards(root) {
     const [si, ai, ri] = b.dataset.act.split(":").map(Number), sec = secs[si], a = sec.actions[ai], row = rowsOf(sec)[ri];
     const pre = Object.fromEntries(Object.entries(a.fill || {}).map(([k, col]) => [k, row[col]]));
     const it = sec.item || {}, col = it.image ? String(it.image).replace(/[{}]/g, "") : "";
-    openSheet({ type: "form", command: a.command, title: a.title || a.label, text: a.text, submit: a.submit, done: a.done, fields: a.fields, hide: Object.keys(a.fill || {}), sheet: true, about: { price: money(a, row), title: itemText(it.title, row), sub: it.subtitle ? itemText(it.subtitle, row) : "", img: col && isFile(row[col]) && !/\.pdf$/.test(row[col]) ? row[col] : "" } }, pre);
+    openSheet({ type: "form", command: a.command, title: a.title || a.label, text: a.text, submit: a.submit, done: a.done, fields: a.fields, hide: Object.keys(a.fill || {}), sheet: true, about: { price: money(a, row), cents: (() => { const pr = (M.prices || {})[a.command]; return pr ? (pr.column ? Number(row?.[pr.column]) : pr.amount) : 0; })(), title: itemText(it.title, row), sub: it.subtitle ? itemText(it.subtitle, row) : "", img: col && isFile(row[col]) && !/\.pdf$/.test(row[col]) ? row[col] : "" } }, pre);
   };
   for (const b of root.querySelectorAll("[data-signin]")) b.onclick = openSignIn;
   for (const b of root.querySelectorAll("[data-more]")) b.onclick = () => {
@@ -448,5 +449,19 @@ fetch("/manifest.json").then((r) => r.json()).then(async (m) => {
   poll = setInterval(() => { if (!document.hidden && !$("layer").innerHTML) refresh(); }, 5000);
 });
 </script>
+<script>
+// Price per day or per item: show the total the server will charge, worked out from the same fields.
+document.addEventListener("input", (e) => { const f = e.target.closest && e.target.closest("form.f"); if (f) total(f); });
+document.addEventListener("change", (e) => { const f = e.target.closest && e.target.closest("form.f"); if (f) total(f); });
+function total(f) {
+  const pr = ((typeof M !== "undefined" && M && M.prices) || {})[f.dataset.cmd]; if (!pr || !pr.per) return;
+  const unit = Number(f.dataset.unit) || 0, val = (n) => { const el = f.elements[n]; if (!el || el.value === "") return NaN; return el.dataset.t === "time" ? new Date(el.value).getTime() : Number(el.value); };
+  let n = 0; if (pr.per.days) { const d = Math.floor((val(pr.per.days[1]) - val(pr.per.days[0])) / 86400000); n = d >= 1 && d <= 366 ? d : 0; } else if (pr.per.times) { const k = val(pr.per.times); n = Number.isInteger(k) && k >= 1 && k <= 100 ? k : 0; }
+  let el = f.querySelector(".ptotal"); if (!el) { el = document.createElement("p"); el.className = "ptotal"; (f.querySelector(".paynote") || f.lastElementChild).before(el); }
+  const c = (x) => (x / 100).toLocaleString(undefined, { style: "currency", currency: pr.currency.toUpperCase() });
+  el.textContent = !unit ? "" : n ? `${c(unit)} × ${n}${pr.per.days ? (n === 1 ? " day" : " days") : ""} = ${c(unit * n)}` : (pr.per.days ? "Pick the days to see the total" : "Enter how many to see the total");
+}
+</script>
+<style>.ptotal{margin:4px 0 0;font-weight:750;font-size:16px}</style>
 </body>
 </html>
