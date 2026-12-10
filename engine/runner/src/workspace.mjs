@@ -2,6 +2,7 @@
 import { mkdirSync, cpSync, symlinkSync, writeFileSync, readFileSync, rmSync, existsSync, readdirSync, chownSync, statSync } from "node:fs";
 import { join, dirname, resolve } from "node:path";
 import { randomUUID } from "node:crypto";
+import { execFileSync } from "node:child_process";
 import { agentFiles } from "./gates.mjs";
 
 export const TEMPLATE = resolve(process.env.PROOFBOX_TEMPLATE ?? new URL("../../template", import.meta.url).pathname);
@@ -17,6 +18,8 @@ export function makeJob(files = {}) {
   mkdirSync(join(dir, ".proofbox"), { recursive: true });
   for (const f of FIXED) if (existsSync(join(TEMPLATE, f))) cpSync(join(TEMPLATE, f), join(dir, f), { recursive: true });
   symlinkSync(join(TEMPLATE, "node_modules"), join(dir, "node_modules"));
+  // server/assets.ts is generated (page, rules, fonts) and not in git: a fresh clone has none.
+  if (!existsSync(join(dir, "server/assets.ts"))) execFileSync(process.execPath, [join(dir, "server/pack.mjs")], { stdio: "ignore" });
   for (const [p, c] of Object.entries(files)) writeAgentFile(dir, p, c);
   handOver(dir);
   return { id, dir };

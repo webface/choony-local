@@ -15,6 +15,7 @@ docker info >/dev/null 2>&1 || { echo "Start OrbStack, then re-run."; exit 1; }
 say "2/5 Engine packages (Alchemy beta.88, Effect 4.2, TypeScript 7)"
 (cd engine/template && npm ci --legacy-peer-deps --no-audit --no-fund)
 (cd engine/runner && npm ci --no-audit --no-fund)
+node engine/template/server/pack.mjs   # the app page, packed into server/assets.ts (generated, not in git)
 
 say "3/5 Sandbox image (AI-written code only ever runs in here: no network, no keys, user nobody)"
 docker build -q -f engine/Dockerfile -t choony-local-engine:dev .
