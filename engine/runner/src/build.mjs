@@ -58,6 +58,8 @@ The app's screens: write ui/app.json (JSON). It is drawn by a fixed renderer, so
   "feed" = a compact activity stream ("amount": "<column>", "avatar": "<column>", "signed": true) for history, transfers, messages, check-ins.
   "agenda" with "date": "<time column>" groups rows under day headings (timetables, appointments, events). "cards" is the default; use it only when nothing above fits better.
   Use at least two different layouts across the app when it has two or more lists. "money" also works on cards, tables and feeds.
+- A view row for a record that may already exist must be updated (add to its numbers), never replaced: when stock arrives in a warehouse that already holds some, the row's onHand grows by the amount. A replaced row shows people wrong numbers, and the checker does not look at views.
+- A request for more than is available is refused with a rejection, never trimmed to what is left: moving 500 when 10 are free refuses; it does not quietly move 10.
 - Never show an id or a raw number of cents to people: leave id columns out of "meta", and write a price column as plain {price} (the page shows it as money).
 - A price per item (shops, ticket tiers, rentals): the row holds the price in cents in a column, and the action says "price": {"column": "<that column>", "currency": "cad"} instead of an amount. The owner sets each item's price when adding it; the person pays that item's price. The command must carry the item's id through "fill" so the server can find the row.
 - Two or three screens: a home screen (hero, stats, the main list with its actions) and screens for the forms people use. Write the words for the people who will use the app, in the brief's language. Use "from" so people pick existing records instead of typing ids.

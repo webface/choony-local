@@ -1,0 +1,297 @@
+{
+ "steps": [
+  {
+   "label": "Reserve without signing in",
+   "as": null,
+   "cmd": "ReserveStock",
+   "body": {
+    "stockId": "a-beans",
+    "agency": "x",
+    "quantity": 1
+   },
+   "expect": 401
+  },
+  {
+   "label": "Agency North receives stock (coordinator only)",
+   "as": "North",
+   "cmd": "ReceiveStock",
+   "body": {
+    "stockId": "x",
+    "warehouseId": "A",
+    "itemId": "beans",
+    "quantity": 999,
+    "by": "x"
+   },
+   "expect": 403
+  },
+  {
+   "label": "Coordinator receives 100 beans into A",
+   "as": "owner@local.test",
+   "cmd": "ReceiveStock",
+   "body": {
+    "stockId": "a-beans",
+    "warehouseId": "A",
+    "itemId": "beans",
+    "quantity": 100,
+    "by": "x"
+   },
+   "expect": "ok"
+  },
+  {
+   "label": "Coordinator receives 10 beans into B",
+   "as": "owner@local.test",
+   "cmd": "ReceiveStock",
+   "body": {
+    "stockId": "b-beans",
+    "warehouseId": "B",
+    "itemId": "beans",
+    "quantity": 10,
+    "by": "x"
+   },
+   "expect": "ok"
+  },
+  {
+   "label": "North reserves 30 beans in A",
+   "as": "North",
+   "cmd": "ReserveStock",
+   "body": {
+    "stockId": "a-beans",
+    "agency": "x",
+    "quantity": 30
+   },
+   "expect": "ok"
+  },
+  {
+   "label": "South reserves 80 (only 70 free)",
+   "as": "South",
+   "cmd": "ReserveStock",
+   "body": {
+    "stockId": "a-beans",
+    "agency": "x",
+    "quantity": 80
+   },
+   "expect": "refused:InsufficientStockForFullReservation"
+  },
+  {
+   "label": "South reserves the other 70",
+   "as": "South",
+   "cmd": "ReserveStock",
+   "body": {
+    "stockId": "a-beans",
+    "agency": "x",
+    "quantity": 70
+   },
+   "expect": "ok"
+  },
+  {
+   "label": "Coordinator moves 20 reserved beans to B",
+   "as": "owner@local.test",
+   "cmd": "TransferStock",
+   "body": {
+    "fromId": "a-beans",
+    "toId": "b-beans",
+    "toWarehouseId": "B",
+    "toItemId": "beans",
+    "quantity": 20,
+    "by": "x"
+   },
+   "expect": "refused:ReservedStockCannotMove"
+  },
+  {
+   "label": "South releases with North's name (server writes South)",
+   "as": "South",
+   "cmd": "ReleaseReservation",
+   "body": {
+    "stockId": "a-beans",
+    "agency": "{handle:North}"
+   },
+   "expect": "ok"
+  },
+  {
+   "label": "North's 30 are still reserved: South cannot take 31",
+   "as": "South",
+   "cmd": "ReserveStock",
+   "body": {
+    "stockId": "a-beans",
+    "agency": "x",
+    "quantity": 71
+   },
+   "expect": "refused:InsufficientStockForFullReservation"
+  },
+  {
+   "label": "South reserves 70 again and picks them up",
+   "as": "South",
+   "cmd": "ReserveStock",
+   "body": {
+    "stockId": "a-beans",
+    "agency": "x",
+    "quantity": 70
+   },
+   "expect": "ok"
+  },
+  {
+   "label": "South picks up her 70",
+   "as": "South",
+   "cmd": "PickUp",
+   "body": {
+    "stockId": "a-beans",
+    "agency": "x"
+   },
+   "expect": "ok"
+  },
+  {
+   "label": "North releases its own 30",
+   "as": "North",
+   "cmd": "ReleaseReservation",
+   "body": {
+    "stockId": "a-beans",
+    "agency": "x"
+   },
+   "expect": "ok"
+  },
+  {
+   "label": "Coordinator moves the 20 now free beans? (South's 70 are gone)",
+   "as": "owner@local.test",
+   "cmd": "TransferStock",
+   "body": {
+    "fromId": "a-beans",
+    "toId": "b-beans",
+    "toWarehouseId": "B",
+    "toItemId": "beans",
+    "quantity": 20,
+    "by": "x"
+   },
+   "expect": "ok"
+  },
+  {
+   "label": "Stock screen shows 40 beans after the transfer (110 in, 70 picked up)",
+   "view": "WarehouseStocks",
+   "list": "items",
+   "as": "owner@local.test",
+   "expect": 200,
+   "sum": {
+    "column": "onHand",
+    "equals": 40
+   }
+  },
+  {
+   "label": "South picks up twice",
+   "as": "South",
+   "cmd": "PickUp",
+   "body": {
+    "stockId": "a-beans",
+    "agency": "x"
+   },
+   "expect": "refused"
+  },
+  {
+   "label": "Coordinator moves 500 when 10 are free (must refuse, not move 10)",
+   "as": "owner@local.test",
+   "cmd": "TransferStock",
+   "body": {
+    "fromId": "a-beans",
+    "toId": "b-beans",
+    "toWarehouseId": "B",
+    "toItemId": "beans",
+    "quantity": 500,
+    "by": "x"
+   },
+   "expect": "refused"
+  },
+  {
+   "label": "North reserves 5 beans in B",
+   "as": "North",
+   "cmd": "ReserveStock",
+   "body": {
+    "stockId": "b-beans",
+    "agency": "x",
+    "quantity": 5
+   },
+   "expect": "ok"
+  },
+  {
+   "label": "Coordinator recalls B's beans",
+   "as": "owner@local.test",
+   "cmd": "RecallStock",
+   "body": {
+    "stockId": "b-beans",
+    "quantity": 30,
+    "by": "x"
+   },
+   "expect": "ok"
+  },
+  {
+   "label": "North picks up recalled beans",
+   "as": "North",
+   "cmd": "PickUp",
+   "body": {
+    "stockId": "b-beans",
+    "agency": "x"
+   },
+   "expect": "refused"
+  },
+  {
+   "label": "Eve reserves 11 when only 10 of B are not recalled",
+   "as": "Eve",
+   "cmd": "ReserveStock",
+   "body": {
+    "stockId": "b-beans",
+    "agency": "x",
+    "quantity": 11
+   },
+   "expect": "refused"
+  },
+  {
+   "label": "Coordinator recalls 11 more (30 + 11 > 40 held)",
+   "as": "owner@local.test",
+   "cmd": "RecallStock",
+   "body": {
+    "stockId": "b-beans",
+    "quantity": 11,
+    "by": "x"
+   },
+   "expect": "refused"
+  },
+  {
+   "label": "Signed-out visitor reads reservations",
+   "view": "MyReservations",
+   "list": "items",
+   "as": null,
+   "expect": 401
+  },
+  {
+   "label": "Eve (no reservations) reads reservations: none",
+   "view": "MyReservations",
+   "list": "items",
+   "as": "Eve",
+   "expect": 200,
+   "rows": 0
+  }
+ ],
+ "races": [
+  {
+   "label": "10 agencies each reserve 3 of 10 rice at once",
+   "n": 10,
+   "setup": [
+    {
+     "as": "owner@local.test",
+     "cmd": "ReceiveStock",
+     "body": {
+      "stockId": "rice",
+      "warehouseId": "A",
+      "itemId": "rice",
+      "quantity": 10,
+      "by": "x"
+     }
+    }
+   ],
+   "cmd": "ReserveStock",
+   "body": {
+    "stockId": "rice",
+    "agency": "x",
+    "quantity": 3
+   },
+   "winners": 3
+  }
+ ]
+}
