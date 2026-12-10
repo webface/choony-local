@@ -173,6 +173,27 @@ function cfLink(p, email, name) {
   return `${p.cloud.url}/auth/link?e=${encodeURIComponent(email)}&n=${encodeURIComponent(name)}&x=${x}&t=${t}`;
 }
 
+// ---------- running apps: what is up, stop/start, stopped when idle ----------
+const appNames = () => { try { return execFileSync("docker", ["ps", "--format", "{{.Names}}"], { encoding: "utf8" }).split("\n").filter((n) => n.startsWith("choony-app-")).map((n) => n.slice(11)); } catch { return []; } };
+const isUp = (id) => appNames().includes(id);
+function stopPreview(p) { try { execFileSync("docker", ["rm", "-f", "choony-app-" + p.id], { stdio: "ignore" }); } catch {} }
+function appUsage() {
+  try { return Object.fromEntries(execFileSync("docker", ["stats", "--no-stream", "--format", "{{.Name}}\t{{.MemUsage}}\t{{.NetIO}}"], { encoding: "utf8" }).split("\n").filter((l) => l.startsWith("choony-app-"))
+    .map((l) => { const [n, mem, net] = l.split("\t"); return [n.slice(11), { mem: mem.split(" / ")[0], net }]; })); } catch { return {}; }
+}
+// An open app page asks for fresh data every few seconds, so its network count moves; one that
+// has not moved for CHOONY_IDLE_MINUTES (default 30) is stopped. Opening it again starts it.
+const IDLE_MS = Number(process.env.CHOONY_IDLE_MINUTES ?? 30) * 60000, seen = new Map();
+setInterval(() => {
+  if (!IDLE_MS) return;
+  const u = appUsage(), now = Date.now();
+  for (const [id, x] of Object.entries(u)) {
+    const last = seen.get(id);
+    if (!last || last.net !== x.net) { seen.set(id, { net: x.net, at: now }); continue; }
+    if (now - last.at > IDLE_MS && !busy.has(id)) { const p = load(id); if (p) { stopPreview(p); seen.delete(id); console.log("stopped idle app", id); } }
+  }
+}, 120000).unref();
+
 // ---------- preview (the built app, in a locked-down container on localhost) ----------
 function freePort() { const used = new Set(list().map((x) => x.preview?.port).filter(Boolean)); for (let port = 8901; port < 8999; port++) if (!used.has(port)) return port; throw new Error("no free port"); }
 async function startPreview(p) {
@@ -316,6 +337,18 @@ http.createServer(async (req, res) => {
       return send(res, 200, { apps });
     }
     if (url.pathname === "/api/projects" && req.method === "GET") return send(res, 200, list().map(summary));
+    if (url.pathname === "/api/running") {
+      const u = appUsage();
+      return send(res, 200, { idleMinutes: IDLE_MS / 60000, apps: Object.keys(u).map((id) => { const p = load(id); return { id, title: p?.ui?.brand?.name ?? id, url: p?.preview?.url ?? null, mem: u[id].mem }; }) });
+    }
+    if (url.pathname === "/api/running/stop-all" && req.method === "POST") { for (const id of appNames()) { const p = load(id); if (p) stopPreview(p); } return send(res, 200, { ok: true }); }
+    // Open an app: started first if it was stopped (its data comes back from its journal).
+    if (parts[0] === "open" && parts[1] && req.method === "GET") {
+      if (req.headers["sec-fetch-site"] === "cross-site") return send(res, 403, { error: "open it from the studio" });
+      const p = load(parts[1]); if (!p || p.status !== "green") return send(res, 404, { error: "no such app" });
+      if (!p.preview || !isUp(p.id)) await startPreview(p);
+      res.writeHead(302, { location: p.preview.url }); return res.end();
+    }
     if (url.pathname === "/api/projects" && req.method === "POST") {
       const b = await bodyOf(req); const brief = String(b.brief ?? "").trim().slice(0, 1000);
       if (brief.length < 15) return send(res, 400, { error: "describe the app in a sentence or two" });
@@ -349,6 +382,7 @@ http.createServer(async (req, res) => {
       // Same app, same rules, same screens: reshape the model so its rules are proved, not only checked.
       if (act === "reprove") { if (!p.files) return send(res, 400, { error: "build it first" }); bg(p, () => runBuild(p, REPROVE, { imagery: false, noLock: true, keepOnFail: true, maxTurns: 24 })); return send(res, 200, { ok: true }); }
       if (act === "preview") { bg(p, () => startPreview(p)); return send(res, 200, { ok: true }); }
+      if (act === "stop") { stopPreview(p); return send(res, 200, { ok: true }); }
       // Deploy to the owner's Cloudflare account. The page asks the person to type the app's name first.
       if (act === "deploy") {
         if (b.confirm !== "deploy") return send(res, 400, { error: "type deploy to confirm" });
