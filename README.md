@@ -63,6 +63,16 @@ Money goes straight to your Stripe account. Choony is not in the middle and take
 Every key, where it goes and the least it needs: **[KEYS.md](KEYS.md)**. How the AI-written code
 is kept away from them: **[SECURITY.md](SECURITY.md)**.
 
+## After it's built
+
+- **Change it.** Describe a change in a sentence on the app's page. Every rule the app has now stays locked (unless you say the change replaces one), every gate runs again, and the current version stays up until the new one passes. The last five versions are kept; **Go back** restores the previous one.
+- **Its data stays.** On this computer each app keeps a journal of every action and replays it when it starts, so a restart or a new version keeps the records. Anything a new version can't take is listed on the app's page.
+- **Back office.** Every app with sign-in gets a Back office screen for its owner: orders and payments, refunds, and every record as a table you can download as CSV.
+- **Shops.** A priced list action with `"cart": true` gets **Add to basket**, a basket with quantities, and one Stripe Checkout for everything. An item that can't be filled at payment time is refunded on its own; the owner gets one order email with the shipping address.
+- **Look and brand.** Change the name, tagline, colour and look; upload a logo or top picture, or make one from a prompt (✨ improves a rough idea into a good prompt). No rebuild needed.
+- **Your own domain.** After deploying, connect a domain that is already on your Cloudflare account (needs Zone Read and Workers Routes Edit on the token). Nothing is bought.
+- **What's running.** The header shows how many apps are running; stop them there. An app nobody has used for 30 minutes stops by itself (`CHOONY_IDLE_MINUTES`), and opening it starts it again.
+
 ## From the terminal
 
 ```
