@@ -212,8 +212,12 @@ setInterval(() => {
 function freePort() { const used = new Set(list().map((x) => x.preview?.port).filter(Boolean)); for (let port = 8901; port < 8999; port++) if (!used.has(port)) return port; throw new Error("no free port"); }
 async function startPreview(p) {
   if (!p.dir || !fs.existsSync(p.dir)) throw new Error("no build to preview");
-  const app = path.join(DATA, "apps", p.id);
-  fs.rmSync(app, { recursive: true, force: true }); fs.mkdirSync(app, { recursive: true });
+  // A fresh folder every start: Docker's file sharing on macOS can hand a new container the stale
+  // view of a folder that was just deleted and recreated at the same path (an empty src/).
+  const root = path.join(DATA, "apps", p.id), app = path.join(root, String(Date.now()));
+  fs.mkdirSync(root, { recursive: true });
+  for (const old of fs.readdirSync(root)) fs.rmSync(path.join(root, old), { recursive: true, force: true });
+  fs.mkdirSync(app, { recursive: true });
   for (const d of ["src", "server", "ui"]) fs.cpSync(path.join(p.dir, d), path.join(app, d), { recursive: true });
   fs.copyFileSync(path.join(ROOT, "engine/preview/preview.ts"), path.join(app, "server/preview.ts"));
   // The page is ours, not the model's: always serve the current one.
