@@ -34,7 +34,8 @@ const { grillStep, questionFromBreak } = await E("grill.mjs");
 const { build } = await E("build.mjs");
 const { makeJob } = await E("workspace.mjs");
 const { usage, useEndpoints } = await E("model.mjs");
-const { makeImagery, imageryAvailable, useFalKey } = await E("imagery.mjs");
+const { makeImagery, makeImage, imageryAvailable, useFalKey } = await E("imagery.mjs");
+const { chat } = await E("model.mjs");
 const D = await import(path.join(ROOT, "studio/deploy.mjs"));
 function applySettings() { const s = S.load(); useEndpoints(applyModel()); useFalKey(s.images.provider === "fal" ? s.images.falKey : ""); return s; }
 applySettings();
@@ -370,7 +371,7 @@ http.createServer(async (req, res) => {
     if (parts[0] === "api" && parts[1] === "p" && parts[2]) {
       const p = load(parts[2]); if (!p) return send(res, 404, { error: "no such project" });
       const act = parts[3];
-      if (!act) return send(res, 200, { ...p, files: undefined, events: undefined, versions: (p.versions ?? []).map((v) => ({ at: v.at, label: v.label })), replay: (() => { try { return JSON.parse(fs.readFileSync(path.join(DATA, "keep", p.id, "replay.json"), "utf8")); } catch { return null; } })(), busy: busy.has(p.id), deploy: { needs: D.needsOf(p), blockers: D.blockers(p, S.load()), stage: D.appSecrets(p.id).stage ?? null } });
+      if (!act) return send(res, 200, { ...p, files: undefined, events: undefined, assetsPrev: Object.fromEntries(Object.entries(p.assetsPrev ?? {}).map(([k, v]) => [k, !!v])), versions: (p.versions ?? []).map((v) => ({ at: v.at, label: v.label })), replay: (() => { try { return JSON.parse(fs.readFileSync(path.join(DATA, "keep", p.id, "replay.json"), "utf8")); } catch { return null; } })(), busy: busy.has(p.id), deploy: { needs: D.needsOf(p), blockers: D.blockers(p, S.load()), stage: D.appSecrets(p.id).stage ?? null } });
       if (act === "events") {
         res.writeHead(200, { "content-type": "text/event-stream", "cache-control": "no-cache", connection: "keep-alive" });
         for (const ev of p.events ?? []) res.write(`data: ${JSON.stringify(ev)}\n\n`);
@@ -433,6 +434,53 @@ http.createServer(async (req, res) => {
         const out = b.remove ? await D.detachDomain(p, S.load()) : await D.attachDomain(p, S.load(), b.hostname);
         if (p.deployment) { p.deployment = { ...p.deployment, domain: b.remove ? null : out.hostname }; save(p); }
         return send(res, 200, out);
+      }
+      // Brand: name, tagline, colour and look, written into the app's own screens file too (no rebuild needed).
+      if (act === "brand" && req.method === "POST") {
+        const LOOKS = ["editorial", "bold", "night", "soft", "ledger", "market", "civic", "gallery"];
+        const br = { ...(p.ui?.brand ?? {}) };
+        if (b.name !== undefined) { const v = String(b.name).trim(); if (v.length < 2 || v.length > 40) return send(res, 400, { error: "the name needs 2 to 40 characters" }); br.name = v; }
+        if (b.tagline !== undefined) br.tagline = String(b.tagline).trim().slice(0, 90);
+        if (b.accent !== undefined) { if (!/^#[0-9a-f]{6}$/i.test(String(b.accent))) return send(res, 400, { error: "the colour must look like #3e7c4f" }); br.accent = String(b.accent).toLowerCase(); }
+        if (b.look !== undefined) { if (!LOOKS.includes(b.look)) return send(res, 400, { error: "unknown look" }); br.theme = { look: b.look }; }
+        p.ui = { ...(p.ui ?? {}), brand: br };
+        if (p.files?.["ui/app.json"]) { try { const u = JSON.parse(p.files["ui/app.json"]); u.brand = { ...(u.brand ?? {}), ...br }; p.files = { ...p.files, "ui/app.json": JSON.stringify(u, null, 2) }; } catch {} }
+        if (p.dir && fs.existsSync(path.join(p.dir, "ui/app.json"))) { try { const u = JSON.parse(fs.readFileSync(path.join(p.dir, "ui/app.json"), "utf8")); u.brand = { ...(u.brand ?? {}), ...br }; fs.writeFileSync(path.join(p.dir, "ui/app.json"), JSON.stringify(u, null, 2)); } catch {} }
+        save(p); bg(p, () => startPreview(p)); return send(res, 200, { ok: true, brand: br });
+      }
+      // The logo and the top picture: upload your own, make one from a prompt, remove (logo), or put the last one back.
+      if (act === "asset" && req.method === "POST") {
+        const kind = String(b.kind ?? ""); if (!["logo", "hero"].includes(kind)) return send(res, 400, { error: "unknown picture" });
+        const prev = p.assets?.[kind] ?? null, set = (v) => { p.assetsPrev = { ...(p.assetsPrev ?? {}), [kind]: prev }; p.assets = { ...(p.assets ?? {}) }; if (v) p.assets[kind] = v; else delete p.assets[kind]; save(p); bg(p, () => startPreview(p)); };
+        if (b.restore) { const back = p.assetsPrev?.[kind]; if (back === undefined) return send(res, 400, { error: "nothing to put back" }); set(back); return send(res, 200, { ok: true }); }
+        if (b.remove) { set(null); return send(res, 200, { ok: true }); }
+        if (b.data) {
+          const m = /^data:(image\/(png|jpeg|webp));base64,([A-Za-z0-9+/=]+)$/.exec(String(b.data));
+          if (!m) return send(res, 400, { error: "use a PNG, JPEG or WebP picture" });
+          const bytes = Buffer.from(m[3], "base64"), max = kind === "logo" ? 400_000 : 2_500_000;
+          if (bytes.length > max) return send(res, 400, { error: `that picture is too big (at most ${Math.round(max / 1000)} KB)` });
+          const sig = bytes.subarray(0, 12).toString("hex");
+          if (!(/^89504e47/.test(sig) || /^ffd8ff/.test(sig) || /^52494646.{8}57454250/.test(sig))) return send(res, 400, { error: "that file is not a picture" });
+          set(`data:${m[1]};base64,${m[3]}`); return send(res, 200, { ok: true });
+        }
+        if (b.prompt) {
+          const v = await makeImage(kind, b.prompt, p.ui?.brand ?? {});
+          p.ui = { ...(p.ui ?? {}), brand: { ...(p.ui?.brand ?? {}), [kind]: String(b.prompt).slice(0, 900) } };
+          set(v); return send(res, 200, { ok: true });
+        }
+        return send(res, 400, { error: "nothing to do" });
+      }
+      // Prompt helper: turns a rough idea into a prompt an image model does well with.
+      if (act === "refine" && req.method === "POST") {
+        const kind = b.kind === "logo" ? "logo" : "hero", idea = String(b.text ?? "").trim().slice(0, 600);
+        if (idea.length < 3) return send(res, 400, { error: "write a few words first" });
+        const sys = kind === "logo"
+          ? "You write prompts for a vector logo model. Output ONE line, under 40 words: the single symbol the mark should show, its shape language and style (flat, geometric, rounded, line), and composition. Never ask for letters, words or text. No preamble, no quotes."
+          : "You write prompts for a photo model, for the wide picture at the top of an app's home screen. Output ONE line, under 60 words: subject, setting, time of day and light, camera angle and lens feel, mood, and colours that suit the brand. No faces in close-up, no text, no logos. No preamble, no quotes.";
+        const { message } = await chat([{ role: "system", content: sys }, { role: "user", content: `App: ${p.ui?.brand?.name ?? ""} — ${p.ui?.brand?.tagline ?? ""}. Brand colour ${p.ui?.brand?.accent ?? ""}.\nIdea: ${idea}` }], { maxTokens: 400, purpose: "interview" });
+        const out = String(message?.content ?? "").replace(/<think>[\s\S]*?<\/think>/g, "").trim().split("\n").filter(Boolean).pop()?.replace(/^["']|["']$/g, "").slice(0, 600) ?? "";
+        if (!out) return send(res, 502, { error: "the model gave no prompt; try again" });
+        return send(res, 200, { prompt: out });
       }
       if (act === "imagery") {
         if (!imageryAvailable()) return send(res, 400, { error: "images are off: add a fal key in Settings → Images" });

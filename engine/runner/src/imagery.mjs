@@ -26,6 +26,22 @@ async function fal(model, input, timeoutMs = 120_000) {
 
 // The look follows each app's own brand: no colour rules here.
 
+// One picture from a prompt the person wrote or refined: "logo" (a vector mark) or "hero" (a photo).
+export async function makeImage(kind, prompt, brand = {}) {
+  if (!key()) throw new Error("images are off: add a fal key in Settings → Images");
+  prompt = String(prompt ?? "").trim().slice(0, 900);
+  if (prompt.length < 4) throw new Error("describe the picture first");
+  if (kind === "logo") {
+    const { bytes } = await fal("fal-ai/recraft/v4.1/text-to-vector", { prompt: `${prompt}. App icon mark only, no words or letters, centred, flat vector, ${brand.accent ? `main colour ${brand.accent}` : "one strong colour"}.` });
+    return `data:image/svg+xml;base64,${Buffer.from(cleanLogoSvg(bytes.toString("utf8"))).toString("base64")}`;
+  }
+  if (kind === "hero") {
+    const { bytes, type } = await fal("fal-ai/flux-pro/v1.1", { prompt: `${prompt}. No text, no logos, no watermarks.`, image_size: "landscape_16_9", output_format: "jpeg", safety_tolerance: "2" });
+    return `data:${type.startsWith("image/") ? type : "image/jpeg"};base64,${bytes.toString("base64")}`;
+  }
+  throw new Error("unknown picture");
+}
+
 export async function makeImagery(brand, emit = () => {}, ui = null, brief = "") {
   if (!key()) return {};
   const out = {}, jobs = [];
