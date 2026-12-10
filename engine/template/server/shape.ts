@@ -2,7 +2,7 @@
 // Used by the UI gate to check ui/app.json, and by the Worker for its manifest.
 import * as Schema from "effect/Schema";
 
-type Field = { name: string; type: string; optional: boolean; enum?: unknown[]; min?: number; max?: number };
+type Field = { name: string; type: string; optional: boolean; enum?: unknown[]; min?: number; max?: number; maxLength?: number };
 
 function resolve(doc: any, node: any): any {
   let n = node;
@@ -23,7 +23,7 @@ function typeOf(doc: any, node: any): Omit<Field, "name" | "optional"> {
   }
   if (n.type === "array") return { type: "array" };
   if (n.type === "object") return { type: "object" };
-  return { type: n.type ?? "unknown", min: n.minimum, max: n.maximum };
+  return { type: n.type ?? "unknown", min: n.minimum, max: n.maximum, ...(typeof n.maxLength === "number" ? { maxLength: n.maxLength } : {}) };
 }
 export function fieldsOf(schema: any): Field[] {
   const doc: any = Schema.toJsonSchemaDocument(schema);

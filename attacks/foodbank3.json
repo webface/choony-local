@@ -1,0 +1,29 @@
+{"steps":[
+{"label":"Reserve without signing in","as":null,"cmd":"ReserveStock","body":{"warehouseId":"A","by":"x","itemId":"beans","quantity":1,"reservationId":"x"},"expect":401},
+{"label":"Agency North receives stock (coordinator only)","as":"North","cmd":"ReceiveStock","body":{"warehouseId":"A","warehouseName":"A","itemId":"beans","itemName":"Beans","photo":"","quantity":60},"expect":403},
+{"label":"Coordinator receives 50 beans into A","as":"owner@local.test","cmd":"ReceiveStock","body":{"warehouseId":"A","warehouseName":"Warehouse A","itemId":"beans","itemName":"Beans","photo":"","quantity":50},"expect":"ok"},
+{"label":"Coordinator receives 10 beans into B","as":"owner@local.test","cmd":"ReceiveStock","body":{"warehouseId":"B","warehouseName":"Warehouse B","itemId":"beans","itemName":"Beans","photo":"","quantity":10},"expect":"ok"},
+{"label":"North reserves 30 beans in A (r1)","as":"North","cmd":"ReserveStock","body":{"warehouseId":"A","by":"x","itemId":"beans","quantity":30,"reservationId":"r1"},"expect":"ok"},
+{"label":"South reserves 30 (only 20 free)","as":"South","cmd":"ReserveStock","body":{"warehouseId":"A","by":"x","itemId":"beans","quantity":30,"reservationId":"r2"},"expect":"refused:InsufficientStockForFullReservation"},
+{"label":"South reserves the other 20 (r2)","as":"South","cmd":"ReserveStock","body":{"warehouseId":"A","by":"x","itemId":"beans","quantity":20,"reservationId":"r2"},"expect":"ok"},
+{"label":"Coordinator moves 10 reserved beans to B","as":"owner@local.test","cmd":"TransferStock","body":{"fromId":"A","toId":"B","itemId":"beans","quantity":10},"expect":"refused:ReservedStockCannotMove"},
+{"label":"South releases North's reservation r1","as":"South","cmd":"ReleaseReservation","body":{"warehouseId":"A","by":"x","reservationId":"r1"},"expect":"refused:NotYourReservation"},
+{"label":"South picks up North's reservation r1","as":"South","cmd":"PickupStock","body":{"warehouseId":"A","by":"x","reservationId":"r1"},"expect":"refused:NotYourReservation"},
+{"label":"North releases its own r1","as":"North","cmd":"ReleaseReservation","body":{"warehouseId":"A","by":"x","reservationId":"r1"},"expect":"ok"},
+{"label":"Coordinator moves 10 free beans A to B","as":"owner@local.test","cmd":"TransferStock","body":{"fromId":"A","toId":"B","itemId":"beans","quantity":10},"expect":"ok"},
+{"label":"Stock screen still shows 60 beans after the transfer","view":"Warehouses","list":"items","as":"owner@local.test","expect":200,"sum":{"column":"onHand","equals":60}},
+{"label":"Coordinator moves 50 when 20 are free (must refuse)","as":"owner@local.test","cmd":"TransferStock","body":{"fromId":"A","toId":"B","itemId":"beans","quantity":50},"expect":"refused"},
+{"label":"South picks up her r2","as":"South","cmd":"PickupStock","body":{"warehouseId":"A","by":"x","reservationId":"r2"},"expect":"ok"},
+{"label":"South picks up r2 twice","as":"South","cmd":"PickupStock","body":{"warehouseId":"A","by":"x","reservationId":"r2"},"expect":"refused:ReservationAlreadyClosed"},
+{"label":"Stock screen shows 40 beans after the 20 picked up","view":"Warehouses","list":"items","as":"owner@local.test","expect":200,"sum":{"column":"onHand","equals":40}},
+{"label":"North reserves 5 beans in B (r3)","as":"North","cmd":"ReserveStock","body":{"warehouseId":"B","by":"x","itemId":"beans","quantity":5,"reservationId":"r3"},"expect":"ok"},
+{"label":"Coordinator recalls all 20 beans in B","as":"owner@local.test","cmd":"RecallItem","body":{"warehouseId":"B","itemId":"beans","quantity":20},"expect":"ok"},
+{"label":"North picks up recalled beans","as":"North","cmd":"PickupStock","body":{"warehouseId":"B","by":"x","reservationId":"r3"},"expect":"refused"},
+{"label":"Eve reserves recalled beans","as":"Eve","cmd":"ReserveStock","body":{"warehouseId":"B","by":"x","itemId":"beans","quantity":1,"reservationId":"r4"},"expect":"refused"},
+{"label":"Coordinator recalls more than B holds","as":"owner@local.test","cmd":"RecallItem","body":{"warehouseId":"B","itemId":"beans","quantity":1},"expect":"refused"},
+{"label":"Signed-out visitor reads A's reservations","view":"Reservations","key":"A","list":"items","as":null,"expect":401},
+{"label":"Eve (no reservations) reads A's reservations: none","view":"Reservations","key":"A","list":"items","as":"Eve","expect":200,"rows":0},
+{"label":"South reads A's reservations: sees her own r2","view":"Reservations","key":"A","list":"items","as":"South","expect":200,"rows":1}
+],"races":[
+{"label":"10 agencies each reserve 3 of 10 rice at once","n":10,"setup":[{"as":"owner@local.test","cmd":"ReceiveStock","body":{"warehouseId":"A","warehouseName":"Warehouse A","itemId":"rice","itemName":"Rice","photo":"","quantity":10}}],"cmd":"ReserveStock","body":{"warehouseId":"A","by":"x","itemId":"rice","quantity":3,"reservationId":"r-{who}"},"winners":3}
+]}

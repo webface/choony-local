@@ -11,6 +11,20 @@ export function uiCheck(spec, shape) {
   const b = spec.brand || {};
   if (!b.name) p.push("brand.name is missing");
   if (b.accent && !/^#[0-9a-fA-F]{6}$/.test(b.accent)) p.push("brand.accent must be a #rrggbb colour");
+  // Text people type (or the server fills) must fit real values: the model sometimes shrinks strings so the
+  // checker has less to try, and then a real name like "North (1234)" or an upload address is refused.
+  const room = (cmdTag, fields, where) => {
+    const c = (shape?.commands ?? []).find((x) => x.tag === cmdTag); if (!c) return;
+    for (const f of c.fields) {
+      if (f.type !== "string" || typeof f.maxLength !== "number") continue;
+      const o = (fields || {})[f.name] || {}, need = o.file ? 300 : o.me ? 40 : 30;
+      if (f.maxLength < need) p.push(`${where}: ${cmdTag}.${f.name} allows only ${f.maxLength} characters; real ${o.file ? "upload addresses" : o.me ? "signed-in names like \"Maya Lopez (4821)\"" : "values"} need at least ${need}. Do not shorten strings to help the checker (its search is bounded in the test, not by the schema).`);
+    }
+  };
+  for (const sc of spec.screens ?? []) for (const [i, x] of (sc.sections ?? []).entries()) {
+    if (x?.type === "form" && typeof x.command === "string") room(x.command, x.fields, `screen ${sc.id} section ${i}`);
+    for (const a of x?.actions ?? []) if (typeof a?.command === "string") room(a.command, a.fields, `screen ${sc.id} section ${i} action ${a.command}`);
+  }
   const th = b.theme;
   if (th !== undefined) {
     const one = (k, xs) => { if (th[k] !== undefined && !xs.includes(th[k])) p.push(`brand.theme.${k} can be ${xs.map((x) => `"${x}"`).join(", ")}`); };
