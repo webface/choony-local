@@ -49,6 +49,11 @@ export const KEYS = [
     never: "The deploy sandbox gets a placeholder and a one-time broker key that only works for that app's own resources (proofbox-*-<stage>) for 15 minutes." },
   { id: "deploy.accountId", group: "deploy", label: "Cloudflare account ID", env: ["CLOUDFLARE_ACCOUNT_ID"], optional: true, plain: true,
     usedBy: "The deploy broker and the deploy sandbox.", sentTo: "api.cloudflare.com", scope: "Not a secret; it says which account to deploy into.", revoke: "-" },
+  { id: "domains.apiToken", group: "domains", label: "Cloudflare Registrar token (buy and add domains)", env: ["CLOUDFLARE_REGISTRAR_TOKEN"], optional: true,
+    usedBy: "The studio, when you search for, buy or add a domain in Settings → Domains. Empty: the deploy token is used, if it has these permissions.", sentTo: "api.cloudflare.com",
+    scope: "A custom token on the same account: Registrar · Edit (search, check, register), Zone · Read (list your domains), Zone · Edit (only to add a domain you own elsewhere). Purchases go on the account's default card.",
+    revoke: "https://dash.cloudflare.com/profile/api-tokens",
+    never: "Never given to the deploy sandbox, a built app or the browser. Choony never buys without the domain name typed back, a price under your cap, and a fresh availability check." },
   { id: "email.resendKey", group: "email", label: "Resend API key (sign-in links and app emails)", env: ["RESEND_API_KEY"], optional: true,
     usedBy: "Each deployed app that has sign-in or sends emails, as a Cloudflare secret on that app's Worker.", sentTo: "api.resend.com",
     scope: "A Resend key with Sending access only, limited to your sending domain.", revoke: "https://resend.com/api-keys",
@@ -75,6 +80,7 @@ const DEFAULTS = {
   images: { provider: "off", falKey: "" },
   owner: { email: "" },
   deploy: { provider: "off", accountId: "", apiToken: "" },
+  domains: { provider: "off", apiToken: "", maxPrice: 25, autoRenew: false, ready: false },
   email: { provider: "off", resendKey: "", from: "" },
   payments: { provider: "off", stripeKey: "", currency: "usd", tax: false, shipping: "" },
   done: false,
@@ -123,6 +129,7 @@ export function load() {
   if (process.env.CHOONY_OWNER) { s.owner.email = process.env.CHOONY_OWNER; from["owner.email"] = "env CHOONY_OWNER"; }
   if (s.images.falKey && s.images.provider === "off" && from["images.falKey"]) s.images.provider = "fal";
   if (s.deploy.apiToken && s.deploy.accountId && s.deploy.provider === "off") s.deploy.provider = "cloudflare";
+  if (s.domains.apiToken && s.domains.provider === "off") s.domains.provider = "cloudflare";
   if (s.email.resendKey && s.email.provider === "off") s.email.provider = "resend";
   if (s.payments.stripeKey && s.payments.provider === "off") s.payments.provider = "stripe";
   if (s.model.sameForBoth) s.model.interview = { ...s.model.build };
@@ -142,11 +149,13 @@ export function publicView() {
 export function update(change) {
   const cur = merge(structuredClone(DEFAULTS), readFile());
   const allowed = new Set(["model.sameForBoth", "model.build.preset", "model.build.url", "model.build.model", "model.build.flavor", "model.interview.preset", "model.interview.url", "model.interview.model", "model.interview.flavor",
-    "images.provider", "owner.email", "deploy.provider", "deploy.accountId", "email.provider", "email.from", "payments.provider", "payments.currency", "payments.tax", "payments.shipping", "done", ...SECRET_PATHS]);
+    "images.provider", "owner.email", "deploy.provider", "deploy.accountId", "domains.provider", "domains.maxPrice", "domains.autoRenew", "domains.ready", "email.provider", "email.from", "payments.provider", "payments.currency", "payments.tax", "payments.shipping", "done", ...SECRET_PATHS]);
   const flat = (o, pre = "") => Object.entries(o ?? {}).flatMap(([k, v]) => (v && typeof v === "object" && !Array.isArray(v) ? flat(v, pre + k + ".") : [[pre + k, v]]));
   for (const [p, v] of flat(change)) {
     if (!allowed.has(p)) continue;
     if (SECRET_PATHS.includes(p)) { if (v === null) set(cur, p, ""); else if (typeof v === "string" && v.trim()) set(cur, p, v.trim()); continue; }
+    if (p === "domains.maxPrice") { set(cur, p, Number(v)); continue; }
+    if (p === "domains.autoRenew" || p === "domains.ready") { set(cur, p, v === true); continue; }
     set(cur, p, typeof v === "string" ? v.trim().slice(0, 500) : v);
   }
   const bad = validate(cur); if (bad) throw new Error(bad);
@@ -158,6 +167,8 @@ function validate(s) {
   for (const part of ["build", "interview"]) { const u = s.model?.[part]?.url; if (u && !/^https?:\/\/[^\s]+$/.test(u)) return `the ${part} model URL must start with http:// or https://`; }
   if (s.owner?.email && !/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(s.owner.email)) return "the owner email does not look like an email";
   if (s.deploy?.accountId && !/^[a-f0-9]{32}$/.test(s.deploy.accountId)) return "a Cloudflare account ID is 32 letters and digits (0-9, a-f)";
+  if (s.domains?.maxPrice != null && !(Number.isFinite(s.domains.maxPrice) && s.domains.maxPrice >= 1 && s.domains.maxPrice <= 500)) return "the yearly price cap is a number from 1 to 500";
+  if (s.domains?.apiToken && !/^[A-Za-z0-9_-]{30,}$/.test(s.domains.apiToken)) return "that does not look like a Cloudflare API token";
   if (s.payments?.stripeKey && !/^(sk|rk)_(test|live)_[A-Za-z0-9]{20,}$/.test(s.payments.stripeKey)) return "that is not a Stripe secret or restricted key (sk_… or rk_…)";
   if (s.email?.resendKey && !/^re_[A-Za-z0-9_]{10,}$/.test(s.email.resendKey)) return "a Resend key starts with re_";
   if (s.email?.from && !/^([^<>]{1,60}<)?[^@\s<>]+@[^@\s<>]+\.[^@\s<>]+>?$/.test(s.email.from)) return "the sender should be like: Bookings <hello@yourdomain.com>";

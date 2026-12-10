@@ -60,6 +60,15 @@ Cloudflare.
 - **Least it needs:** Not a secret; it says which account to deploy into.
 - **Revoke:** -
 
+### Cloudflare Registrar token (buy and add domains)
+
+- **Setting:** `domains.apiToken` · environment: `CLOUDFLARE_REGISTRAR_TOKEN` · optional
+- **Used by:** The studio, when you search for, buy or add a domain in Settings → Domains. Empty: the deploy token is used, if it has these permissions.
+- **Sent to:** api.cloudflare.com
+- **Least it needs:** A custom token on the same account: Registrar · Edit (search, check, register), Zone · Read (list your domains), Zone · Edit (only to add a domain you own elsewhere). Purchases go on the account's default card.
+- **Where it never goes:** Never given to the deploy sandbox, a built app or the browser. Choony never buys without the domain name typed back, a price under your cap, and a fresh availability check.
+- **Revoke:** https://dash.cloudflare.com/profile/api-tokens
+
 ### Resend API key (sign-in links and app emails)
 
 - **Setting:** `email.resendKey` · environment: `RESEND_API_KEY` · optional

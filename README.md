@@ -70,7 +70,14 @@ is kept away from them: **[SECURITY.md](SECURITY.md)**.
 - **Back office.** Every app with sign-in gets a Back office screen for its owner: orders and payments, refunds, and every record as a table you can download as CSV.
 - **Shops.** A priced list action with `"cart": true` gets **Add to basket**, a basket with quantities, and one Stripe Checkout for everything. An item that can't be filled at payment time is refunded on its own; the owner gets one order email with the shipping address.
 - **Look and brand.** Change the name, tagline, colour and look; upload a logo or top picture, or make one from a prompt (✨ improves a rough idea into a good prompt). No rebuild needed.
-- **Your own domain.** After deploying, connect a domain that is already on your Cloudflare account (needs Zone Read and Workers Routes Edit on the token). Nothing is bought.
+- **Your own domain.** Settings → Domains is a wizard for putting apps on your own domain, using your own Cloudflare account:
+  - **Token:** a Cloudflare token with Registrar · Edit, Zone · Read and Zone · Edit, or the deploy token if you add those to it. The Test button checks a made-up name, which is free.
+  - **Two dashboard steps only you can do, once:** a card on the account, and a default registrant contact plus the Domain Registration Agreement under Domains › Registrations.
+  - **Your limits:** the most you'll pay a year (a name above it, to buy *or* to renew, is never offered; premium names never are) and auto-renew (off by default).
+  - **Find and buy:** search a name, see Cloudflare's at-cost price for the first year and each year after, and press Buy. You type the domain name back to confirm; the studio checks it live again, enforces your limit, then registers it on your account's card. Registrations can't be refunded. Some endings (for example .io) can't be bought by API yet; the page says so.
+  - **Already own one elsewhere:** add it, and Cloudflare gives you two nameservers to set at your current registrar. The domain stays registered there.
+  - **Connect:** any active domain (or a subdomain like shop.yourdomain.com) can be put on any deployed app, from the Domains list or the app's own Deploy box. The deploy token needs Workers Routes · Edit for this.
+  - **What Choony never does:** renew, transfer or delete a domain. Those stay on your Cloudflare dashboard.
 - **What's running.** The header shows how many apps are running; stop them there. An app nobody has used for 30 minutes stops by itself (`CHOONY_IDLE_MINUTES`), and opening it starts it again.
 
 ## From the terminal

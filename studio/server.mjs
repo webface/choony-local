@@ -14,6 +14,7 @@ const PORT = Number(process.env.CHOONY_PORT ?? 7788);
 const IMAGE = process.env.CHOONY_IMAGE ?? "choony-local-engine:dev";
 const S = await import(path.join(ROOT, "studio/settings.mjs"));
 const checks = await import(path.join(ROOT, "studio/checks.mjs"));
+const DOM = await import(path.join(ROOT, "studio/domains.mjs"));
 // The model and engine come from Settings (or the environment) and change without a restart.
 let MODEL = "", LLM = "", ENGINE = "", ENGINE_NAME = "";
 function applyModel() {
@@ -302,6 +303,22 @@ http.createServer(async (req, res) => {
     // ---------- settings ----------
     if (url.pathname === "/api/settings" && req.method === "GET") return send(res, 200, S.publicView());
     if (url.pathname === "/api/settings" && req.method === "POST") { const v = S.update(await bodyOf(req)); applySettings(); return send(res, 200, v); }
+    // ---------- domains: buy or add one on the owner's Cloudflare account, then connect it to an app ----------
+    if (url.pathname === "/api/domains" && req.method === "GET") {
+      const apps = list().filter((p) => D.appSecrets(p.id).script).map((p) => ({ id: p.id, name: p.ui?.brand?.name ?? p.title ?? p.id, domain: D.appSecrets(p.id).domain?.hostname ?? null }));
+      return send(res, 200, { domains: await DOM.list(S.load()), apps });
+    }
+    if (url.pathname === "/api/domains/search" && req.method === "POST") return send(res, 200, await DOM.search(S.load(), (await bodyOf(req)).q));
+    if (url.pathname === "/api/domains/buy" && req.method === "POST") { const b = await bodyOf(req); return send(res, 200, await DOM.register(S.load(), { name: b.name, confirm: b.confirm, nonRefundable: b.nonRefundable })); }
+    if (url.pathname === "/api/domains/status" && req.method === "GET") return send(res, 200, await DOM.status(S.load(), String(url.searchParams.get("name") ?? "").toLowerCase()));
+    if (url.pathname === "/api/domains/add" && req.method === "POST") return send(res, 200, await DOM.addExisting(S.load(), (await bodyOf(req)).name));
+    if (url.pathname === "/api/domains/connect" && req.method === "POST") {
+      const b = await bodyOf(req), p = load(String(b.app ?? ""));
+      if (!p) return send(res, 404, { error: "no such app" });
+      const out = await D.attachDomain(p, S.load(), b.hostname);
+      if (p.deployment) { p.deployment = { ...p.deployment, domain: out.hostname }; save(p); }
+      return send(res, 200, out);
+    }
     if (url.pathname === "/api/keys.md") return send(res, 200, S.keysMarkdown(), "text/markdown; charset=utf-8");
     if (url.pathname === "/api/settings/test" && req.method === "POST") {
       // Tests the values in the form, falling back to the saved ones for a secret left blank.
@@ -313,6 +330,7 @@ http.createServer(async (req, res) => {
         return send(res, 200, await checks.testModel({ url: String(pick(f.url, cur.url)).replace(/\/+$/, ""), model: pick(f.model, cur.model), key: pick(f.key, preset === cur.preset ? cur.key : ""), flavor: S.PRESETS.find((x) => x.id === preset)?.flavor ?? "openai-compatible" }));
       }
       if (what === "deploy") return send(res, 200, await checks.testCloudflare({ accountId: pick(b.values?.accountId, s.deploy.accountId), apiToken: pick(b.values?.apiToken, s.deploy.apiToken) }));
+      if (what === "domains") { const t = { ...s, domains: { ...s.domains, apiToken: pick(b.values?.apiToken, s.domains.apiToken) } }; return send(res, 200, await DOM.test(t)); }
       if (what === "email") return send(res, 200, await checks.testResend({ resendKey: pick(b.values?.resendKey, s.email.resendKey), from: pick(b.values?.from, s.email.from) }));
       if (what === "payments") return send(res, 200, await checks.testStripe({ stripeKey: pick(b.values?.stripeKey, s.payments.stripeKey) }));
       return send(res, 400, { error: "nothing to test" });
