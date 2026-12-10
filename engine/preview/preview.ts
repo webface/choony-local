@@ -27,7 +27,13 @@ const meFields = meFieldsOf(R.ui), ownerCmds = ownerCmdsOf(R.ui);
 // Payments in the preview are test charges: priced the same way as the cloud server (never from the page),
 // then the command runs and the charge is kept in a ledger only the owner can read. No card, no money.
 const prices = pricesOf(R.ui);
-const charges: { at: string; command: string; who: string; amount: number; currency: string; label: string }[] = [];
+const DATA = process.env.PREVIEW_DATA ?? "";
+// The records live in memory; a journal of every action that went through (and the test charges)
+// is kept on disk and replayed at start, so a restart, or a new version of the app, keeps the data.
+const JOURNAL = DATA ? DATA + "/journal.jsonl" : "", CHARGES = DATA ? DATA + "/charges.json" : "";
+const charges: { at: string; command: string; who: string; amount: number; currency: string; label: string; refunded?: boolean }[] = (() => { try { return CHARGES ? JSON.parse(fs.readFileSync(CHARGES, "utf8")) : []; } catch { return []; } })();
+const saveCharges = () => { if (CHARGES) try { fs.writeFileSync(CHARGES, JSON.stringify(charges)); } catch {} };
+const journal = (tag: string, fields: any, who: string) => { if (JOURNAL) try { fs.appendFileSync(JOURNAL, JSON.stringify({ tag, fields, who, at: Date.now() }) + "\n"); } catch {} };
 // Roles: the owner assigns them by email on the Team screen; kept in /data when it is mounted.
 const ROLES = rolesOf(R.ui), roleCmds = roleCmdsOf(R.ui), myRoles = myRoleFieldsOf(R.ui);
 const FILES_DIR = process.env.PREVIEW_DATA ? process.env.PREVIEW_DATA + "/files" : "";
@@ -82,15 +88,16 @@ async function runOne(tag: string, paying: boolean, person: any, body: any): Pro
         const input: any = yield* Schema.decodeUnknownEffect(cmd)({ ...body, ...mine, _tag: tag });
         const c: any = yield* AppApi.clientInProcess; const { _tag, ...fields } = input;
         const receipt: any = yield* c[tag](fields);
+        if (!(Array.isArray(receipt?.events) && receipt.events.length === 0)) journal(tag, fields, person?.handle ?? "-");
         return { code: 200, body: { ok: true, reply: receipt?.reply ?? null } as any };
       }).pipe(Effect.scoped, Effect.catch((e: any) => Effect.succeed(e && typeof e._tag === "string" && manifest.commands.some((c) => c.rejects.includes(e._tag))
         ? { code: 200, body: { ok: false, refused: e._tag, fields: { ...e } } } : { code: 400, body: { ok: false, error: /Schema|Expected/.test(String(e?._tag ?? e?.message)) ? "invalid" : "failed" } }))) as any);
       // A refused command charges nothing: the test charge is kept only when the command went through.
-      if (price && out.body.ok) { charges.push({ at: new Date().toISOString(), command: tag, who: person?.handle ?? "-", amount, currency: price.currency, label }); out.body.paid = { amount, currency: price.currency, label, test: true }; }
+      if (price && out.body.ok) { saveLater(); charges.push({ at: new Date().toISOString(), command: tag, who: person?.handle ?? "-", amount, currency: price.currency, label }); out.body.paid = { amount, currency: price.currency, label, test: true }; }
       console.log(new Date().toISOString().slice(11, 19), tag, person?.handle ?? "-", out.body.ok ? (price ? `ok paid ${amount}` : "ok") : out.body.refused ?? out.body.error);
       return out;
 }
-http.createServer(async (req, res) => {
+const server = http.createServer(async (req, res) => {
   const url = new URL(req.url ?? "/", "http://localhost"), p = url.pathname;
   try {
     if ((p === "/" || p === "/rules") && req.method === "GET") return send(res, 200, html);
@@ -151,4 +158,22 @@ http.createServer(async (req, res) => {
     if (p.startsWith("/api")) return send(res, 404, { error: "no such route" });
     send(res, 404, "Not found");
   } catch (e: any) { console.error(e); send(res, 500, { ok: false, error: "failed" }); }
-}).listen(PORT, "0.0.0.0", () => console.log(`preview on :${PORT}`));
+});
+function saveLater() { setTimeout(saveCharges, 0); }
+// Replays the journal in order before serving. An action the current version refuses (its rules or
+// its fields changed) is skipped and counted; everything else comes back as it was.
+async function replay() {
+  if (!JOURNAL || !fs.existsSync(JOURNAL)) return { ok: 0, skipped: 0 };
+  let ok = 0, skipped = 0; const reasons: Record<string, number> = {};
+  for (const line of fs.readFileSync(JOURNAL, "utf8").split("\n")) {
+    if (!line.trim()) continue; let j: any; try { j = JSON.parse(line); } catch { continue; }
+    const cmd = byTag.get(j.tag); if (!cmd) { skipped++; reasons[`${j.tag}: gone`] = (reasons[`${j.tag}: gone`] ?? 0) + 1; continue; }
+    const r: any = await rt.runPromise(Effect.gen(function* () { const input: any = yield* Schema.decodeUnknownEffect(cmd)({ ...j.fields, _tag: j.tag }); const c: any = yield* AppApi.clientInProcess; const { _tag, ...f } = input; yield* c[j.tag](f); return "ok"; })
+      .pipe(Effect.scoped, Effect.catch((e: any) => Effect.succeed(String(e?._tag ?? "invalid")))) as any);
+    if (r === "ok") ok++; else { skipped++; reasons[`${j.tag}: ${r}`] = (reasons[`${j.tag}: ${r}`] ?? 0) + 1; }
+  }
+  const out = { ok, skipped, reasons, at: new Date().toISOString() };
+  if (DATA) try { fs.writeFileSync(DATA + "/replay.json", JSON.stringify(out)); } catch {}
+  return out;
+}
+replay().then((r) => { console.log("replayed", JSON.stringify(r)); server.listen(PORT, "0.0.0.0", () => console.log(`preview on :${PORT}`)); });
