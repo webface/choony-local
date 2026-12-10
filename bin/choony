@@ -28,10 +28,10 @@ if (cmd === "studio") {
   else llm = !!ep.key;
   out.push([llm, `Model: ${ep.model || "(server default)"} at ${ep.url}${local ? "" : " (hosted: key set; press Test it in Settings to call it)"}`, local ? "start your model server, or pick another model in the studio's Settings" : "add the API key in Settings → Model"]);
   let docker = false; try { execFileSync("docker", ["info"], { stdio: "ignore" }); docker = true; } catch {}
-  out.push([docker, "Docker / OrbStack", "install OrbStack (Apple silicon build) and start it"]);
+  out.push([docker, "Docker", process.platform === "darwin" ? "install OrbStack (https://orbstack.dev) or Docker Desktop, and start it" : "install Docker Engine (https://docs.docker.com/engine/install/) and let your user run it"]);
   let image = false; try { execFileSync("docker", ["image", "inspect", process.env.CHOONY_IMAGE ?? "choony-local-engine:dev"], { stdio: "ignore" }); image = true; } catch {}
   out.push([image, "Sandbox image choony-local-engine:dev", "run ./install.sh"]);
-  let mem = 0; try { mem = Number(execFileSync("sysctl", ["-n", "hw.memsize"]).toString()) / 2 ** 30; } catch {}
+  const mem = (await import("node:os")).totalmem() / 2 ** 30;
   if (ep.flavor === "llamacpp" || /:8114\//.test(ep.url)) out.push([mem >= 48, `Memory ${mem.toFixed(0)} GB (Qwen4 8-bit on this machine needs about 47 GB)`, "use a smaller quant, a hosted model, or a machine with 64 GB"]);
   out.push([await up(), "Studio on " + S, "choony studio"]);
   for (const [ok, what, fix] of out) console.log(` ${tick(ok)} ${what}${ok ? "" : `  → ${fix}`}`);

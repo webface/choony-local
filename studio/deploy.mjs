@@ -51,9 +51,11 @@ async function brokerOf(s) {
   const sig = s.deploy.accountId + ":" + s.deploy.apiToken.slice(-6);
   if (broker && brokerFor === sig) return broker;
   broker?.close();
-  // On Linux, Docker reaches the host on the docker0 address: set CHOONY_BROKER_BIND=0.0.0.0 there
-  // (the broker refuses every call that does not carry a live one-time key).
-  broker = await startBroker({ token: s.deploy.apiToken, account: s.deploy.accountId, host: process.env.CHOONY_BROKER_BIND ?? "127.0.0.1" });
+  // The deploy container reaches the broker at host.docker.internal. On macOS (OrbStack, Docker
+  // Desktop) that is this machine's loopback; on Linux it is the docker0 bridge (172.17.0.1 by
+  // default), so the broker listens there, never on every interface. CHOONY_BROKER_BIND overrides.
+  // (The broker also refuses every call that does not carry a live one-time key.)
+  broker = await startBroker({ token: s.deploy.apiToken, account: s.deploy.accountId, host: process.env.CHOONY_BROKER_BIND ?? (process.platform === "linux" ? "172.17.0.1" : "127.0.0.1") });
   brokerFor = sig; return broker;
 }
 
