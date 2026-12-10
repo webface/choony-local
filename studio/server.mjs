@@ -110,10 +110,11 @@ async function runBuild(p, followUp, opts = {}) {
   // A reprove that did not come back green leaves the working app exactly as it was.
   if (opts.keepOnFail && res.status !== "green") {
     p.stats = stats; emit(p, { type: "build-end", status: res.status, turns: res.turns, ms });
+    opts.onFail?.();
     emit(p, { type: "error", msg: opts.failMsg ? opts.failMsg(res) : "the reshape did not come back green; the app is unchanged" }); status(p, "green"); return;
   }
   // The version being replaced is kept (last 5), so "Go back" always works.
-  if (opts.keepOnFail && p.files) p.versions = [...(p.versions ?? []), { at: Date.now(), label: opts.label ?? "before a change", files: p.files, ui: p.ui, report: p.report, decisions: p.decisions.length }].slice(-5);
+  if (opts.keepOnFail && p.files) p.versions = [...(p.versions ?? []), { at: Date.now(), label: opts.label ?? "before a change", files: p.files, ui: p.ui, report: p.report, decisions: opts.decisionsBefore ?? p.decisions.length }].slice(-5);
   if (opts.onGreen && res.status === "green") opts.onGreen();
   Object.assign(p, { dir, files: res.files, report: res.report ?? p.report, ui: res.ui ?? p.ui, assets: Object.keys(res.assets ?? {}).length ? res.assets : p.assets, stats });
   emit(p, { type: "build-end", status: res.status, turns: res.turns, ms });
@@ -130,11 +131,11 @@ async function runBuild(p, followUp, opts = {}) {
 
 // A change the owner asks for, on an app that already works. Old data is replayed into the new
 // version, so existing actions and their fields must keep working.
-const CHANGE = (text) => `This app already works: every gate passes. The person who runs it asks for this change:
+const CHANGE = (text, id) => `This app already works: every gate passes. The person who runs it asks for this change (rule ${id}):
 
 "${text}"
 
-Make exactly that change and nothing else. Keep every existing rule, command, field and screen unless the change says otherwise. Records made by the current version are replayed into the new one: keep existing command names and their fields as they are, and add any new field with a sensible default (or optional) rather than renaming or removing one. Update the stories and the screens (ui/app.json) to match, and keep every gate passing.`;
+Make exactly that change and nothing else. Keep every existing rule, command, field and screen unless the change says otherwise. Records made by the current version are replayed into the new one: keep existing command names and their fields as they are, and add any new field with a sensible default (or optional) rather than renaming or removing one. Update the stories and the screens (ui/app.json) to match, and keep every gate passing. Write a story named "[${id}] ..." that shows the change working: every rule id listed above needs a passing story named with it.`;
 
 const REPROVE = `This app already works: every gate passes and an attack script has tested it. Change nothing people can see or do. Your one job: make its rules PROVED for every case instead of only checked. Follow "Shapes that prove": take every list out of aggregate state (fixed fields for a few named parts; one small aggregate per booking/claim/hold/reservation with a counter on the parent), use a Domain.Decision for a step that changes several records, key two-part records with pairKey, store both parts and check them, and guard every counter. Keep every command name and its input fields exactly as they are (the screens and the payment rules send them), keep every rejection a person can meet, keep every rule at least as strong, keep a story for every decision id passing (update the events they expect), and keep ui/app.json working (fold the new events into the same views and columns). Run check, then prove.`;
 
@@ -423,9 +424,11 @@ http.createServer(async (req, res) => {
         if (busy.has(p.id)) return send(res, 400, { error: "this app is already being built" });
         const replaces = b.replacesRule === true;
         p.lock = replaces ? undefined : p.report?.lock;
-        bg(p, () => runBuild(p, CHANGE(text), { imagery: false, noLock: replaces, keepOnFail: true, maxTurns: 30, label: `before: ${text.slice(0, 60)}`,
-          failMsg: (r) => `the change did not pass every check${r.rule ? ` (it would break the rule "${String(r.rule).split(".").pop()}")` : ""}; the app is unchanged`,
-          onGreen: () => { p.decisions = [...p.decisions, { id: `c${p.decisions.length + 1}`, branch: "change", question: "A change you asked for", answer: text, always: text, kind: "change" }]; } }));
+        // The change is a rule from the start, so the builder writes its story in this build; a failed change takes it back out.
+        const before = p.decisions, id = `c${before.length + 1}`;
+        p.decisions = [...before, { id, branch: "change", question: "A change you asked for", answer: text, always: text, kind: "change" }];
+        bg(p, () => runBuild(p, CHANGE(text, id), { decisionsBefore: before.length, onFail: () => { p.decisions = before; save(p); }, imagery: false, noLock: replaces, keepOnFail: true, maxTurns: 30, label: `before: ${text.slice(0, 60)}`,
+          failMsg: (r) => `the change did not pass every check${r.rule ? ` (it would break the rule "${String(r.rule).split(".").pop()}")` : ""}; the app is unchanged` }));
         return send(res, 200, { ok: true });
       }
       if (act === "undo") {
