@@ -41,7 +41,7 @@ export function blockers(p, s) {
   if (p.status !== "green" || !p.files) out.push("Build the app until every gate passes.");
   if (!s.deploy.accountId || !s.deploy.apiToken) out.push("Add your Cloudflare account ID and API token (Settings → Deploy).");
   if ((n.signIn || n.roles) && !s.owner.email) out.push("Add your own email (Settings → Your apps): it is how the app knows you are the owner.");
-  if (n.emails && !(s.email.resendKey && s.email.from)) out.push("This app sends sign-in links or emails: add a Resend key and sender address (Settings → Email).");
+  if (n.emails && !(s.email.from && (s.email.provider === "cloudflare" || s.email.resendKey))) out.push("This app sends sign-in links or emails: choose Cloudflare email (or add a Resend key) and a sender address (Settings → Email).");
   if (n.payments && !s.payments.stripeKey) out.push("This app takes payments: add a Stripe key (Settings → Payments).");
   return out;
 }
@@ -78,6 +78,7 @@ const rulesOf = (p, s, n) => ({
   rules: p.decisions.map((d) => ({ id: d.id, branch: d.branch, story: d.story, always: d.always, refusal: d.refusal })),
   auth: { mode: "own", project: p.id, owner: (s.owner.email ?? "").toLowerCase() },
   files: n.uploads ? { mode: "r2" } : null,
+  mail: n.emails ? { provider: s.email.provider === "cloudflare" ? "cloudflare" : "resend" } : null,
   payments: n.payments ? { tax: !!s.payments.tax, shipping: String(s.payments.shipping ?? "").toUpperCase().split(/\s*,\s*/).filter((c) => /^[A-Z]{2}$/.test(c)) } : null,
 });
 
@@ -111,7 +112,7 @@ export async function deploy(p, s, { stage, emit = () => {} } = {}) {
   emit({ type: "thinking", what: "setting the app's secrets on its Worker" });
   await put("CHOONY_APP_SECRET", next.appSecret);
   await put("APP_BASE", next.domain ? `https://${next.domain.hostname}` : url);
-  if (n.emails) { await put("RESEND_API_KEY", s.email.resendKey); await put("MAIL_FROM", s.email.from); }
+  if (n.emails) { await put("MAIL_FROM", s.email.from); if (s.email.provider !== "cloudflare") await put("RESEND_API_KEY", s.email.resendKey); }
   if (n.payments) {
     await put("STRIPE_SECRET_KEY", s.payments.stripeKey);
     const hook = `${url}/api/stripe/webhook`;
@@ -192,4 +193,29 @@ export async function detachDomain(p, s) {
   if (sec.script && sec.url) await cf(s, "PUT", `/accounts/${s.deploy.accountId}/workers/scripts/${sec.script}/secrets`, { name: "APP_BASE", text: sec.url, type: "secret_text" }).catch(() => {});
   const { domain, ...rest } = sec; saveAppSecrets(p.id, rest);
   return { removed: true };
+}
+
+// ---------- Cloudflare email: turn on Email Sending for the sender's domain ----------
+// Cloudflare adds the DNS records it needs (DKIM, return path) to the zone itself.
+const senderDomain = (from) => String(from ?? "").replace(/^.*</, "").replace(/>.*$/, "").split("@")[1]?.trim().toLowerCase() ?? "";
+async function zoneFor(s, domain) {
+  const all = await zones(s);
+  return all.filter((z) => domain === z.name || domain.endsWith("." + z.name)).sort((a, b) => b.name.length - a.name.length)[0] ?? null;
+}
+export async function emailStatus(s) {
+  const domain = senderDomain(s.email.from);
+  if (!domain) return { ok: false, error: "set the sender address first" };
+  const zone = await zoneFor(s, domain).catch((e) => { throw new Error(/10000|Authentication/i.test(e.message) ? "the Cloudflare token can't read your domains: give it Zone · Read" : e.message); });
+  if (!zone) return { ok: false, domain, error: `${domain} is not on your Cloudflare account. Use a sender on a domain you have there (Settings → Domains).` };
+  const list = await cf(s, "GET", `/zones/${zone.id}/email/sending/subdomains`).catch((e) => ({ error: e.message }));
+  if (list?.error) return { ok: false, domain, error: /10000|Authentication|403/i.test(list.error) ? "the Cloudflare token can't manage email: give it Email Sending · Edit on this zone" : list.error };
+  const sub = (list ?? []).find((x) => x.name === domain);
+  return { ok: !!sub?.enabled, domain, zone: zone.name, enabled: !!sub?.enabled, exists: !!sub, note: sub?.enabled ? `${domain} can send through Cloudflare. Your account needs the Workers Paid plan to send to anyone.` : sub ? `${domain} is set up and waiting for Cloudflare to finish (DNS can take a few minutes).` : `${domain} is not set up for Cloudflare email yet: press "Turn on email for ${domain}".` };
+}
+export async function enableEmail(s) {
+  const st = await emailStatus(s);
+  if (st.enabled || st.exists || !st.domain || /token|not on your/.test(st.error ?? "")) return st;
+  const zone = await zoneFor(s, st.domain);
+  await cf(s, "POST", `/zones/${zone.id}/email/sending/subdomains`, { name: st.domain });
+  return emailStatus(s);
 }

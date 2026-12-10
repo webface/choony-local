@@ -319,6 +319,7 @@ http.createServer(async (req, res) => {
       if (p.deployment) { p.deployment = { ...p.deployment, domain: out.hostname }; save(p); }
       return send(res, 200, out);
     }
+    if (url.pathname === "/api/email/enable" && req.method === "POST") return send(res, 200, await D.enableEmail(S.load()));
     if (url.pathname === "/api/keys.md") return send(res, 200, S.keysMarkdown(), "text/markdown; charset=utf-8");
     if (url.pathname === "/api/settings/test" && req.method === "POST") {
       // Tests the values in the form, falling back to the saved ones for a secret left blank.
@@ -331,6 +332,7 @@ http.createServer(async (req, res) => {
       }
       if (what === "deploy") return send(res, 200, await checks.testCloudflare({ accountId: pick(b.values?.accountId, s.deploy.accountId), apiToken: pick(b.values?.apiToken, s.deploy.apiToken) }));
       if (what === "domains") { const t = { ...s, domains: { ...s.domains, apiToken: pick(b.values?.apiToken, s.domains.apiToken) } }; return send(res, 200, await DOM.test(t)); }
+      if (what === "email" && (b.values?.provider ?? s.email.provider) === "cloudflare") return send(res, 200, await D.emailStatus({ ...s, email: { ...s.email, from: pick(b.values?.from, s.email.from) } }));
       if (what === "email") return send(res, 200, await checks.testResend({ resendKey: pick(b.values?.resendKey, s.email.resendKey), from: pick(b.values?.from, s.email.from) }));
       if (what === "payments") return send(res, 200, await checks.testStripe({ stripeKey: pick(b.values?.stripeKey, s.payments.stripeKey) }));
       return send(res, 400, { error: "nothing to test" });

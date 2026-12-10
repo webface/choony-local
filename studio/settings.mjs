@@ -44,7 +44,7 @@ export const KEYS = [
     scope: "A fal key. Each app costs a few cents of images.", revoke: "https://fal.ai/dashboard/keys", never: "Never given to the sandbox or the built app; the images are stored in the app instead." },
   { id: "deploy.apiToken", group: "deploy", label: "Cloudflare API token", env: ["CLOUDFLARE_API_TOKEN"], optional: true,
     usedBy: "The studio's deploy broker on your machine, and the studio when it sets an app's secrets.", sentTo: "api.cloudflare.com",
-    scope: "A custom token on one account: Workers Scripts Edit, Workers KV Storage Edit, Workers R2 Storage Edit, Account Settings Read. For your own domains, also Zone Read and Workers Routes Edit. Nothing else.",
+    scope: "A custom token on one account: Workers Scripts Edit, Workers KV Storage Edit, Workers R2 Storage Edit, Account Settings Read. For your own domains, also Zone Read and Workers Routes Edit; for Cloudflare email, Email Sending Edit. Nothing else.",
     revoke: "https://dash.cloudflare.com/profile/api-tokens",
     never: "The deploy sandbox gets a placeholder and a one-time broker key that only works for that app's own resources (proofbox-*-<stage>) for 15 minutes." },
   { id: "deploy.accountId", group: "deploy", label: "Cloudflare account ID", env: ["CLOUDFLARE_ACCOUNT_ID"], optional: true, plain: true,
@@ -54,7 +54,7 @@ export const KEYS = [
     scope: "A custom token on the same account: Registrar · Edit (search, check, register), Zone · Read (list your domains), Zone · Edit (only to add a domain you own elsewhere). Purchases go on the account's default card.",
     revoke: "https://dash.cloudflare.com/profile/api-tokens",
     never: "Never given to the deploy sandbox, a built app or the browser. Choony never buys without the domain name typed back, a price under your cap, and a fresh availability check." },
-  { id: "email.resendKey", group: "email", label: "Resend API key (sign-in links and app emails)", env: ["RESEND_API_KEY"], optional: true,
+  { id: "email.resendKey", group: "email", label: "Resend API key (only if you send email through Resend instead of Cloudflare)", env: ["RESEND_API_KEY"], optional: true,
     usedBy: "Each deployed app that has sign-in or sends emails, as a Cloudflare secret on that app's Worker.", sentTo: "api.resend.com",
     scope: "A Resend key with Sending access only, limited to your sending domain.", revoke: "https://resend.com/api-keys",
     never: "Set on the Worker by the studio after deploy, straight to Cloudflare. Never in the app's code, the sandbox, or the browser." },
@@ -170,6 +170,7 @@ function validate(s) {
   if (s.domains?.maxPrice != null && !(Number.isFinite(s.domains.maxPrice) && s.domains.maxPrice >= 1 && s.domains.maxPrice <= 500)) return "the yearly price cap is a number from 1 to 500";
   if (s.domains?.apiToken && !/^[A-Za-z0-9_-]{30,}$/.test(s.domains.apiToken)) return "that does not look like a Cloudflare API token";
   if (s.payments?.stripeKey && !/^(sk|rk)_(test|live)_[A-Za-z0-9]{20,}$/.test(s.payments.stripeKey)) return "that is not a Stripe secret or restricted key (sk_… or rk_…)";
+  if (s.email?.provider && !["off", "cloudflare", "resend"].includes(s.email.provider)) return "email is off, cloudflare or resend";
   if (s.email?.resendKey && !/^re_[A-Za-z0-9_]{10,}$/.test(s.email.resendKey)) return "a Resend key starts with re_";
   if (s.email?.from && !/^([^<>]{1,60}<)?[^@\s<>]+@[^@\s<>]+\.[^@\s<>]+>?$/.test(s.email.from)) return "the sender should be like: Bookings <hello@yourdomain.com>";
   if (s.payments?.currency && !/^[a-z]{3}$/.test(s.payments.currency)) return "currency is a 3-letter code like usd";

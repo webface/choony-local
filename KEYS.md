@@ -48,7 +48,7 @@ Cloudflare.
 - **Setting:** `deploy.apiToken` · environment: `CLOUDFLARE_API_TOKEN` · optional
 - **Used by:** The studio's deploy broker on your machine, and the studio when it sets an app's secrets.
 - **Sent to:** api.cloudflare.com
-- **Least it needs:** A custom token on one account: Workers Scripts Edit, Workers KV Storage Edit, Workers R2 Storage Edit, Account Settings Read. For your own domains, also Zone Read and Workers Routes Edit. Nothing else.
+- **Least it needs:** A custom token on one account: Workers Scripts Edit, Workers KV Storage Edit, Workers R2 Storage Edit, Account Settings Read. For your own domains, also Zone Read and Workers Routes Edit; for Cloudflare email, Email Sending Edit. Nothing else.
 - **Where it never goes:** The deploy sandbox gets a placeholder and a one-time broker key that only works for that app's own resources (proofbox-*-<stage>) for 15 minutes.
 - **Revoke:** https://dash.cloudflare.com/profile/api-tokens
 
@@ -69,7 +69,7 @@ Cloudflare.
 - **Where it never goes:** Never given to the deploy sandbox, a built app or the browser. Choony never buys without the domain name typed back, a price under your cap, and a fresh availability check.
 - **Revoke:** https://dash.cloudflare.com/profile/api-tokens
 
-### Resend API key (sign-in links and app emails)
+### Resend API key (only if you send email through Resend instead of Cloudflare)
 
 - **Setting:** `email.resendKey` · environment: `RESEND_API_KEY` · optional
 - **Used by:** Each deployed app that has sign-in or sends emails, as a Cloudflare secret on that app's Worker.

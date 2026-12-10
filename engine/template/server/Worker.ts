@@ -11,7 +11,7 @@ import { App } from "../src/App.model.ts";
 import { AppApi } from "./Api.ts";
 import { page, rules, fonts } from "./assets.ts";
 import { shapeOf } from "./shape.ts";
-import { sendSignInLink, sendNotice, stripe, stripeEventFrom, type Secrets } from "./own.ts";
+import { sendSignInLink, sendNotice, stripe, stripeEventFrom, useCloudflareMail, type Secrets } from "./own.ts";
 import { makeAuth, meFieldsOf, mailOf, sendMail, pricesOf, unitsOf, sign, same, ownerCmdsOf, viewAccessOf, viewFor, rolesOf, roleCmdsOf, myRoleFieldsOf, roleGate } from "./auth.ts";
 
 const AppLive = App.layer(Layer.empty).pipe(Layer.provide(DomainCloudflare.layerDurableObjects()));
@@ -87,6 +87,9 @@ export default class AppWorker extends Cloudflare.Worker<AppWorker>()(
     // Own keys: one namespace for rate limits and payments in progress, one bucket for uploads.
     const store = OWN ? yield* Cloudflare.KV.ReadWriteNamespace(Cloudflare.KV.Namespace("Store")) : null;
     const bucket = R2_FILES ? yield* Cloudflare.R2.ReadWriteBucket(Cloudflare.R2.Bucket("Files")) : null;
+    // Own keys with Cloudflare email: mail goes out through this Worker's send_email binding (no key).
+    const cfMail = OWN && (rules as any).mail?.provider === "cloudflare" ? yield* Cloudflare.Email.Send(Cloudflare.Email.SendEmail("Mail")) : null;
+    if (cfMail) useCloudflareMail((m) => Effect.runPromise(cfMail.send(m as any).pipe(Effect.as(true), Effect.orElseSucceed(() => false)) as any));
     const env = yield* Cloudflare.WorkerEnvironment;
     envRef = env as any;
     // At most `max` in `ttl` seconds for one key. Approximate (KV is eventually consistent), which
@@ -483,5 +486,5 @@ export default class AppWorker extends Cloudflare.Worker<AppWorker>()(
       // The command schemas are typed loosely (any), which used to leave this handler's requirements as any; said plainly here.
       }) as Effect.Effect<HttpServerResponse.HttpServerResponse, never, any>,
     };
-  }).pipe(Effect.provide(Layer.mergeAll(AppLive, Cloudflare.KV.ReadWriteNamespaceBinding, Cloudflare.R2.ReadWriteBucketBinding))),
+  }).pipe(Effect.provide(Layer.mergeAll(AppLive, Cloudflare.KV.ReadWriteNamespaceBinding, Cloudflare.R2.ReadWriteBucketBinding, Cloudflare.Email.SendBinding))),
 ) {}

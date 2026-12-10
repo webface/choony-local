@@ -1,7 +1,8 @@
 // Fixed by Choony (never written by the model). "Own keys" mode: a deployed app talks straight to
 // the owner's own services instead of a hosted relay. Every secret is a Cloudflare secret on this
 // Worker, set by the studio after deploy; none is in this code or in rules.json.
-//   RESEND_API_KEY, MAIL_FROM            sign-in links and the app's emails
+//   MAIL_FROM (+ RESEND_API_KEY)         sign-in links and the app's emails: Cloudflare Email Sending
+//                                        through the send_email binding, or Resend
 //   STRIPE_SECRET_KEY, STRIPE_WEBHOOK_SECRET   checkout, refunds, the "paid" message from Stripe
 //   CHOONY_APP_SECRET                    signs sign-in links and session cookies
 // The wording of every email is fixed here, and every link points at this app's own address.
@@ -11,9 +12,20 @@ export type Secrets = (name: string) => string;
 const esc = (s: unknown) => String(s).replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c]!);
 const L = (lang: string) => (["en", "fr", "es"].includes(lang) ? lang : "en") as "en" | "fr" | "es";
 
-// ---------- email (Resend) ----------
+// ---------- email: Cloudflare Email Sending (the Worker's send_email binding) or Resend ----------
+type Mailer = (m: { from: { email: string; name: string }; to: string; subject: string; html: string; text: string }) => Promise<boolean>;
+let cloudflareMail: Mailer | null = null;
+export function useCloudflareMail(m: Mailer | null) { cloudflareMail = m; }
+const textOf = (html: string) => html.replace(/<a [^>]*href="([^"]*)"[^>]*>([^<]*)<\/a>/g, "$2: $1").replace(/<[^>]+>/g, " ").replace(/&amp;/g, "&").replace(/&lt;/g, "<").replace(/&gt;/g, ">").replace(/&quot;/g, '"').replace(/&#39;/g, "'").replace(/[ \t]+/g, " ").replace(/\s*\n\s*/g, "\n").trim();
 async function resend(sec: Secrets, to: string, subject: string, html: string, title: string): Promise<{ ok: boolean; status: number }> {
-  const key = sec("RESEND_API_KEY"), from = sec("MAIL_FROM");
+  const from = sec("MAIL_FROM");
+  const name = (/^\s*"?([^"<]*?)"?\s*</.exec(from)?.[1] || title).replace(/[<>"\r\n]/g, "").slice(0, 60), address = from.replace(/^.*<|>.*$/g, "").trim();
+  if (cloudflareMail) {
+    if (!address) return { ok: false, status: 503 };
+    const ok = await cloudflareMail({ from: { email: address, name }, to, subject: subject.slice(0, 120), html, text: textOf(html) }).catch(() => false);
+    return { ok, status: ok ? 200 : 502 };
+  }
+  const key = sec("RESEND_API_KEY");
   if (!key || !from) return { ok: false, status: 503 };
   // "Bookings <hello@x.com>" keeps its own name; a bare address gets the app's name.
   const sender = /</.test(from) ? from : `${title.replace(/[<>"\r\n]/g, "").slice(0, 60)} <${from}>`;
