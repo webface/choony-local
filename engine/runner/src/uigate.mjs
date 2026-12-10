@@ -160,6 +160,10 @@ export function uiCheck(spec, shape) {
   // protected list would leak through the public one (found when a public total exposed every balance).
   { const uses = new Map(); for (const s of spec.screens ?? []) for (const x of s.sections ?? []) if ((x.type === "list" || x.type === "stat") && x.view) uses.set(x.view, [...(uses.get(x.view) ?? []), x]);
     for (const [v, xs] of uses) { const prot = xs.filter((x) => x.owner === true || x.private === true || x.role !== undefined); if (prot.length && prot.length < xs.length) p.push(`view ${v} is shown privately ("owner" or "private") by one section but to everyone by another, so the server must treat it as public and the private rows leak: give the public section its own view, or protect it the same way`); } }
+  // A view shown only through "mine" lists is each person's own data: without "private" the server would
+  // still hand every row to anyone who asks (tool rental "My holds" was readable signed out).
+  { const uses = new Map(); for (const s of spec.screens ?? []) for (const x of s.sections ?? []) if ((x.type === "list" || x.type === "stat") && x.view) uses.set(x.view, [...(uses.get(x.view) ?? []), x]);
+    for (const [v, xs] of uses) if (spec.signIn === true && xs.every((x) => x.type === "list" && x.mine) && xs.some((x) => x.private !== true && x.owner !== true && x.role === undefined)) p.push(`view ${v} is only shown as people's own rows ("mine") but is not "private": add "private": true to its lists so the server sends each person only their own rows`); }
   // Roles: named jobs the owner hands to people (Manager, Finance). A form, action or list marked
   // "role" is for those people (and the owner); a field marked "myRole" is filled with the role used.
   { const roleList = (r) => (typeof r === "string" ? [r] : Array.isArray(r) ? r : []);

@@ -42,14 +42,15 @@ export async function makeImagery(brand, emit = () => {}, ui = null, brief = "")
   // Pictures for lists shown as cards or tiles without a photo column: four per list, small and square,
   // so a row gets a real picture instead of a letter (assets "art<list letter><n>", picked by the page).
   const lists = (ui?.screens ?? []).flatMap((s) => (s.sections ?? []).filter((x) => x.type === "list").map((x) => ({ x, screen: s })));
-  const SHOTS = ["close-up, shallow depth of field", "top-down flat lay on a plain surface", "in soft window light", "one object against a coloured backdrop"];
+  // Abstract on purpose: rows are added later by people, so a picture of a thing would often be the wrong thing.
+  const SHOTS = ["layered paper-cut shapes", "soft gradient with bold geometric forms", "risograph print texture with overlapping circles", "torn paper collage with clean edges"];
   lists.forEach(({ x, screen }, li) => {
     if (li > 25 || x.item?.image || !["cards", "tiles", undefined].includes(x.layout)) return;
     if (Object.keys(out).filter((k) => k.startsWith("art")).length + jobs.length > 14) return;
-    const subject = `${x.title || screen.title} in ${brand?.name ?? "a small community app"}${brief ? ` (${brief.slice(0, 160)})` : ""}`;
+    const subject = `the mood of ${brand?.name ?? "a small community app"}${brief ? ` (${brief.slice(0, 120)})` : ""}`;
     for (let k = 0; k < 4; k++) jobs.push((async () => {
       const name = "art" + String.fromCharCode(97 + li) + String.fromCharCode(97 + k);
-      const { bytes, type } = await fal("fal-ai/flux-pro/v1.1", { prompt: `A single everyday item that fits: ${subject}. ${SHOTS[k]}. Editorial product photograph${brand?.accent ? `, subtle ${brand.accent} accents` : ""}. No people, no text, no logos.`, image_size: { width: 512, height: 512 }, output_format: "jpeg", safety_tolerance: "2" });
+      const { bytes, type } = await fal("fal-ai/flux-pro/v1.1", { prompt: `Abstract artwork, ${SHOTS[k]}, evoking ${subject} without showing any recognisable object. ${brand?.accent ? `Palette built around ${brand.accent}${brand?.theme?.accent2 ? ` and ${brand.theme.accent2}` : ""}, ` : ""}${brand?.theme?.base === "dark" ? "deep dark background" : "light airy background"}. No text, no letters, no people, no objects.`, image_size: { width: 512, height: 512 }, output_format: "jpeg", safety_tolerance: "2" });
       out[name] = `data:${type.startsWith("image/") ? type : "image/jpeg"};base64,${bytes.toString("base64")}`;
       emit({ type: "image", name, state: "done", kb: Math.round(bytes.length / 1024) });
     })().catch((e) => emit({ type: "image", name: "list art", state: "failed", error: String(e.message).slice(0, 200) })));

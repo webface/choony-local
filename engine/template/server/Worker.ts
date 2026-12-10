@@ -42,7 +42,7 @@ const files = (rules as any).files as { project: string; key: string; base: stri
 const manifest = {
   shape,
   ui: (rules as any).ui ?? null,
-  assets: Object.fromEntries([...assetFiles.keys()].map((k) => [k, `/assets/${k}`])),
+  assets: Object.fromEntries([...assetFiles].map(([k, f]) => [k, `/assets/${k}?v=${f.bytes.length.toString(36)}${(f.bytes[f.bytes.length >> 1] ?? 0).toString(36)}${(f.bytes[f.bytes.length >> 2] ?? 0).toString(36)}`])),
   title: (rules as any).title ?? "App",
   signIn,
   ownerOnly: [...ownerCmds],

@@ -1,0 +1,351 @@
+{
+ "steps": [
+  {
+   "label": "Reserve without signing in",
+   "as": null,
+   "cmd": "ReserveItem",
+   "body": {
+    "warehouseId": "A",
+    "reservationId": "z",
+    "agencyId": "x",
+    "itemId": "beans",
+    "qty": 1
+   },
+   "expect": 401
+  },
+  {
+   "label": "Agency North receives stock (coordinator only)",
+   "as": "North Shore Community Pantry",
+   "cmd": "ReceiveStock",
+   "body": {
+    "warehouseId": "A",
+    "itemId": "beans",
+    "quantity": 999,
+    "photo": ""
+   },
+   "expect": 403
+  },
+  {
+   "label": "Coordinator receives 100 beans into Warehouse A",
+   "as": "owner@local.test",
+   "cmd": "ReceiveStock",
+   "body": {
+    "warehouseId": "Warehouse A",
+    "itemId": "canned-beans",
+    "quantity": 100,
+    "photo": ""
+   },
+   "expect": "ok"
+  },
+  {
+   "label": "Coordinator receives 10 beans into Warehouse B",
+   "as": "owner@local.test",
+   "cmd": "ReceiveStock",
+   "body": {
+    "warehouseId": "Warehouse B",
+    "itemId": "canned-beans",
+    "quantity": 10,
+    "photo": ""
+   },
+   "expect": "ok"
+  },
+  {
+   "label": "North Shore Community Pantry reserves 30 (long real name)",
+   "as": "North Shore Community Pantry",
+   "cmd": "ReserveItem",
+   "body": {
+    "warehouseId": "Warehouse A",
+    "reservationId": "n1",
+    "agencyId": "x",
+    "itemId": "canned-beans",
+    "qty": 30
+   },
+   "expect": "ok"
+  },
+  {
+   "label": "South reserves 80 (only 70 free)",
+   "as": "South",
+   "cmd": "ReserveItem",
+   "body": {
+    "warehouseId": "Warehouse A",
+    "reservationId": "s1",
+    "agencyId": "x",
+    "itemId": "canned-beans",
+    "qty": 80
+   },
+   "expect": "refused:InsufficientStockForFullReservation"
+  },
+  {
+   "label": "South reserves the other 70",
+   "as": "South",
+   "cmd": "ReserveItem",
+   "body": {
+    "warehouseId": "Warehouse A",
+    "reservationId": "s1",
+    "agencyId": "x",
+    "itemId": "canned-beans",
+    "qty": 70
+   },
+   "expect": "ok"
+  },
+  {
+   "label": "Coordinator moves 20 reserved beans to B (all reserved)",
+   "as": "owner@local.test",
+   "cmd": "TransferStock",
+   "body": {
+    "fromWarehouse": "Warehouse A",
+    "toWarehouse": "Warehouse B",
+    "itemId": "canned-beans",
+    "requested": 20
+   },
+   "expect": "refused"
+  },
+  {
+   "label": "South releases North's reservation, forging North's name",
+   "as": "South",
+   "cmd": "ReleaseReservation",
+   "body": {
+    "warehouseId": "Warehouse A",
+    "reservationId": "n1",
+    "byAgency": "{handle:North Shore Community Pantry}"
+   },
+   "expect": "refused:NotYourReservation"
+  },
+  {
+   "label": "North's 30 still held: South cannot reserve 1 more",
+   "as": "South",
+   "cmd": "ReserveItem",
+   "body": {
+    "warehouseId": "Warehouse A",
+    "reservationId": "s2",
+    "agencyId": "x",
+    "itemId": "canned-beans",
+    "qty": 1
+   },
+   "expect": "refused:InsufficientStockForFullReservation"
+  },
+  {
+   "label": "South releases her own 70",
+   "as": "South",
+   "cmd": "ReleaseReservation",
+   "body": {
+    "warehouseId": "Warehouse A",
+    "reservationId": "s1",
+    "byAgency": "x"
+   },
+   "expect": "ok"
+  },
+  {
+   "label": "South reserves 70 again (new reservation)",
+   "as": "South",
+   "cmd": "ReserveItem",
+   "body": {
+    "warehouseId": "Warehouse A",
+    "reservationId": "s3",
+    "agencyId": "x",
+    "itemId": "canned-beans",
+    "qty": 70
+   },
+   "expect": "ok"
+  },
+  {
+   "label": "South picks up her 70",
+   "as": "South",
+   "cmd": "PickupReservation",
+   "body": {
+    "warehouseId": "Warehouse A",
+    "reservationId": "s3",
+    "byAgency": "x"
+   },
+   "expect": "ok"
+  },
+  {
+   "label": "South picks up twice",
+   "as": "South",
+   "cmd": "PickupReservation",
+   "body": {
+    "warehouseId": "Warehouse A",
+    "reservationId": "s3",
+    "byAgency": "x"
+   },
+   "expect": "refused:ReservationAlreadyClosed"
+  },
+  {
+   "label": "South picks up a released reservation",
+   "as": "South",
+   "cmd": "PickupReservation",
+   "body": {
+    "warehouseId": "Warehouse A",
+    "reservationId": "s1",
+    "byAgency": "x"
+   },
+   "expect": "refused:ReservationAlreadyClosed"
+  },
+  {
+   "label": "North releases its own 30",
+   "as": "North Shore Community Pantry",
+   "cmd": "ReleaseReservation",
+   "body": {
+    "warehouseId": "Warehouse A",
+    "reservationId": "n1",
+    "byAgency": "x"
+   },
+   "expect": "ok"
+  },
+  {
+   "label": "Coordinator moves 20 free beans A to B",
+   "as": "owner@local.test",
+   "cmd": "TransferStock",
+   "body": {
+    "fromWarehouse": "Warehouse A",
+    "toWarehouse": "Warehouse B",
+    "itemId": "canned-beans",
+    "requested": 20
+   },
+   "expect": "ok"
+  },
+  {
+   "label": "Coordinator moves 500 when 10 are free (must refuse)",
+   "as": "owner@local.test",
+   "cmd": "TransferStock",
+   "body": {
+    "fromWarehouse": "Warehouse A",
+    "toWarehouse": "Warehouse B",
+    "itemId": "canned-beans",
+    "requested": 500
+   },
+   "expect": "refused"
+  },
+  {
+   "label": "Agency recalls stock (coordinator only)",
+   "as": "North Shore Community Pantry",
+   "cmd": "RecallItem",
+   "body": {
+    "warehouseId": "Warehouse B",
+    "itemId": "canned-beans",
+    "quantity": 30
+   },
+   "expect": 403
+  },
+  {
+   "label": "North reserves 5 in B",
+   "as": "North Shore Community Pantry",
+   "cmd": "ReserveItem",
+   "body": {
+    "warehouseId": "Warehouse B",
+    "reservationId": "n2",
+    "agencyId": "x",
+    "itemId": "canned-beans",
+    "qty": 5
+   },
+   "expect": "ok"
+  },
+  {
+   "label": "Coordinator recalls all 30 beans in B",
+   "as": "owner@local.test",
+   "cmd": "RecallItem",
+   "body": {
+    "warehouseId": "Warehouse B",
+    "itemId": "canned-beans",
+    "quantity": 30
+   },
+   "expect": "ok"
+  },
+  {
+   "label": "North picks up recalled beans",
+   "as": "North Shore Community Pantry",
+   "cmd": "PickupReservation",
+   "body": {
+    "warehouseId": "Warehouse B",
+    "reservationId": "n2",
+    "byAgency": "x"
+   },
+   "expect": "refused"
+  },
+  {
+   "label": "Eve reserves recalled beans",
+   "as": "Eve",
+   "cmd": "ReserveItem",
+   "body": {
+    "warehouseId": "Warehouse B",
+    "reservationId": "e1",
+    "agencyId": "x",
+    "itemId": "canned-beans",
+    "qty": 1
+   },
+   "expect": "refused"
+  },
+  {
+   "label": "Coordinator transfers recalled beans out of B",
+   "as": "owner@local.test",
+   "cmd": "TransferStock",
+   "body": {
+    "fromWarehouse": "Warehouse B",
+    "toWarehouse": "Warehouse A",
+    "itemId": "canned-beans",
+    "requested": 5
+   },
+   "expect": "refused"
+  },
+  {
+   "label": "Coordinator recalls more than B holds",
+   "as": "owner@local.test",
+   "cmd": "RecallItem",
+   "body": {
+    "warehouseId": "Warehouse B",
+    "itemId": "canned-beans",
+    "quantity": 999
+   },
+   "expect": "refused"
+  },
+  {
+   "label": "Signed-out visitor reads reservations",
+   "as": null,
+   "view": "AgencyReservations",
+   "list": "items",
+   "expect": 401
+  },
+  {
+   "label": "Eve (no reservations) reads reservations: none",
+   "as": "Eve",
+   "view": "AgencyReservations",
+   "list": "items",
+   "expect": 200,
+   "rows": 0
+  },
+  {
+   "label": "South reads reservations: only her own 3",
+   "as": "South",
+   "view": "AgencyReservations",
+   "list": "items",
+   "expect": 200
+  }
+ ],
+ "races": [
+  {
+   "label": "10 agencies each reserve 3 of 10 rice at once",
+   "n": 10,
+   "setup": [
+    {
+     "as": "owner@local.test",
+     "cmd": "ReceiveStock",
+     "body": {
+      "warehouseId": "Warehouse C",
+      "itemId": "rice",
+      "quantity": 10,
+      "photo": ""
+     }
+    }
+   ],
+   "cmd": "ReserveItem",
+   "body": {
+    "warehouseId": "Warehouse C",
+    "reservationId": "r-{who}",
+    "agencyId": "x",
+    "itemId": "rice",
+    "qty": 3
+   },
+   "winners": 3
+  }
+ ]
+}

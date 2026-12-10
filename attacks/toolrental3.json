@@ -1,0 +1,333 @@
+{
+ "steps": [
+  {
+   "label": "Member adds a tool (owner only)",
+   "as": "Ana",
+   "cmd": "AddTool",
+   "body": {
+    "toolId": "x",
+    "name": "X",
+    "priceCents": 100
+   },
+   "expect": 403
+  },
+  {
+   "label": "Owner adds Cordless drill at $15/day",
+   "as": "owner@local.test",
+   "cmd": "AddTool",
+   "body": {
+    "toolId": "drill",
+    "name": "Cordless drill",
+    "priceCents": 1500
+   },
+   "expect": "ok"
+  },
+  {
+   "label": "Owner adds Circular saw at $20/day",
+   "as": "owner@local.test",
+   "cmd": "AddTool",
+   "body": {
+    "toolId": "saw",
+    "name": "Circular saw",
+    "priceCents": 2000
+   },
+   "expect": "ok"
+  },
+  {
+   "label": "Owner adds Ladder at $10/day",
+   "as": "owner@local.test",
+   "cmd": "AddTool",
+   "body": {
+    "toolId": "ladder",
+    "name": "Ladder",
+    "priceCents": 1000
+   },
+   "expect": "ok"
+  },
+  {
+   "label": "Owner adds Sander at $8/day",
+   "as": "owner@local.test",
+   "cmd": "AddTool",
+   "body": {
+    "toolId": "sander",
+    "name": "Sander",
+    "priceCents": 800
+   },
+   "expect": "ok"
+  },
+  {
+   "label": "Owner adds Kayak at $30/day",
+   "as": "owner@local.test",
+   "cmd": "AddTool",
+   "body": {
+    "toolId": "kayak",
+    "name": "Kayak",
+    "priceCents": 3000
+   },
+   "expect": "ok"
+  },
+  {
+   "label": "Borrow without signing in",
+   "as": null,
+   "cmd": "BorrowTool",
+   "body": {
+    "toolId": "drill",
+    "member": "x",
+    "fromDate": 1799020800000,
+    "toDate": 1799107200000
+   },
+   "expect": 401
+  },
+  {
+   "label": "Ana borrows the drill for 3 days (pays $45)",
+   "as": "Ana",
+   "cmd": "BorrowTool",
+   "body": {
+    "toolId": "drill",
+    "member": "x",
+    "fromDate": 1799020800000,
+    "toDate": 1799280000000
+   },
+   "expect": "ok",
+   "paid": 4500
+  },
+  {
+   "label": "Ben borrows the drill while Ana has it",
+   "as": "Ben",
+   "cmd": "BorrowTool",
+   "body": {
+    "toolId": "drill",
+    "member": "x",
+    "fromDate": 1799020800000,
+    "toDate": 1799193600000
+   },
+   "expect": "refused:ToolAlreadyHeld"
+  },
+  {
+   "label": "Ana borrows the saw for 0 days",
+   "as": "Ana",
+   "cmd": "BorrowTool",
+   "body": {
+    "toolId": "saw",
+    "member": "x",
+    "fromDate": 1799020800000,
+    "toDate": 1799020800000
+   },
+   "expect": 400
+  },
+  {
+   "label": "Ana borrows the saw for 400 days",
+   "as": "Ana",
+   "cmd": "BorrowTool",
+   "body": {
+    "toolId": "saw",
+    "member": "x",
+    "fromDate": 1799020800000,
+    "toDate": 1833580800000
+   },
+   "expect": 400
+  },
+  {
+   "label": "Ana borrows the saw for 1 day (pays $20)",
+   "as": "Ana",
+   "cmd": "BorrowTool",
+   "body": {
+    "toolId": "saw",
+    "member": "x",
+    "fromDate": 1799020800000,
+    "toDate": 1799107200000
+   },
+   "expect": "ok",
+   "paid": 2000
+  },
+  {
+   "label": "Ana borrows the ladder for 7 days (pays $70)",
+   "as": "Ana",
+   "cmd": "BorrowTool",
+   "body": {
+    "toolId": "ladder",
+    "member": "x",
+    "fromDate": 1799020800000,
+    "toDate": 1799625600000
+   },
+   "expect": "ok",
+   "paid": 7000
+  },
+  {
+   "label": "Ana borrows a 4th tool (limit is 3)",
+   "as": "Ana",
+   "cmd": "BorrowTool",
+   "body": {
+    "toolId": "sander",
+    "member": "x",
+    "fromDate": 1799020800000,
+    "toDate": 1799107200000
+   },
+   "expect": "refused:MemberAtLimit"
+  },
+  {
+   "label": "Ben marks Ana's drill returned (owner only)",
+   "as": "Ben",
+   "cmd": "MarkReturned",
+   "body": {
+    "toolId": "drill",
+    "member": "{handle:Ana}",
+    "fromDate": 1799020800000
+   },
+   "expect": 403
+  },
+  {
+   "label": "Ben cancels Ana's drill hold, forging her name",
+   "as": "Ben",
+   "cmd": "CancelHold",
+   "body": {
+    "toolId": "drill",
+    "member": "{handle:Ana}",
+    "fromDate": 1799020800000
+   },
+   "expect": "refused:HoldNotFound"
+  },
+  {
+   "label": "Owner records Ana's drill returned",
+   "as": "owner@local.test",
+   "cmd": "MarkReturned",
+   "body": {
+    "toolId": "drill",
+    "member": "{handle:Ana}",
+    "fromDate": 1799020800000
+   },
+   "expect": "ok"
+  },
+  {
+   "label": "Ana borrows the sander now (2 out)",
+   "as": "Ana",
+   "cmd": "BorrowTool",
+   "body": {
+    "toolId": "sander",
+    "member": "x",
+    "fromDate": 1799020800000,
+    "toDate": 1799193600000
+   },
+   "expect": "ok",
+   "paid": 1600
+  },
+  {
+   "label": "Ben borrows the returned drill for 2 days (pays $30)",
+   "as": "Ben",
+   "cmd": "BorrowTool",
+   "body": {
+    "toolId": "drill",
+    "member": "x",
+    "fromDate": 1799884800000,
+    "toDate": 1800057600000
+   },
+   "expect": "ok",
+   "paid": 3000
+  },
+  {
+   "label": "Owner retires the kayak",
+   "as": "owner@local.test",
+   "cmd": "RetireTool",
+   "body": {
+    "toolId": "kayak"
+   },
+   "expect": "ok"
+  },
+  {
+   "label": "Ben borrows the retired kayak",
+   "as": "Ben",
+   "cmd": "BorrowTool",
+   "body": {
+    "toolId": "kayak",
+    "member": "x",
+    "fromDate": 1799020800000,
+    "toDate": 1799107200000
+   },
+   "expect": "refused:ToolRetiredRejection"
+  },
+  {
+   "label": "Owner raises the saw to $25/day",
+   "as": "owner@local.test",
+   "cmd": "SetPrice",
+   "body": {
+    "toolId": "saw",
+    "priceCents": 2500
+   },
+   "expect": "ok"
+  },
+  {
+   "label": "Ana returns? cancels her saw hold",
+   "as": "Ana",
+   "cmd": "CancelHold",
+   "body": {
+    "toolId": "saw",
+    "member": "x",
+    "fromDate": 1799020800000
+   },
+   "expect": "ok"
+  },
+  {
+   "label": "Cleo borrows the saw for 2 days at the new price (pays $50)",
+   "as": "Cleo",
+   "cmd": "BorrowTool",
+   "body": {
+    "toolId": "saw",
+    "member": "x",
+    "fromDate": 1799020800000,
+    "toDate": 1799193600000
+   },
+   "expect": "ok",
+   "paid": 5000
+  },
+  {
+   "label": "Owner's test-payment ledger: 45+20+70+16+30+50 = $231",
+   "charges": true,
+   "total": 23100
+  },
+  {
+   "label": "A member reads the payment ledger",
+   "charges": true,
+   "as": "Ana",
+   "expect": 403
+  },
+  {
+   "label": "Ana reads all holds (owner list)",
+   "as": "Ana",
+   "view": "AllHolds",
+   "list": "items",
+   "expect": 403
+  },
+  {
+   "label": "Signed-out reads my holds",
+   "as": null,
+   "view": "MyHolds",
+   "list": "items",
+   "expect": 401
+  },
+  {
+   "label": "Owner adds Tent at $25/day",
+   "as": "owner@local.test",
+   "cmd": "AddTool",
+   "body": {
+    "toolId": "tent",
+    "name": "Tent",
+    "priceCents": 2500
+   },
+   "expect": "ok"
+  }
+ ],
+ "races": [
+  {
+   "label": "10 members borrow the tent at once",
+   "n": 10,
+   "cmd": "BorrowTool",
+   "body": {
+    "toolId": "tent",
+    "member": "x",
+    "fromDate": 1800748800000,
+    "toDate": 1800921600000
+   },
+   "winners": 1
+  }
+ ]
+}

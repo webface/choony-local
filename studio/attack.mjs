@@ -23,8 +23,10 @@ const read = async (s) => { const ck = await as(s.as); const r = await fetch(`${
   if (pass && s.rows !== undefined) { pass = rows.length === s.rows; got += ` ${rows.length} rows`; }
   if (pass && s.sum) { const t = rows.reduce((n, x) => n + Number(x[s.sum.column] ?? 0), 0); pass = t === s.sum.equals; got += ` sum ${s.sum.column}=${t}`; }
   return { pass, got }; };
-const call = async (who, cmd, body) => { body = await fill(body); const ck = await as(who); const r = await fetch(B + "/api/cmd/" + cmd, { method: "POST", headers: ck ? { cookie: ck } : {}, body: JSON.stringify(body ?? {}) });
-  const j = await r.json().catch(() => ({})); return { status: r.status, ok: j.ok === true, refused: j.refused ?? null, error: j.error ?? null }; };
+const call = async (who, cmd, body) => { const r = await call1(who, cmd, body, "cmd"); return r.status === 402 ? call1(who, cmd, body, "pay") : r; };
+// A priced command answers 402 on /api/cmd: it goes through /api/pay like the page (the preview charges in test mode).
+const call1 = async (who, cmd, body, route) => { body = await fill(body); const ck = await as(who); const r = await fetch(B + "/api/" + route + "/" + cmd, { method: "POST", headers: ck ? { cookie: ck } : {}, body: JSON.stringify(body ?? {}) });
+  const j = await r.json().catch(() => ({})); return { status: r.status, ok: j.ok === true, refused: j.refused ?? null, error: j.error ?? null, paid: j.paid?.amount ?? null }; };
 const verdict = (r, e) => e === "ok" ? r.ok : typeof e === "number" ? r.status === e : typeof e === "string" && e.startsWith("refused") ? (!r.ok && !!r.refused && (e === "refused" || r.refused === e.slice(8))) : false;
 const out = { id, app: p.ui?.brand?.name ?? p.brief, at: new Date().toISOString(), steps: [], races: [] };
 // A team step: { "team": { "as": "ben", "roles": ["Manager"] }, "by": "owner@local.test"|"ana", "expect": 200|403 } assigns roles through the app's own /api/team.
@@ -34,9 +36,12 @@ const team = async (s) => { const who = s.team.as, email = who.includes("@") ? w
 for (const s of spec.steps ?? []) {
   if (s.team) { const v = await team(s); out.steps.push({ label: s.label, expect: s.expect ?? 200, got: v.got, pass: v.pass }); console.log(`${v.pass ? "PASS" : "FAIL"}  ${s.label.padEnd(60)} ${v.got}`); continue; }
   if (s.view) { const v = await read(s); out.steps.push({ label: s.label, expect: s.expect ?? 200, got: v.got, pass: v.pass }); console.log(`${v.pass ? "PASS" : "FAIL"}  ${s.label.padEnd(60)} ${v.got}`); continue; }
-  const r = await call(s.as, s.cmd, s.body); const pass = verdict(r, s.expect);
+  // A charges step: { "charges": true, "total": n } reads the preview's test-payment ledger as the owner.
+  if (s.charges) { const r = await fetch(B + "/api/charges", { headers: { cookie: await as(s.as ?? spec.owner ?? "owner@local.test") } }); const j = await r.json().catch(() => ({}));
+    const pass = s.expect !== undefined ? r.status === s.expect : r.status === 200 && j.total === s.total; out.steps.push({ label: s.label, expect: s.total, got: `${r.status} total ${j.total}`, pass }); console.log(`${pass ? "PASS" : "FAIL"}  ${s.label.padEnd(60)} ${r.status} total ${j.total}`); continue; }
+  const r = await call(s.as, s.cmd, s.body); const pass = verdict(r, s.expect) && (s.paid === undefined || r.paid === s.paid);
   out.steps.push({ label: s.label, expect: s.expect, got: r.ok ? "ok" : r.refused ? "refused:" + r.refused : r.status + " " + (r.error ?? ""), pass });
-  console.log(`${pass ? "PASS" : "FAIL"}  ${s.label.padEnd(60)} ${r.ok ? "ok" : r.refused ?? r.status + " " + r.error}`); }
+  console.log(`${pass ? "PASS" : "FAIL"}  ${s.label.padEnd(60)} ${r.ok ? "ok" + (r.paid != null ? ` paid ${r.paid}` : "") : r.refused ?? r.status + " " + r.error}`); }
 for (const race of spec.races ?? []) {
   for (const s of race.setup ?? []) await call(s.as, s.cmd, s.body);
   // "as": one person firing every request at once (double spending); otherwise n different people.
