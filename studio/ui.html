@@ -188,6 +188,13 @@ iframe.phone{height:min(680px,80vh)}.live{margin:8px 0 12px}
 .mini .ft{margin-top:auto;display:flex;gap:6px;padding-top:4px}.mini .ft>*{font-size:12.5px;padding:7px 10px;text-decoration:none}
 .mini.wide{flex-direction:row}.mini.wide .img{height:auto;flex:0 0 42%}
 @media (max-width:560px){.mini.wide{flex-direction:column}.mini.wide .img{height:128px;flex:none}}
+#toasts{position:fixed;right:18px;bottom:18px;z-index:50;display:flex;flex-direction:column;gap:8px;max-width:min(420px,calc(100vw - 36px))}
+.toast{display:flex;gap:10px;align-items:flex-start;background:var(--navy2);border:1px solid var(--line);border-left:4px solid var(--red);border-radius:12px;padding:11px 12px 11px 14px;font-size:14px;box-shadow:0 12px 40px #0008;animation:tin .2s ease-out}
+.toast.ok{border-left-color:var(--lime)}.toast span{flex:1}.toast button{background:none;border:0;color:var(--dim);font-size:18px;line-height:1;padding:0 2px}.toast.out{opacity:0;transform:translateY(6px);transition:all .25s}
+@keyframes tin{from{opacity:0;transform:translateY(8px)}}
+.sheet{position:fixed;inset:0;z-index:60;background:#07051099;backdrop-filter:blur(3px);display:grid;place-items:center;padding:16px}
+.sheet-card{width:min(440px,100%);background:var(--navy2);border:1px solid var(--line);border-radius:18px;padding:22px;box-shadow:0 30px 80px #000a}.sheet-card h3{margin:0 0 6px;font-size:20px}.sheet-card p{margin:0;color:var(--dim)}
+.btn.danger{background:var(--red);border-color:var(--red);color:#1a0a0d}.btn.danger:disabled{opacity:.4}
 /* settings */
 .set{display:grid;grid-template-columns:220px minmax(0,1fr);gap:22px;align-items:start}
 .tabs{display:flex;flex-direction:column;gap:6px;position:sticky;top:12px}
@@ -218,6 +225,17 @@ a.chip{text-decoration:none;white-space:nowrap}a.chip:hover{background:var(--nav
 <div class="chips" id="health"></div><div class="speed" id="speed" hidden></div><button class="gear" id="setBtn" title="Settings &amp; keys" aria-label="Settings and keys"><svg viewBox="0 0 24 24" width="17" height="17" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.7 1.7 0 00.3 1.8l.1.1a2 2 0 11-2.8 2.8l-.1-.1a1.7 1.7 0 00-1.8-.3 1.7 1.7 0 00-1 1.5V21a2 2 0 11-4 0v-.1a1.7 1.7 0 00-1.1-1.5 1.7 1.7 0 00-1.8.3l-.1.1a2 2 0 11-2.8-2.8l.1-.1a1.7 1.7 0 00.3-1.8 1.7 1.7 0 00-1.5-1H3a2 2 0 110-4h.1a1.7 1.7 0 001.5-1.1 1.7 1.7 0 00-.3-1.8l-.1-.1a2 2 0 112.8-2.8l.1.1a1.7 1.7 0 001.8.3H9a1.7 1.7 0 001-1.5V3a2 2 0 114 0v.1a1.7 1.7 0 001 1.5 1.7 1.7 0 001.8-.3l.1-.1a2 2 0 112.8 2.8l-.1.1a1.7 1.7 0 00-.3 1.8V9a1.7 1.7 0 001.5 1H21a2 2 0 110 4h-.1a1.7 1.7 0 00-1.5 1z"/></svg><span>Settings</span></button></header>
 <div id="app"><aside><button class="new" id="newBtn">+ New app</button><div id="plist"></div></aside><main id="main"></main></div>
 <script>
+// In-page messages instead of the browser's own pop-ups.
+function toast(msg,kind="bad"){let box=document.getElementById("toasts");if(!box){box=document.createElement("div");box.id="toasts";document.body.appendChild(box)}
+ const t=document.createElement("div");t.className="toast "+kind;t.setAttribute("role",kind==="bad"?"alert":"status");t.innerHTML=`<span></span><button aria-label="Dismiss">×</button>`;const m=String(msg??"Something went wrong");t.querySelector("span").textContent=m.charAt(0).toUpperCase()+m.slice(1)+(/[.!?]$/.test(m)?"":".");
+ const close=()=>{t.classList.add("out");setTimeout(()=>t.remove(),250)};t.querySelector("button").onclick=close;box.appendChild(t);setTimeout(close,kind==="bad"?8000:4000)}
+// A confirm sheet for actions that can't be undone: the person types the word to unlock the button.
+function confirmTyped({title,text,word,go}){return new Promise(res=>{const d=document.createElement("div");d.className="sheet";
+ d.innerHTML=`<div class="sheet-card" role="dialog" aria-modal="true" aria-labelledby="sh-t"><h3 id="sh-t"></h3><p></p><label class="fld"><span>Type <b></b> to confirm</span><input autocomplete="off"></label><div class="row"><button class="btn danger" disabled></button><button class="btn" data-x>Cancel</button></div></div>`;
+ d.querySelector("h3").textContent=title;d.querySelector("p").textContent=text;d.querySelector("label b").textContent=word;const b=d.querySelector(".danger"),i=d.querySelector("input");b.textContent=go;
+ const done=v=>{d.remove();document.removeEventListener("keydown",esc1);res(v)},esc1=e=>{if(e.key==="Escape")done(false)};
+ i.oninput=()=>b.disabled=i.value.trim().toLowerCase()!==word;b.onclick=()=>done(true);d.querySelector("[data-x]").onclick=()=>done(false);d.onclick=e=>{if(e.target===d)done(false)};
+ document.addEventListener("keydown",esc1);document.body.appendChild(d);i.focus()})}
 const $=s=>document.querySelector(s), esc=s=>String(s??"").replace(/[&<>"]/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;"}[c]));
 let cur=null, P=null, es=null, gates={}, logEl=null, t0=null, timer=null;
 const api=(u,b)=>fetch(u,b===undefined?{}:{method:"POST",headers:{"content-type":"application/json"},body:JSON.stringify(b)}).then(async r=>{const j=await r.json();if(!r.ok)throw new Error(j.error||r.status);return j});
@@ -312,7 +330,7 @@ async function home(){cur=null;es?.close();clearInterval(timer);clearTimeout(con
  <h2>How a build works</h2><div class="how"><div><b>Interview</b>The model asks about the edge cases (refunds, ties, who may cancel) and turns each answer into a rule.</div><div><b>Domain model</b>It writes the rules as an Alchemy domain model, plus stories and screens, in a sealed container with no network.</div><div><b>Five gates</b>Pure, types, stories, screens, proof. A broken rule comes back to you as a question, not a bug.</div><div><b>Attacked, then live</b>Sign-ins, roles and test payments work from the first run. Then the attack script tries to cheat it.</div></div>
  <p class="note">Runs on your computer with the model you choose in Settings. AI-written code only ever runs inside a sealed container with no network and no keys.</p>`;
  document.querySelectorAll(".ex").forEach(b=>b.onclick=()=>{$("#brief").value=EX[b.dataset.i];$("#brief").focus()});
- const start=async auto=>{try{const p=await api("/api/projects",{brief:$("#brief").value,auto});open(p.id)}catch(e){alert(e.message)}};
+ const start=async auto=>{try{const p=await api("/api/projects",{brief:$("#brief").value,auto});open(p.id)}catch(e){toast(e.message)}};
  $("#go").onclick=()=>start(false);$("#auto").onclick=()=>start(true);
  let S;try{S=await api("/api/showcase")}catch{S={apps:[]}}if(cur||!$("#con"))return;
  const A=S.apps,by=Object.fromEntries(A.map(a=>[a.id,a])),sum=(f)=>A.reduce((n,a)=>n+(f(a)||0),0);
@@ -369,7 +387,7 @@ function stage(){const s=P.status, el=$("#stage");
 function rail(){const r=$("#rail");if(!r)return;r.innerHTML=P.decisions.length?P.decisions.map(d=>`<details class="dec"><summary><span class="did">${esc(d.id)}</span><span class="rule">${esc(d.always||d.story||d.answer)}</span>${d.kind==="setup"?`<span class="k">setup</span>`:""}</summary><div class="qq">${esc(d.question)}</div><div class="aa">${esc(d.answer)}</div>${d.always&&d.story?`<div class="qq">Example: ${esc(d.story)}</div>`:""}</details>`).join(""):`<p class="empty">Nothing yet.</p>`}
 function qbox(){const b=$("#qbox"),q=P.pending;
  if(!q){b.innerHTML=P.status==="ready"?`<div class="card"><h3 style="margin:0 0 6px">Interview done: ${P.decisions.length} decisions</h3><p class="empty">Qwen4 will now write the app's rules as an Alchemy domain model, plus stories and screens. Every attempt is checked in a sealed container.</p><div class="row"><button class="btn main" id="build">Build it</button></div></div>`:`<div class="card"><p class="empty">Thinking…</p></div>`;
-  $("#build")&&($("#build").onclick=()=>api(`/api/p/${P.id}/build`,{}).catch(e=>alert(e.message)));return}
+  $("#build")&&($("#build").onclick=()=>api(`/api/p/${P.id}/build`,{}).catch(e=>toast(e.message)));return}
  b.innerHTML=`<div class="card q">${q.fromProof?`<span class="eyebrow">⚠ The checker found a case nobody decided</span>${q.fromProof.steps?.length?`<div class="case"><ol>${q.fromProof.steps.map(s=>`<li>${esc(s)}</li>`).join("")}</ol></div>`:""}`:`<span class="eyebrow">Question ${q.n} · ${esc(q.branch||"")}</span>`}
  <h3>${esc(q.question)}</h3><div class="why">${esc(q.why||"")}</div>
  ${(q.options||[]).map((o,i)=>`<button class="opt" data-i="${i}">${i===0?`<span class="rec">recommended</span>`:""}<b>${esc(o.label)}</b><small>${esc(o.detail||"")}</small></button>`).join("")}
@@ -377,9 +395,9 @@ function qbox(){const b=$("#qbox"),q=P.pending;
  <div class="row"><button class="btn" id="rest">Answer the rest with the recommendations and build</button>${P.decisions.length>=2&&!q.fromProof?`<button class="btn" id="enough">That's enough, build it</button>`:""}</div></div>`;
  document.querySelectorAll(".opt").forEach(o=>o.onclick=()=>{const x=q.options[o.dataset.i];send(`${x.label}: ${x.detail||""}`)});
  $("#free").onkeydown=e=>{if(e.key==="Enter"&&e.target.value.trim())send(e.target.value.trim())};
- $("#rest").onclick=()=>api(`/api/p/${P.id}/auto`,{build:true}).catch(e=>alert(e.message));
- $("#enough")&&($("#enough").onclick=()=>api(`/api/p/${P.id}/enough`,{}).then(()=>api(`/api/p/${P.id}/build`,{})).catch(e=>alert(e.message)));
- function send(text){$("#qbox").innerHTML=`<div class="card"><p class="empty">Writing the rule…</p></div>`;api(`/api/p/${P.id}/answer`,{text}).catch(e=>alert(e.message))}}
+ $("#rest").onclick=()=>api(`/api/p/${P.id}/auto`,{build:true}).catch(e=>toast(e.message));
+ $("#enough")&&($("#enough").onclick=()=>api(`/api/p/${P.id}/enough`,{}).then(()=>api(`/api/p/${P.id}/build`,{})).catch(e=>toast(e.message)));
+ function send(text){$("#qbox").innerHTML=`<div class="card"><p class="empty">Writing the rule…</p></div>`;api(`/api/p/${P.id}/answer`,{text}).catch(e=>toast(e.message))}}
 function paintGate(g,v){const el=$("#G-"+g);if(!el)return;el.className="gate "+(v.state||"");el.querySelector("span").textContent=v.text||"—"}
 function line(html,cls=""){if(!logEl)return;const d=document.createElement("div");d.className=cls;d.innerHTML=html;logEl.appendChild(d);logEl.scrollTop=logEl.scrollHeight}
 function result(){const r=$("#result");if(!r)return;const s=P.stats||{};
@@ -402,7 +420,7 @@ function cloudBox(){const b=$("#cloudbox");if(!b||P.status!=="green")return;cons
  <div class="dec"><b style="font-size:14px">Durable Objects · ${c.aggregates.length} kind${c.aggregates.length===1?"":"s"} of record</b><div class="qq">${c.aggregates.map(esc).join(", ")}: every ${esc(c.aggregates[0]||"record")} is its own object with one writer, so two people can't both take the last place.${c.decisions?.length?` ${c.decisions.length} step${c.decisions.length>1?"s":""} (${c.decisions.map(esc).join(", ")}) change several records at once.`:""}</div></div></div>
  ${P.ui?.signIn?`<p class="note">Sign in here (links signed by the studio, valid 10 minutes): <button class="ex" data-cf="owner">as the owner</button> ${["Ben","Cara"].map(n=>`<button class="ex" data-cf="${n}">as ${n}</button>`).join(" ")}</p>`:""}
  <p class="note">To put it on the internet, use <b>Deploy</b> below: same stack, on your own Cloudflare account.</p>`}</div>`;
- $("#cfgo")&&($("#cfgo").onclick=()=>{$("#cfgo").disabled=true;$("#cfgo").textContent="Starting workerd…";api(`/api/p/${P.id}/cloudflare`,{}).catch(e=>alert(e.message))});
+ $("#cfgo")&&($("#cfgo").onclick=()=>{$("#cfgo").disabled=true;$("#cfgo").textContent="Starting workerd…";api(`/api/p/${P.id}/cloudflare`,{}).catch(e=>toast(e.message))});
  document.querySelectorAll("[data-cf]").forEach(x=>x.onclick=async()=>{const who=x.dataset.cf,email=who==="owner"?(c.owner||"owner@local.test"):who.toLowerCase()+"@local.test";const r=await api(`/api/p/${P.id}/cflink?email=${encodeURIComponent(email)}&name=${encodeURIComponent(who==="owner"?"Owner":who)}`);window.open(r.url,"_blank")})}
 // ---------- settings & keys ----------
 let SV=null, tab="model";
@@ -486,8 +504,8 @@ function deployBox(){const b=$("#deploybox");if(!b||P.status!=="green")return;co
  :`<div class="two"><label class="fld"><span>Name (in the address)</span><input id="dp-stage" value="${esc(k.stage||"c"+P.id)}" ${k.stage?"disabled":""} pattern="[a-z][a-z0-9]{2,19}"></label><label class="fld"><span>Type <b>deploy</b> to confirm</span><input id="dp-ok" autocomplete="off" placeholder="deploy"></label></div>
   <div class="row"><button class="btn main" id="dp-go">${d?.url?"Deploy again":"Deploy"}</button>${d?.url?`<button class="btn" id="dp-down">Take it down…</button>`:""}</div>`}
  <div class="log" id="deploylog" style="height:auto;max-height:180px;margin-top:12px;${d?.url?"display:none":""}"></div></div>`;
- $("#dp-go")&&($("#dp-go").onclick=async()=>{const o=$("#dp-go");o.disabled=true;$("#deploylog").style.display="";try{await api(`/api/p/${P.id}/deploy`,{stage:val("dp-stage"),confirm:val("dp-ok").trim().toLowerCase()})}catch(e){alert(e.message);o.disabled=false}});
- $("#dp-down")&&($("#dp-down").onclick=async()=>{const t=prompt('This deletes the app and its data on Cloudflare. Type "take down" to confirm.');if(t?.trim().toLowerCase()!=="take down")return;try{await api(`/api/p/${P.id}/undeploy`,{confirm:"take down"})}catch(e){alert(e.message)}})}
+ $("#dp-go")&&($("#dp-go").onclick=async()=>{const o=$("#dp-go");o.disabled=true;$("#deploylog").style.display="";try{await api(`/api/p/${P.id}/deploy`,{stage:val("dp-stage"),confirm:val("dp-ok").trim().toLowerCase()})}catch(e){toast(e.message);o.disabled=false}});
+ $("#dp-down")&&($("#dp-down").onclick=async()=>{if(!await confirmTyped({title:"Take this app down?",text:"This deletes the app and all its data on Cloudflare. It cannot be undone.",word:"take down",go:"Take it down"}))return;try{await api(`/api/p/${P.id}/undeploy`,{confirm:"take down"})}catch(e){toast(e.message)}})}
 
 async function onEv(e){
  if(e.type==="status"){const was=P.status;P=await api("/api/p/"+P.id);if((["interview","ready"].includes(was))!==(["interview","ready"].includes(P.status))||!$("#stage")){render()}else if(["interview","ready"].includes(P.status)){rail();qbox()}else{rail();result()}plist();$("#think").textContent=""}
