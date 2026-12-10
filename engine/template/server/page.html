@@ -8,7 +8,7 @@
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
 <link href="https://fonts.googleapis.com/css2?family=Inter+Tight:wght@400;500;600;700;800&display=swap" rel="stylesheet" />
 <style>
-:root { --accent:#3499cc; --accent-ink:#fff; --bg:color-mix(in srgb, var(--accent) 5%, #f7f8fa); --card:#fff; --ink:#0d1117; --muted:#5b6472; --line:rgba(13,17,23,.08); --line2:rgba(13,17,23,.16); --ok:#1f8a4c; --ok-bg:#e8f5ee; --no:#c43d3d; --no-bg:#fdeeee; --ui:"Inter Tight",ui-sans-serif,system-ui,sans-serif; }
+:root { --i:13,17,23; --accent:#3499cc; --accent-ink:#fff; --bg:color-mix(in srgb, var(--accent) 5%, #f7f8fa); --card:#fff; --ink:#0d1117; --muted:#5b6472; --line:rgba(var(--i),.08); --line2:rgba(var(--i),.16); --ok:#1f8a4c; --ok-bg:#e8f5ee; --no:#c43d3d; --no-bg:#fdeeee; --ui:"Inter Tight",ui-sans-serif,system-ui,sans-serif; }
 * { box-sizing:border-box } html,body { margin:0; background:var(--bg); background-image:radial-gradient(900px 480px at 100% -5%, color-mix(in srgb, var(--accent) 10%, transparent), transparent 70%); background-repeat:no-repeat; color:var(--ink); font:15px/1.5 var(--ui); -webkit-font-smoothing:antialiased }
 button,input,select,textarea { font:inherit; font-size:16px; color:inherit } button { cursor:pointer } img { max-width:100% }
 :focus-visible { outline:2px solid var(--accent); outline-offset:2px; border-radius:10px }
@@ -16,11 +16,11 @@ button,input,select,textarea { font:inherit; font-size:16px; color:inherit } but
 .brand { display:flex; align-items:center; gap:12px; min-width:0 }
 .brand img { width:42px; height:42px; object-fit:contain }
 .brand b { font-size:20px; font-weight:800; letter-spacing:-.02em; white-space:nowrap; overflow:hidden; text-overflow:ellipsis }
-.tabs { display:flex; gap:2px; background:rgba(13,17,23,.05); border-radius:999px; padding:4px }
+.tabs { display:flex; gap:2px; background:rgba(var(--i),.05); border-radius:999px; padding:4px }
 .tabs:empty { display:none }
 .tabs button { border:0; background:none; padding:9px 16px; border-radius:999px; font-weight:650; font-size:14.5px; color:var(--muted); display:flex; gap:7px; align-items:center; transition:background .2s, color .2s }
 .tabs button:hover { color:var(--ink) }
-.tabs button.on { background:var(--card); color:var(--ink); box-shadow:0 1px 3px rgba(13,17,23,.12), 0 0 0 1px var(--line) }
+.tabs button.on { background:var(--card); color:var(--ink); box-shadow:0 1px 3px rgba(var(--i),.12), 0 0 0 1px var(--line) }
 .tabs button.on svg { color:var(--accent) }
 main { max-width:1180px; margin:0 auto; padding:22px 20px 120px; display:grid; gap:26px }
 .hero { position:relative; overflow:hidden; border-radius:32px; min-height:min(44vh, 380px); display:flex; align-items:flex-end; background:linear-gradient(135deg, var(--accent), color-mix(in srgb, var(--accent) 35%, #0d1117)); color:#fff; box-shadow:0 30px 70px -40px color-mix(in srgb, var(--accent) 70%, #000) }
@@ -34,25 +34,25 @@ main { max-width:1180px; margin:0 auto; padding:22px 20px 120px; display:grid; g
 .btn:hover:not(:disabled) { transform:translateY(-1px); filter:brightness(1.05) }
 .btn.light { background:#fff; color:var(--ink); min-height:54px; padding:14px 26px; font-size:17px; border-radius:16px; box-shadow:0 14px 36px -14px rgba(0,0,0,.6) }
 .btn.ghost { background:transparent; color:var(--ink); border:1px solid var(--line2); box-shadow:none }
-.btn.quiet { background:rgba(13,17,23,.05); color:var(--ink); box-shadow:none; font-weight:650 }
+.btn.quiet { background:rgba(var(--i),.05); color:var(--ink); box-shadow:none; font-weight:650 }
 .btn:disabled { opacity:.55 }
 .section h2 { display:flex; align-items:center; gap:10px; margin:4px 0 16px; font-size:clamp(22px, 2.4vw, 28px); letter-spacing:-.025em; font-weight:800 }
 .section h2 .count { font-size:13px; font-weight:700; letter-spacing:0; padding:3px 10px; border-radius:999px; background:color-mix(in srgb, var(--accent) 14%, #fff); color:color-mix(in srgb, var(--accent) 80%, #000) }
 .cards { display:grid; grid-template-columns:repeat(auto-fill,minmax(280px,1fr)); gap:18px }
-.card { background:var(--card); border-radius:24px; overflow:hidden; display:flex; flex-direction:column; box-shadow:0 0 0 1px var(--line), 0 18px 40px -28px rgba(13,17,23,.35); transition:transform .2s, box-shadow .2s }
-.card:hover { transform:translateY(-3px); box-shadow:0 0 0 1px var(--line2), 0 28px 54px -28px rgba(13,17,23,.45) }
+.card { background:var(--card); border-radius:24px; overflow:hidden; display:flex; flex-direction:column; box-shadow:0 0 0 1px var(--line), 0 18px 40px -28px rgba(var(--i),.35); transition:transform .2s, box-shadow .2s }
+.card:hover { transform:translateY(-3px); box-shadow:0 0 0 1px var(--line2), 0 28px 54px -28px rgba(var(--i),.45) }
 .cover { position:relative; aspect-ratio:16/9; background:#e9edf2; overflow:hidden }
 .cover img { width:100%; height:100%; object-fit:cover; display:block }
 .cover .art { position:absolute; inset:0; display:grid; place-items:center; color:rgba(255,255,255,.92); filter:hue-rotate(var(--h)); background:radial-gradient(120% 90% at 100% 0%, rgba(255,255,255,.28), transparent 55%), radial-gradient(90% 80% at 0% 100%, rgba(0,0,0,.28), transparent 60%), linear-gradient(135deg, var(--accent), color-mix(in srgb, var(--accent) 55%, #10131a)) }
 .cover .art svg { position:relative; z-index:1; opacity:.95 }
 .cover .art span { position:absolute; right:-6px; bottom:-34px; font-size:150px; font-weight:900; line-height:1; letter-spacing:-.06em; color:rgba(255,255,255,.13) }
-.cover .price { position:absolute; top:12px; right:12px; padding:7px 12px; border-radius:999px; background:rgba(13,17,23,.78); color:#fff; font-weight:750; font-size:14px; backdrop-filter:blur(8px) }
+.cover .price { position:absolute; top:12px; right:12px; padding:7px 12px; border-radius:999px; background:rgba(var(--i),.78); color:#fff; font-weight:750; font-size:14px; backdrop-filter:blur(8px) }
 .cover .file { position:absolute; left:12px; bottom:12px; padding:6px 10px; border-radius:8px; background:#fff; color:var(--ink); font-weight:750; font-size:12px; text-decoration:none }
 .cb { padding:18px 18px 16px; display:grid; gap:10px; flex:1; align-content:start }
 .card .t { font-weight:800; font-size:19px; letter-spacing:-.02em; line-height:1.2 } .card .s { color:var(--muted); font-size:14.5px; line-height:1.4 }
-.meter { height:7px; border-radius:999px; background:rgba(13,17,23,.08); overflow:hidden } .meter i { display:block; height:100%; border-radius:inherit; background:var(--accent) }
+.meter { height:7px; border-radius:999px; background:rgba(var(--i),.08); overflow:hidden } .meter i { display:block; height:100%; border-radius:inherit; background:var(--accent) }
 .chips { display:flex; flex-wrap:wrap; gap:6px }
-.chip { font-size:12.5px; font-weight:650; padding:5px 10px; border-radius:999px; background:rgba(13,17,23,.05); color:var(--muted) }
+.chip { font-size:12.5px; font-weight:650; padding:5px 10px; border-radius:999px; background:rgba(var(--i),.05); color:var(--muted) }
 .chip.good { background:var(--ok-bg); color:var(--ok) } .chip.bad { background:var(--no-bg); color:var(--no) }
 .card .acts { display:grid; grid-template-columns:1fr 1fr; gap:8px; margin-top:6px }
 .card .acts .btn { min-height:44px; padding:10px 12px; font-size:14.5px }
@@ -66,11 +66,11 @@ main { max-width:1180px; margin:0 auto; padding:22px 20px 120px; display:grid; g
 .cover .art span { font-size:110px; bottom:-26px } .day h3 { margin:0; display:flex; align-items:baseline; gap:10px; font-size:18px; letter-spacing:-.01em } .day h3 span { color:var(--muted); font-weight:500; font-size:15px }
 .empty .btn { margin-top:6px }
 .empty { color:var(--muted); background:var(--card); border:1px dashed var(--line2); border-radius:24px; padding:36px 22px; text-align:center; display:grid; gap:8px; justify-items:center } .empty p { margin:0 } .empty svg { color:var(--accent); opacity:.7 }
-.stats { display:grid; grid-template-columns:repeat(auto-fit,minmax(150px,1fr)); gap:0; background:var(--card); border-radius:24px; box-shadow:0 0 0 1px var(--line), 0 18px 40px -30px rgba(13,17,23,.3); overflow:hidden }
+.stats { display:grid; grid-template-columns:repeat(auto-fit,minmax(150px,1fr)); gap:0; background:var(--card); border-radius:24px; box-shadow:0 0 0 1px var(--line), 0 18px 40px -30px rgba(var(--i),.3); overflow:hidden }
 .stat { padding:22px 24px; border-right:1px solid var(--line) } .stat:last-child { border-right:0 }
 .stat b { display:block; font-size:clamp(34px, 4vw, 46px); line-height:1; letter-spacing:-.04em; font-weight:850; color:color-mix(in srgb, var(--accent) 78%, #0d1117); font-variant-numeric:tabular-nums } .stat span { display:block; margin-top:8px; color:var(--muted); font-size:14px; font-weight:550 }
 .inline-no { background:var(--no-bg); border:1px solid rgba(196,61,61,.3); border-radius:14px; padding:12px 14px } .inline-no b { display:block } .inline-no p { margin:4px 0 0; font-weight:600 }
-.f { background:var(--card); border:0; border-radius:24px; padding:24px; display:grid; gap:14px; box-shadow:0 0 0 1px var(--line), 0 18px 40px -30px rgba(13,17,23,.3) }
+.f { background:var(--card); border:0; border-radius:24px; padding:24px; display:grid; gap:14px; box-shadow:0 0 0 1px var(--line), 0 18px 40px -30px rgba(var(--i),.3) }
 .f h3 { margin:0; font-size:22px; letter-spacing:-.02em; font-weight:800 }
 .f .s { margin:0; color:var(--muted); font-size:14px }
 .grid2 { display:grid; grid-template-columns:repeat(auto-fit,minmax(200px,1fr)); gap:12px; align-items:end }
@@ -87,10 +87,10 @@ label.fl select { padding-right:38px; background-image:url("data:image/svg+xml,%
 label.fl input[type=file] { height:auto; min-height:48px; line-height:1.3; padding:11px 12px }
 label.fl input:focus, label.fl select:focus { outline:none; border-color:var(--accent); box-shadow:0 0 0 3px rgba(52,153,204,.18) }
 label.fl small { font-weight:400 }
-.sheet-bg { position:fixed; inset:0; z-index:20; background:rgba(13,17,23,.4); display:flex; align-items:flex-end; justify-content:center; padding:20px }
+.sheet-bg { position:fixed; inset:0; z-index:20; background:rgba(var(--i),.4); display:flex; align-items:flex-end; justify-content:center; padding:20px }
 .sheet { width:min(560px,100%); max-height:90vh; overflow:auto; animation:up .22s ease-out }
 @keyframes up { from { transform:translateY(16px); opacity:0 } to { transform:none; opacity:1 } }
-.toast { position:fixed; left:50%; bottom:calc(84px + env(safe-area-inset-bottom)); transform:translateX(-50%); z-index:30; width:min(520px,calc(100% - 32px)); padding:14px 16px; border-radius:16px; box-shadow:0 18px 50px -18px rgba(13,17,23,.4); background:var(--card); border:1px solid var(--line2); animation:up .2s ease-out }
+.toast { position:fixed; left:50%; bottom:calc(84px + env(safe-area-inset-bottom)); transform:translateX(-50%); z-index:30; width:min(520px,calc(100% - 32px)); padding:14px 16px; border-radius:16px; box-shadow:0 18px 50px -18px rgba(var(--i),.4); background:var(--card); border:1px solid var(--line2); animation:up .2s ease-out }
 .toast.ok { border-color:rgba(31,138,76,.35) } .toast.no { background:var(--no-bg); border-color:rgba(196,61,61,.35) }
 .toast b { display:block } .toast p { margin:4px 0 0; color:var(--ink); font-weight:600 }
 .foot { color:var(--muted); font-size:13px; display:flex; gap:8px; align-items:center; justify-content:center; padding:14px 0 0; border-top:1px solid var(--line); margin-top:8px }
@@ -121,7 +121,7 @@ label.fl small { font-weight:400 }
 .bar { display:none }
 @media (max-width:720px) {
   .tabs { display:none }
-  .bar { position:fixed; left:0; right:0; bottom:0; z-index:6; display:flex; justify-content:space-around; padding:8px 8px calc(8px + env(safe-area-inset-bottom)); background:#fff; border-top:1px solid var(--line); box-shadow:0 -10px 30px -20px rgba(13,17,23,.25) }
+  .bar { position:fixed; left:0; right:0; bottom:0; z-index:6; display:flex; justify-content:space-around; padding:8px 8px calc(8px + env(safe-area-inset-bottom)); background:#fff; border-top:1px solid var(--line); box-shadow:0 -10px 30px -20px rgba(var(--i),.25) }
   .bar:empty { display:none }
   .bar button { border:0; background:none; display:grid; justify-items:center; gap:3px; font-size:12px; font-weight:650; color:var(--muted); min-width:72px; min-height:48px; padding:4px 8px }
   .who { flex:none } .who > span { max-width:9ch; overflow:hidden; text-overflow:ellipsis; white-space:nowrap } .who .link { white-space:nowrap }
@@ -134,6 +134,138 @@ label.fl small { font-weight:400 }
 }
 @media (prefers-reduced-motion:reduce) { * { animation:none !important } }
 </style>
+<style id="looks">
+/* ---------- Looks: each app picks one design language (brand.theme.look) ---------- */
+html[data-look] body { font-family:var(--fb) }
+html[data-look] .hero h1, html[data-look] .section h2, html[data-look] .brand b, html[data-look] .f h3, html[data-look] .card .t, html[data-look] .card .t.open, html[data-look] .stat b, html[data-look] .board h4, html[data-look] .tile b
+  { font-family:var(--fd); font-weight:var(--hw); letter-spacing:var(--ht); text-transform:var(--hcase); font-style:var(--hstyle) }
+html[data-look] .card, html[data-look] .f, html[data-look] .stats, html[data-look] .empty, html[data-look] .tbl, html[data-look] .board .col, html[data-look] .feed, html[data-look] .tile { border-radius:var(--r) }
+html[data-look] .hero { border-radius:var(--rh) }
+html[data-look] .btn { border-radius:var(--rb) }
+html[data-look] .chip, html[data-look] .tabs, html[data-look] .tabs button { border-radius:var(--rc) }
+html[data-look] .num, html[data-look] .stat b, html[data-look] td.n { font-family:var(--fn); font-variant-numeric:tabular-nums }
+html[data-look] .kick, html[data-look] .eyebrow { font-family:var(--fk) }
+.eyebrow { display:block; font-size:12px; letter-spacing:.14em; text-transform:uppercase; color:var(--muted); margin:0 0 6px; font-weight:600 }
+
+/* Dark base */
+html[data-base=dark] { color-scheme:dark; --i:236,239,245; --ink:#eef1f6; --muted:#9aa3b2; --line:rgba(255,255,255,.08); --line2:rgba(255,255,255,.16); --ok:#5ad08c; --ok-bg:rgba(90,208,140,.12); --no:#ff8a8a; --no-bg:rgba(255,138,138,.12) }
+html[data-base=dark] body { color:var(--ink) }
+html[data-base=dark] .top { background:color-mix(in srgb, var(--bg) 82%, transparent) }
+html[data-base=dark] .section h2 .count { background:color-mix(in srgb, var(--accent) 22%, transparent); color:var(--ink) }
+html[data-base=dark] .stat b { color:var(--ink) }
+html[data-base=dark] .about { background:var(--card2) }
+html[data-base=dark] label.fl input, html[data-base=dark] label.fl select, html[data-base=dark] .search { background-color:var(--card2); color:var(--ink) }
+html[data-base=dark] .cover { background:var(--card2) }
+html[data-base=dark] .toast { background:var(--card); color:var(--ink) }
+html[data-base=dark] .btn.light { background:#fff; color:#0d1117 }
+
+/* Textures on the page background */
+html[data-tex=grain] body::before { content:""; position:fixed; inset:0; pointer-events:none; z-index:0; opacity:.5; background-image:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='160' height='160'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='.9' numOctaves='2' stitchTiles='stitch'/%3E%3CfeColorMatrix values='0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 .07 0'/%3E%3C/filter%3E%3Crect width='160' height='160' filter='url(%23n)'/%3E%3C/svg%3E") }
+html[data-tex=grid] body { background-image:linear-gradient(rgba(var(--i),.05) 1px, transparent 1px), linear-gradient(90deg, rgba(var(--i),.05) 1px, transparent 1px) !important; background-size:28px 28px !important }
+html[data-tex=dots] body { background-image:radial-gradient(color-mix(in srgb, var(--accent) 22%, transparent) 1.2px, transparent 1.4px) !important; background-size:22px 22px !important }
+html[data-tex=glow] body { background-image:radial-gradient(700px 420px at 85% -10%, color-mix(in srgb, var(--accent) 34%, transparent), transparent 70%), radial-gradient(600px 400px at -10% 30%, color-mix(in srgb, var(--accent2) 22%, transparent), transparent 70%) !important; background-attachment:fixed !important }
+html[data-tex=none] body { background-image:none !important }
+main, .top { position:relative; z-index:1 }
+
+/* Top bar */
+html[data-top=solid] .top { background:var(--accent); color:var(--accent-ink); box-shadow:none; border:0 }
+html[data-top=solid] .tabs { background:rgba(0,0,0,.14) } html[data-top=solid] .tabs button { color:inherit; opacity:.8 } html[data-top=solid] .tabs button.on { opacity:1; color:var(--ink) }
+html[data-top=solid] .who, html[data-top=solid] .who .link { color:inherit }
+html[data-top=solid] .who .btn { background:var(--accent-ink); color:var(--accent) }
+html[data-top=line] .top { background:var(--bg); box-shadow:none; border-bottom:1px solid var(--ink) }
+html[data-top=line] .tabs { background:none } html[data-top=line] .tabs button.on { box-shadow:none; background:none; color:var(--ink); text-decoration:underline; text-decoration-thickness:2px; text-underline-offset:7px }
+
+/* Card styles */
+html[data-cards=flat] .card, html[data-cards=flat] .f, html[data-cards=flat] .stats, html[data-cards=flat] .tbl, html[data-cards=flat] .feed { box-shadow:none; background:var(--card2) }
+html[data-cards=outlined] .card, html[data-cards=outlined] .f, html[data-cards=outlined] .stats, html[data-cards=outlined] .tbl, html[data-cards=outlined] .feed, html[data-cards=outlined] .board .col { box-shadow:none; border:1px solid var(--line2) }
+html[data-cards=outlined] .card:hover { box-shadow:none; border-color:var(--ink); transform:none }
+html[data-cards=brutal] .card, html[data-cards=brutal] .f, html[data-cards=brutal] .stats, html[data-cards=brutal] .tbl, html[data-cards=brutal] .feed, html[data-cards=brutal] .board .col, html[data-cards=brutal] .tile { box-shadow:6px 6px 0 var(--ink); border:2.5px solid var(--ink) }
+html[data-cards=brutal] .card:hover, html[data-cards=brutal] .tile:hover { transform:translate(-2px,-2px); box-shadow:8px 8px 0 var(--ink) }
+html[data-cards=brutal] .btn { border:2.5px solid var(--ink); box-shadow:3px 3px 0 var(--ink) } html[data-cards=brutal] .btn:hover:not(:disabled) { transform:translate(-1px,-1px); box-shadow:4px 4px 0 var(--ink) }
+html[data-cards=brutal] .chip { border:1.5px solid var(--ink); background:var(--card) }
+html[data-cards=glass] .card, html[data-cards=glass] .f, html[data-cards=glass] .stats, html[data-cards=glass] .tbl, html[data-cards=glass] .feed, html[data-cards=glass] .board .col, html[data-cards=glass] .tile { background:color-mix(in srgb, var(--card) 70%, transparent); backdrop-filter:blur(14px); box-shadow:0 0 0 1px var(--line2), 0 24px 60px -30px rgba(0,0,0,.7) }
+html[data-cards=glass] .card:hover { box-shadow:0 0 0 1px color-mix(in srgb, var(--accent) 60%, transparent), 0 0 40px -10px color-mix(in srgb, var(--accent) 50%, transparent) }
+html[data-cards=edge] .card, html[data-cards=edge] .f, html[data-cards=edge] .tbl, html[data-cards=edge] .feed { box-shadow:0 1px 2px rgba(var(--i),.08); border-left:5px solid var(--accent) }
+html[data-cards=photo] .card { box-shadow:none; background:transparent } html[data-cards=photo] .card .cover { border-radius:var(--r); aspect-ratio:4/3 } html[data-cards=photo] .card .cb { padding:12px 2px 4px }
+html[data-cards=photo] .card:hover { transform:none } html[data-cards=photo] .card:hover .cover img, html[data-cards=photo] .card:hover .cover .art { transform:scale(1.04) } html[data-cards=photo] .cover img, html[data-cards=photo] .cover .art { transition:transform .5s }
+
+/* ---------- Hero styles ---------- */
+.hero.split { display:grid; grid-template-columns:1.05fr 1fr; align-items:stretch; background:var(--card); color:var(--ink); min-height:min(52vh, 460px); box-shadow:0 0 0 1px var(--line) }
+.hero.split::after, .hero.poster::after, .hero.type::after, .hero.frame::after { display:none }
+.hero.split .in { align-self:center; max-width:none } .hero.split .pic { position:relative; margin:14px; border-radius:calc(var(--rh) - 8px); overflow:hidden }
+.hero.split .pic img { position:absolute; inset:0 } .hero.split .kick { background:color-mix(in srgb, var(--accent) 14%, transparent); color:var(--ink) }
+.hero.poster { background:var(--accent); color:var(--accent-ink); min-height:min(58vh, 520px); display:grid; grid-template-columns:1.4fr .8fr; align-items:end }
+.hero.poster h1 { font-size:clamp(52px, 9.5vw, 128px); line-height:.86; letter-spacing:-.045em }
+.hero.poster .in { max-width:none } .hero.poster .kick { background:var(--accent-ink); color:var(--accent); backdrop-filter:none }
+.hero.poster .pic { position:relative; align-self:stretch; margin:22px 22px 22px 0; border-radius:calc(var(--rh) - 6px); overflow:hidden; min-height:220px }
+.hero.poster .pic img { position:absolute; inset:0; filter:grayscale(.15) contrast(1.05) }
+.hero.type { background:none; color:var(--ink); min-height:auto; padding:clamp(28px, 7vw, 90px) 0 clamp(8px, 2vw, 24px); border-radius:0; box-shadow:none; display:grid; grid-template-columns:1fr auto; gap:28px; align-items:end }
+.hero.type h1 { font-size:clamp(46px, 8.6vw, 116px); line-height:.92; max-width:12ch } .hero.type .in { padding:0; max-width:none }
+.hero.type .kick { background:none; padding:0; color:var(--accent); letter-spacing:.14em; text-transform:uppercase; font-size:12.5px }
+.hero.type p { color:var(--muted); opacity:1 } .hero.type .pic { width:clamp(140px, 22vw, 280px); aspect-ratio:3/4; position:relative; border-radius:var(--r); overflow:hidden; transform:rotate(2deg); box-shadow:0 30px 60px -30px rgba(0,0,0,.5) }
+.hero.type .pic img { position:absolute; inset:0 } .hero.type::before { content:""; position:absolute; left:0; right:0; bottom:0; height:1px; background:var(--ink); opacity:.9 }
+.hero.frame { min-height:min(64vh, 560px); padding:clamp(14px, 2.5vw, 26px); align-items:flex-end }
+.hero.frame .in { background:var(--card); color:var(--ink); border-radius:calc(var(--rh) - 10px); max-width:560px; box-shadow:0 30px 70px -30px rgba(0,0,0,.6) }
+.hero.frame .kick { background:none; padding:0; color:var(--accent); text-transform:uppercase; letter-spacing:.14em; font-size:12px; backdrop-filter:none }
+.hero.frame h1 { font-size:clamp(34px, 5.2vw, 60px) } .hero.frame p { opacity:1; color:var(--muted) }
+.hero.band { min-height:min(30vh, 260px); align-items:center } .hero.band::after { background:linear-gradient(90deg, color-mix(in srgb, var(--accent) 92%, #000) 0%, color-mix(in srgb, var(--accent) 70%, transparent) 60%, transparent) }
+.hero.band h1 { font-size:clamp(32px, 5vw, 56px) } .hero.band .in { color:var(--accent-ink) }
+@media (max-width:760px) { .hero.split, .hero.poster, .hero.type { grid-template-columns:1fr } .hero.split .pic { min-height:220px; order:-1 } .hero.poster .pic { margin:0 22px 22px; min-height:180px } .hero.type .pic { display:none } }
+
+/* ---------- List layouts ---------- */
+/* table */
+.tbl { background:var(--card); box-shadow:0 0 0 1px var(--line); overflow:hidden }
+.tbl table { width:100%; border-collapse:collapse; font-size:15px }
+.tbl th { text-align:left; font-size:12px; letter-spacing:.08em; text-transform:uppercase; color:var(--muted); font-weight:650; padding:14px 16px; border-bottom:1px solid var(--line2); white-space:nowrap }
+.tbl td { padding:14px 16px; border-bottom:1px solid var(--line); vertical-align:middle } .tbl tr:last-child td { border-bottom:0 }
+.tbl tbody tr:hover { background:rgba(var(--i),.025) }
+.tbl th.n, .tbl td.n { text-align:right } .tbl td.n { font-weight:650 } .tbl td.neg { color:var(--no) } .tbl td.pos { color:var(--ok) }
+.tbl .t.open { border:0; background:none; padding:0; font:inherit; font-weight:700; color:inherit; cursor:pointer; text-align:left } .tbl .t.open:hover { text-decoration:underline }
+.tbl td.a { text-align:right; white-space:nowrap } .tbl td.a .btn { min-height:38px; padding:8px 14px; font-size:14px; margin-left:6px }
+@media (max-width:640px) { .tbl thead { display:none } .tbl tr { display:grid; grid-template-columns:1fr auto; gap:4px 12px; padding:14px 16px; border-bottom:1px solid var(--line) } .tbl td { padding:0; border:0 } .tbl td.a { grid-column:1 / -1; text-align:left; margin-top:8px } .tbl td.a .btn { margin:0 6px 0 0 } .tbl td[data-l]::before { content:attr(data-l) " "; color:var(--muted); font-size:12px } }
+/* board */
+.board { display:grid; grid-auto-flow:column; grid-auto-columns:minmax(260px, 1fr); gap:16px; overflow-x:auto; padding-bottom:6px; scroll-snap-type:x mandatory }
+.board .col { background:rgba(var(--i),.035); padding:12px; display:grid; gap:10px; align-content:start; scroll-snap-align:start; min-height:160px }
+.board h4 { margin:2px 4px 4px; display:flex; justify-content:space-between; align-items:center; font-size:15px }
+.board h4 i { font-style:normal; font-family:var(--fn); font-size:12px; padding:3px 9px; border-radius:999px; background:var(--card); color:var(--muted) }
+.board h4::before { content:""; width:9px; height:9px; border-radius:50%; background:var(--dot, var(--accent)); margin-right:8px } .board h4 span { flex:1; display:flex; align-items:center }
+.board .card .cover { display:none } .board .card .cb { padding:14px } .board .card .t, .board .card .t.open { font-size:16px }
+.board .card .acts { grid-template-columns:1fr } .board .card .acts .btn { min-height:40px; font-size:14px }
+.board .none { color:var(--muted); font-size:13px; text-align:center; padding:18px 6px; border:1px dashed var(--line2); border-radius:calc(var(--r) * .6) }
+/* tiles */
+.tiles { display:grid; grid-template-columns:repeat(auto-fill, minmax(230px, 1fr)); gap:18px }
+.tile { position:relative; overflow:hidden; background:var(--card); box-shadow:0 0 0 1px var(--line); display:flex; flex-direction:column }
+.tile .ph { position:relative; aspect-ratio:4/5; overflow:hidden; background:var(--card2) } .tile .ph img, .tile .ph .art { position:absolute; inset:0; width:100%; height:100%; object-fit:cover; transition:transform .6s }
+.tile:hover .ph img, .tile:hover .ph .art { transform:scale(1.05) }
+.tile .ph .art { display:grid; place-items:center; color:rgba(255,255,255,.9); background:linear-gradient(160deg, color-mix(in srgb, var(--accent) 80%, #fff), color-mix(in srgb, var(--accent) 60%, #000)); filter:hue-rotate(var(--h)) }
+.tile .ph .art span { font-family:var(--fd); font-size:120px; font-weight:800; opacity:.28 }
+.tile .ov { position:absolute; left:0; right:0; bottom:0; padding:44px 16px 14px; color:#fff; background:linear-gradient(transparent, rgba(0,0,0,.72)) }
+.tile b { display:block; font-size:20px; line-height:1.1 } .tile .ov small { opacity:.85; font-size:13.5px }
+.tile .price { position:absolute; top:12px; left:12px; padding:6px 11px; border-radius:var(--rc); background:var(--card); color:var(--ink); font-weight:750; font-size:14px; font-family:var(--fn) }
+.tile .tb { padding:12px; display:grid; gap:8px } .tile .acts { display:flex; gap:8px; flex-wrap:wrap } .tile .acts .btn { flex:1; min-height:42px; padding:9px 12px; font-size:14.5px }
+.tile .open { position:absolute; inset:0; z-index:1; border:0; background:none; cursor:pointer } .tile .ov { z-index:0; pointer-events:none }
+/* feed */
+.feed { background:var(--card); box-shadow:0 0 0 1px var(--line); overflow:hidden }
+.feed .row { display:grid; grid-template-columns:auto 1fr auto; gap:14px; align-items:center; padding:14px 18px; border-bottom:1px solid var(--line) } .feed .row:last-child { border-bottom:0 }
+.feed .av { width:42px; height:42px; border-radius:var(--rav); display:grid; place-items:center; font-weight:800; font-family:var(--fd); color:#fff; background:color-mix(in srgb, var(--accent) 85%, #000); filter:hue-rotate(var(--h)) }
+.feed .tx { min-width:0 } .feed .tx .t.open { border:0; background:none; padding:0; font:inherit; font-weight:700; cursor:pointer; color:inherit; text-align:left } .feed .tx .s { color:var(--muted); font-size:14px; margin-top:2px }
+.feed .rt { display:flex; gap:8px; align-items:center; justify-content:flex-end; flex-wrap:wrap } .feed .amt { font-family:var(--fn); font-weight:750; font-size:16px } .feed .amt.neg { color:var(--no) } .feed .amt.pos { color:var(--ok) }
+.feed .rt .btn { min-height:38px; padding:8px 14px; font-size:14px }
+@media (max-width:640px) { .feed .row { grid-template-columns:auto 1fr } .feed .rt { grid-column:2; justify-content:flex-start } }
+
+/* Per-look finishing touches */
+html[data-look=bold] .section h2 { font-size:clamp(30px, 4.4vw, 52px); line-height:.95 } html[data-look=bold] .stats { background:var(--accent); color:var(--accent-ink) } html[data-look=bold] .stat b { color:var(--accent-ink) } html[data-look=bold] .stat span { color:inherit; opacity:.85 } html[data-look=bold] .stat { border-color:rgba(0,0,0,.2) }
+html[data-look=editorial] .section h2 { font-size:clamp(28px, 3.4vw, 40px); border-top:1px solid var(--ink); padding-top:14px } html[data-look=editorial] .section h2 .count { background:none; color:var(--muted); font-family:var(--fn) }
+html[data-look=editorial] .stat b { font-weight:400; font-style:italic } html[data-look=editorial] .card .s { font-family:var(--fd); font-style:italic; font-size:15.5px }
+html[data-look=gallery] .section h2 { font-size:clamp(34px, 5vw, 64px); font-weight:400 } html[data-look=gallery] main { gap:48px } html[data-look=gallery] .stat b { font-weight:400 }
+html[data-look=night] .section h2::before { content:""; width:10px; height:10px; border-radius:50%; background:var(--accent); box-shadow:0 0 14px var(--accent) } html[data-look=night] .stat b { color:var(--accent); text-shadow:0 0 30px color-mix(in srgb, var(--accent) 60%, transparent) }
+html[data-look=night] .btn:not(.quiet):not(.ghost):not(.light) { box-shadow:0 0 0 1px color-mix(in srgb, var(--accent) 60%, transparent), 0 10px 30px -10px var(--accent) }
+html[data-look=ledger] .section h2 { font-size:20px; text-transform:uppercase; letter-spacing:.06em } html[data-look=ledger] .stat b { font-size:clamp(30px, 3.4vw, 40px) } html[data-look=ledger] .stats { grid-template-columns:repeat(auto-fit, minmax(180px, 1fr)) }
+html[data-look=soft] .section h2 { font-size:clamp(24px, 2.8vw, 32px) } html[data-look=soft] .stat { text-align:center } html[data-look=soft] .btn { box-shadow:0 8px 20px -10px var(--accent) }
+html[data-look=civic] .section h2 { font-size:24px; padding-left:14px; border-left:5px solid var(--accent) } html[data-look=civic] .stat b { color:var(--ink) } html[data-look=civic] .stat { border-top:4px solid var(--accent) }
+html[data-look=market] .section h2 { font-size:clamp(24px, 3vw, 34px) } html[data-look=market][data-cards=photo] .stats { background:none; box-shadow:none } html[data-look=market][data-cards=photo] .stat { border:0; padding:6px 0 } html[data-look=market] .stat b { color:var(--ink) }
+</style>
+
 </head>
 <body>
 <header class="top"><div class="brand" id="brand"></div><nav class="tabs" id="tabs"></nav><div class="who" id="who"></div></header>
@@ -194,10 +326,10 @@ const isIsoTime = (f) => f.type === "string" && timeName(f.name);
 const isTime = (f) => (f.type === "integer" || f.type === "number") && (timeName(f.name) || /^(at|time|date|when|until|since|day)$/i.test(f.name) || /(At|Time|Date|When|Until|Since|Day)(Ms|Millis|Epoch)?$/.test(f.name));
 const cmd = (tag) => M.shape.commands.find((c) => c.tag === tag);
 const viewShape = (n) => M.shape.views.find((v) => v.name === n);
-const priceCols = () => new Set(Object.values((M && M.prices) || {}).map((p) => p.column).filter(Boolean));
+const priceCols = () => new Set([...Object.values((M && M.prices) || {}).map((p) => p.column).filter(Boolean), ...moneyCols()]);
 const cash = (cents) => (cents / 100).toLocaleString(undefined, { style: "currency", currency: (Object.values(M.prices || {})[0]?.currency || "cad").toUpperCase(), maximumFractionDigits: cents % 100 ? 2 : 0 });
-const fmt = (k, v) => (typeof v === "number" && priceCols().has(k) ? cash(v) : typeof v === "number" && /(^at$|At|Time|Date)(Ms)?$/.test(k) && v > 1e11 ? new Date(v).toLocaleString([], { dateStyle: "medium", timeStyle: "short" }) : typeof v === "string" && /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}/.test(v) ? new Date(v).toLocaleString([], { dateStyle: "medium", timeStyle: "short" }) : v);
-const itemText = (tpl, row) => tpl == null ? "" : /\{\w+\}/.test(tpl) ? String(tpl).replace(/(?:CA\$|US\$|C\$|\$)?\s?\{(\w+)\}/g, (m, k) => (priceCols().has(k) ? fmt(k, row[k]) : m.replace(`{${k}}`, fmt(k, row[k]) ?? ""))).trim() : String(fmt(tpl, row[tpl]) ?? "");
+const fmt = (k, v) => (typeof v === "number" && priceCols().has(k) ? cash(v) : typeof v === "number" && v > 1e12 && v < 1e14 ? (v % 86400000 === 0 ? new Date(v).toLocaleDateString([], { weekday: "short", month: "short", day: "numeric", timeZone: "UTC" }) : new Date(v).toLocaleString([], { dateStyle: "medium", timeStyle: "short" })) : typeof v === "number" && /(^at$|At|Time|Date)(Ms)?$/.test(k) && v > 1e11 ? new Date(v).toLocaleString([], { dateStyle: "medium", timeStyle: "short" }) : typeof v === "string" && /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}/.test(v) ? new Date(v).toLocaleString([], { dateStyle: "medium", timeStyle: "short" }) : v);
+const itemText = (tpl, row) => tpl == null ? "" : /\{\w+\}/.test(tpl) ? String(tpl).replace(/(?:CA\$|US\$|C\$|\$)?\s?\{(\w+)\}(\s?(?:¢|cents?\b))?/g, (m, k, unit) => (priceCols().has(k) || (unit && typeof row[k] === "number") ? (priceCols().has(k) ? fmt(k, row[k]) : m.replace(`{${k}}`, "").replace(unit, "").trim() + cash(row[k])) : m.replace(`{${k}}`, fmt(k, row[k]) ?? ""))).trim() : String(fmt(tpl, row[tpl]) ?? "");
 const isFile = (v) => typeof v === "string" && /^https:\/\/(run\.choony\.app|proof-runner\.example\.workers\.dev)\/files\/[a-z0-9]+\/[a-f0-9]{32}\.(jpg|png|webp|gif|pdf)$/.test(v);
 const viewKey = (sec) => sec.key ?? viewShape(sec.view)?.constKey ?? "all";
 const rowsOf = (sec) => { const st = views[sec.view + "/" + viewKey(sec)]; return st == null ? null : st[sec.list] || []; };
@@ -225,10 +357,107 @@ async function refresh(force) {
   if ($("layer").innerHTML || (!force && (typing || dirty))) { stale = true; return; }
   snap = now; stale = false; renderMain();
 }
+// ---------- Looks (brand.theme): a full design language per app, not just a colour ----------
+const SERIF = '"Iowan Old Style","Charter","Georgia",serif', DIDONE = '"Didot","Bodoni 72","Big Caslon","Georgia",serif';
+const GROT = '"Helvetica Neue","Arial",system-ui,sans-serif', AVENIR = '"Avenir Next","Avenir","Segoe UI",system-ui,sans-serif';
+const COND = '"Avenir Next Condensed","DIN Condensed","Arial Narrow","Helvetica Neue",sans-serif', DIN = '"DIN Alternate","DIN Condensed","Avenir Next","Segoe UI",system-ui,sans-serif';
+const ROUND = 'ui-rounded,"SF Pro Rounded","Nunito","Avenir Next",system-ui,sans-serif', GEO = '"Futura","Avenir Next","Century Gothic",system-ui,sans-serif';
+const HUMAN = '"Gill Sans","Gill Sans MT","Optima","Segoe UI",system-ui,sans-serif', MONO = 'ui-monospace,"SF Mono","Menlo","Consolas",monospace', SYS = 'system-ui,-apple-system,"Segoe UI",sans-serif';
+const LOOKS = {
+  editorial: { fd: SERIF, fb: AVENIR, fn: SERIF, fk: AVENIR, hw: 600, ht: "-.015em", hcase: "none", hstyle: "normal", base: "light", bg: "#f3f1ec", card: "#fbfaf7", ink: "#17140f", r: 3, rh: 4, rb: 2, rc: 2, rav: "50%", cards: "outlined", hero: "frame", tex: "grain", top: "line" },
+  bold: { fd: COND, fb: GROT, fn: COND, fk: GROT, hw: 800, ht: "-.01em", hcase: "uppercase", hstyle: "normal", base: "light", bg: "#fffef9", card: "#ffffff", ink: "#0a0a0a", r: 0, rh: 0, rb: 0, rc: 0, rav: "0", cards: "brutal", hero: "poster", tex: "none", top: "solid" },
+  night: { fd: AVENIR, fb: SYS, fn: MONO, fk: MONO, hw: 750, ht: "-.03em", hcase: "none", hstyle: "normal", base: "dark", bg: "#0a0c11", card: "#141821", ink: "#eef1f6", r: 18, rh: 26, rb: 12, rc: 999, rav: "12px", cards: "glass", hero: "photo", tex: "glow", top: "glass" },
+  soft: { fd: ROUND, fb: ROUND, fn: ROUND, fk: ROUND, hw: 750, ht: "-.02em", hcase: "none", hstyle: "normal", base: "light", bg: "tint", card: "#ffffff", ink: "#1d1b2a", r: 28, rh: 36, rb: 999, rc: 999, rav: "50%", cards: "flat", hero: "split", tex: "dots", top: "glass" },
+  ledger: { fd: DIN, fb: SYS, fn: MONO, fk: MONO, hw: 700, ht: "0", hcase: "none", hstyle: "normal", base: "light", bg: "#f2f4f1", card: "#ffffff", ink: "#0e1a14", r: 6, rh: 8, rb: 6, rc: 4, rav: "6px", cards: "outlined", hero: "type", tex: "grid", top: "line" },
+  market: { fd: GEO, fb: AVENIR, fn: GEO, fk: AVENIR, hw: 600, ht: "-.01em", hcase: "none", hstyle: "normal", base: "light", bg: "#ffffff", card: "#ffffff", ink: "#111111", r: 14, rh: 20, rb: 999, rc: 999, rav: "50%", cards: "photo", hero: "photo", tex: "none", top: "glass" },
+  civic: { fd: HUMAN, fb: HUMAN, fn: DIN, fk: HUMAN, hw: 700, ht: "0", hcase: "none", hstyle: "normal", base: "light", bg: "#f4f6f5", card: "#ffffff", ink: "#101814", r: 4, rh: 6, rb: 4, rc: 4, rav: "4px", cards: "edge", hero: "band", tex: "none", top: "solid" },
+  gallery: { fd: DIDONE, fb: AVENIR, fn: AVENIR, fk: AVENIR, hw: 400, ht: "-.02em", hcase: "none", hstyle: "normal", base: "light", bg: "#ffffff", card: "#f6f6f4", ink: "#0b0b0b", r: 0, rh: 0, rb: 0, rc: 0, rav: "50%", cards: "flat", hero: "type", tex: "none", top: "line" },
+};
+const FONTS = { serif: SERIF, didone: DIDONE, grotesk: GROT, avenir: AVENIR, condensed: COND, din: DIN, rounded: ROUND, geometric: GEO, humanist: HUMAN, mono: MONO, system: SYS };
+const hex = (s) => typeof s === "string" && /^#[0-9a-f]{6}$/i.test(s);
+const lum = (h) => { const [r, g, b] = [1, 3, 5].map((i) => parseInt(h.slice(i, i + 2), 16)); return r * 0.299 + g * 0.587 + b * 0.114; };
+function applyLook() {
+  const b = UI.brand || {}, th = b.theme || {}, base = LOOKS[th.look] || null, root = document.documentElement, set = (k, v) => root.style.setProperty(k, v);
+  if (!base) return; // older apps keep the original look
+  const L2 = { ...base, ...(th.base ? { base: th.base } : {}) }, dark = L2.base === "dark";
+  const accent = hex(b.accent) ? b.accent : "#3499cc";
+  root.dataset.look = th.look; root.dataset.base = dark ? "dark" : "light";
+  root.dataset.cards = ["flat", "outlined", "raised", "brutal", "glass", "edge", "photo"].includes(th.cards) ? th.cards : L2.cards;
+  root.dataset.hero = ["photo", "split", "poster", "type", "frame", "band"].includes(th.hero) ? th.hero : L2.hero;
+  root.dataset.tex = ["none", "grain", "grid", "dots", "glow"].includes(th.texture) ? th.texture : L2.tex;
+  root.dataset.top = L2.top;
+  const fd = FONTS[th.display] || L2.fd, fb = FONTS[th.body] || L2.fb;
+  set("--fd", fd); set("--fb", fb); set("--fn", th.numbers === "mono" ? MONO : L2.fn); set("--fk", L2.fk);
+  set("--hw", String(L2.hw)); set("--ht", L2.ht); set("--hcase", L2.hcase); set("--hstyle", L2.hstyle);
+  const rr = { sharp: 0, soft: 10, round: 26 }[th.corners], r = rr ?? L2.r;
+  set("--r", r + "px"); set("--rh", (rr == null ? L2.rh : Math.round(rr * 1.3)) + "px"); set("--rb", (rr == null ? L2.rb : rr === 26 ? 999 : rr * .7) + "px"); set("--rc", (rr == null ? L2.rc : rr ? 999 : 0) + "px"); set("--rav", L2.rav);
+  const bg = dark ? (hex(th.background) ? th.background : base.base === "dark" ? L2.bg : "#0c0e13") : hex(th.background) ? th.background : L2.bg === "tint" ? `color-mix(in srgb, ${accent} 9%, #fbfbfd)` : L2.bg;
+  const card = dark ? (base.base === "dark" ? L2.card : "#151922") : L2.card;
+  set("--bg", bg); set("--card", card); set("--card2", dark ? "rgba(255,255,255,.05)" : `color-mix(in srgb, ${accent} 6%, ${L2.bg === "tint" ? "#ffffff" : "#f4f5f7"})`);
+  if (!dark) { set("--ink", L2.ink); const [r1, g1, b1] = [1, 3, 5].map((i) => parseInt(L2.ink.slice(i, i + 2), 16)); set("--i", `${r1},${g1},${b1}`); }
+  set("--accent2", hex(th.accent2) ? th.accent2 : `color-mix(in srgb, ${accent} 40%, #7b5cff)`);
+}
+// Money columns (cents) named by any list's "money": shown as currency everywhere.
+const moneyCols = () => { const s = new Set(); for (const sc of UI?.screens || []) for (const x of sc.sections || []) for (const c of x.money || []) s.add(c); return s; };
+function heroHTML(sec) {
+  const style = document.documentElement.dataset.hero || "photo", img = M.assets.hero ? `<img src="${esc(M.assets.hero)}" alt="">` : "";
+  const kick = UI.brand?.tagline ? `<span class="kick">${esc(UI.brand.tagline)}</span>` : "";
+  const arrow = `<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12h14M13 6l6 6-6 6"/></svg>`;
+  const onPhoto = style === "photo" || style === "band";
+  const cta = sec.cta && UI.screens.some((x) => x.id === sec.cta.screen && shown(x)) ? `<button class="btn ${onPhoto ? "light" : style === "poster" ? "light" : ""}" data-go="${esc(sec.cta.screen)}">${esc(sec.cta.label)}${arrow}</button>` : "";
+  const words2 = `${kick}<h1>${esc(sec.headline || UI.brand?.name || "")}</h1>${sec.text ? `<p>${esc(sec.text)}</p>` : ""}${cta}`;
+  if (style === "split" || style === "poster") return `<section class="hero ${style}"><div class="in">${words2}</div>${img ? `<div class="pic">${img}</div>` : ""}</section>`;
+  if (style === "type") return `<section class="hero type"><div class="in">${words2}</div>${img ? `<div class="pic">${img}</div>` : ""}</section>`;
+  return `<section class="hero ${style === "photo" ? "" : style}">${img}<div class="in">${words2}</div></section>`;
+}
+// One row's pieces, shared by every layout.
+function rowParts(sec, si, x) {
+  const { r, ri } = x, it = sec.item || {}, acts = (sec.actions || []).map((a, ai) => ({ a, ai })).filter((y) => canSee(y.a));
+  const col = it.image ? String(it.image).replace(/[{}]/g, "") : "", file = col && isFile(r[col]) ? r[col] : "";
+  const title = itemText(it.title, r), sub = it.subtitle ? itemText(it.subtitle, r) : "", price = money(acts[0]?.a, r);
+  const chips = (it.meta || []).filter((m) => /\{/.test(m) || !/(^id|Id|ID)$/.test(m)).map((m) => { const txt = /\{/.test(m) ? itemText(m, r) : `${words(m)}: ${fmt(m, r[m])}`; return `<span class="chip ${tone(txt)}">${esc(txt)}</span>`; }).join("");
+  const buttons = (cls = "") => acts.map(({ a, ai }, n) => `<button class="btn${n ? " quiet" : ""} ${cls}" data-act="${si}:${ai}:${ri}">${esc(a.label)}${n === 0 && price && !/\d/.test(a.label) ? ` · ${esc(price)}` : ""}</button>`).join("");
+  const initial = esc((title.match(/[\p{L}\p{N}]/u) || [""])[0].toUpperCase()), hue = `--h:${(ri * 37) % 60 - 30}deg`;
+  return { r, ri, title, sub, price, chips, buttons, file, initial, hue, acts };
+}
+const cell = (v, k) => (typeof v === "boolean" ? (v ? t.yes : t.no) : fmt(k, v));
+function tableHTML(sec, si, rows) {
+  const it = sec.item || {}, money = moneyCols();
+  const cols = (sec.columns && sec.columns.length ? sec.columns : (it.meta || []).filter((m) => !/\{/.test(m))).map((c) => (typeof c === "string" ? { value: c } : c));
+  const num = (c) => !/\{/.test(c.value) && (money.has(c.value) || priceCols().has(c.value) || viewShape(sec.view)?.state?.lists?.[sec.list]?.find((f) => f.name === c.value && (f.type === "integer" || f.type === "number")) && !isTime({ name: c.value, type: "integer" }) && !rows.some((x) => typeof x.r[c.value] === "number" && x.r[c.value] > 1e11 && !moneyCols().has(c.value)));
+  const head = `<tr><th>${esc(sec.titleLabel || words(String(it.title || "").replace(/[{}]/g, "").split(" ")[0] || "Item"))}</th>${cols.map((c) => `<th class="${num(c) ? "n" : ""}">${esc(c.label || words(c.value.replace(/[{}]/g, "")))}</th>`).join("")}${(sec.actions || []).some(canSee) ? "<th></th>" : ""}</tr>`;
+  const body = rows.map((x) => { const p = rowParts(sec, si, x);
+    const tds = cols.map((c) => { const raw = /\{/.test(c.value) ? itemText(c.value, p.r) : cell(p.r[c.value], c.value), v = p.r[c.value], n = num(c);
+      const sign = n && typeof v === "number" && sec.signed ? (v < 0 ? " neg" : v > 0 ? " pos" : "") : ""; const tn = !n ? tone(String(raw)) : "";
+      return `<td class="${n ? "n num" : ""}${sign}" data-l="${esc(c.label || words(c.value.replace(/[{}]/g, "")))}">${tn ? `<span class="chip ${tn}">${esc(raw)}</span>` : esc(raw)}</td>`; }).join("");
+    return `<tr><td><button class="t open" data-row="${si}:${p.ri}">${esc(p.title)}</button>${p.sub ? `<div class="s" style="color:var(--muted);font-size:13.5px">${esc(p.sub)}</div>` : ""}</td>${tds}${p.acts.length ? `<td class="a">${p.buttons()}</td>` : (sec.actions || []).some(canSee) ? "<td></td>" : ""}</tr>`; }).join("");
+  return `<div class="tbl"><table><thead>${head}</thead><tbody>${body}</tbody></table></div>`;
+}
+function boardHTML(sec, si, rows, card) {
+  const g = sec.group, order = [...(sec.groups || [])];
+  for (const x of rows) { const v = String(x.r[g] ?? ""); if (!order.includes(v)) order.push(v); }
+  const dot = (v) => { const tn = tone(v); return tn === "good" ? "var(--ok)" : tn === "bad" ? "var(--no)" : "var(--accent)"; };
+  return `<div class="board">${order.map((v) => { const items = rows.filter((x) => String(x.r[g] ?? "") === v);
+    return `<div class="col" style="--dot:${dot(v)}"><h4><span>${esc(words(v) || "—")}</span><i>${items.length}</i></h4>${items.length ? items.map(card).join("") : `<div class="none">${esc(sec.empty || t.empty)}</div>`}</div>`; }).join("")}</div>`;
+}
+function tilesHTML(sec, si, rows) {
+  return `<div class="tiles">${rows.map((x) => { const p = rowParts(sec, si, x);
+    const ph = p.file && !/\.pdf$/.test(p.file) ? `<img src="${esc(p.file)}" alt="" loading="lazy">` : `<div class="art" style="${p.hue}"><span>${p.initial}</span></div>`;
+    return `<article class="tile"><div class="ph">${ph}<button class="open" data-row="${si}:${p.ri}" aria-label="${esc(p.title)}"></button>${p.price ? `<span class="price">${esc(p.price)}</span>` : ""}<div class="ov"><b>${esc(p.title)}</b>${p.sub ? `<small>${esc(p.sub)}</small>` : ""}</div></div>${p.chips || p.acts.length ? `<div class="tb">${p.chips ? `<div class="chips">${p.chips}</div>` : ""}${p.acts.length ? `<div class="acts">${p.buttons()}</div>` : ""}</div>` : ""}</article>`; }).join("")}</div>`;
+}
+function feedHTML(sec, si, rows) {
+  const money = moneyCols(), amt = sec.amount;
+  return `<div class="feed">${rows.map((x) => { const p = rowParts(sec, si, x), v = amt ? p.r[amt] : null;
+    const a = amt != null && v != null ? `<span class="amt num${sec.signed && typeof v === "number" ? (v < 0 ? " neg" : v > 0 ? " pos" : "") : ""}">${esc(sec.signed && typeof v === "number" && v > 0 ? "+" : "")}${esc(fmt(amt, v))}</span>` : "";
+    const av = sec.avatar ? String(p.r[sec.avatar] ?? "") : p.title, ini = esc((av.match(/[\p{L}\p{N}]/u) || [""])[0].toUpperCase());
+    return `<div class="row"><span class="av" style="${p.hue}">${ini}</span><div class="tx"><button class="t open" data-row="${si}:${p.ri}">${esc(p.title)}</button>${p.sub ? `<div class="s">${esc(p.sub)}</div>` : ""}${p.chips ? `<div class="chips" style="margin-top:6px">${p.chips}</div>` : ""}</div><div class="rt">${a}${p.buttons()}</div></div>`; }).join("")}</div>`;
+}
+
 function renderChrome() {
   const b = UI.brand || {};
   document.title = b.name || M.title;
   if (b.accent && /^#[0-9a-f]{6}$/i.test(b.accent)) { document.documentElement.style.setProperty("--accent", b.accent); const [r, g, bl] = [1, 3, 5].map((i) => parseInt(b.accent.slice(i, i + 2), 16)); document.documentElement.style.setProperty("--accent-ink", r * 0.299 + g * 0.587 + bl * 0.114 > 170 ? "#0d1117" : "#fff"); }
+  applyLook();
   $("brand").innerHTML = `${M.assets.logo ? `<img src="${esc(M.assets.logo)}" alt="">` : ""}<b>${esc(b.name || M.title)}</b>`;
   if (!shown(UI.screens[screen])) screen = Math.max(0, UI.screens.findIndex(shown));
   const tabs = UI.screens.map((s, i) => (shown(s) ? `<button class="${i === screen ? "on" : ""}" ${i === screen ? 'aria-current="page"' : ""} data-i="${i}">${icon(s.icon, 16)}${esc(s.title)}</button>` : "")).join("");
@@ -302,9 +531,9 @@ function formHTML(sec, prefill = {}) {
   return `<form class="f" data-cmd="${esc(c.tag)}" data-unit="${unit}" data-done="${esc(sec.done || "")}" data-mine="${esc(mine.join(","))}"><h3>${esc(sec.title || words(c.tag))}</h3>${sec.text ? `<p class="s">${esc(sec.text)}</p>` : ""}${about}${as}<div class="grid2">${c.fields.filter((f) => !hidden.has(f.name)).map((f) => fieldHTML(f, prefill, sec)).join("")}</div>${[...hidden].filter((h) => !mine.includes(h)).map((h) => `<input type="hidden" name="${esc(h)}" value="${esc(prefill[h] ?? "")}" data-t="${esc(c.fields.find((f) => f.name === h)?.type || "")}">`).join("")}${payNote}<div class="go"><button class="btn">${pr ? `${esc(sec.submit || t.pay)} ${esc(cost)}` : esc(sec.submit || t.send)}</button>${sec.sheet ? `<button type="button" class="btn ghost" data-close>${esc(t.cancel)}</button>` : ""}</div></form>`;
 }
 function sectionHTML(sec, si) {
-  if (sec.type === "hero") return `<section class="hero">${M.assets.hero ? `<img src="${esc(M.assets.hero)}" alt="">` : ""}<div class="in">${UI.brand?.tagline ? `<span class="kick">${esc(UI.brand.tagline)}</span>` : ""}<h1>${esc(sec.headline || UI.brand?.name || "")}</h1>${sec.text ? `<p>${esc(sec.text)}</p>` : ""}${sec.cta && UI.screens.some((x) => x.id === sec.cta.screen && shown(x)) ? `<button class="btn light" data-go="${esc(sec.cta.screen)}">${esc(sec.cta.label)}<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12h14M13 6l6 6-6 6"/></svg></button>` : ""}</div></section>`;
+  if (sec.type === "hero") return heroHTML(sec);
   if (sec.type === "form") return `<section class="section">${formHTML(sec)}</section>`;
-  if (sec.type === "stat") { const st = views[sec.view + "/" + viewKey(sec)], rows = st ? st[sec.list] || [] : []; const n = st == null ? "–" : sec.count ? rows.length : sec.sum ? rows.reduce((a, r) => a + (Number(r[sec.sum]) || 0), 0) : st[sec.field]; return `<div class="stat"><b>${esc(n)}</b><span>${esc(sec.label || "")}</span></div>`; }
+  if (sec.type === "stat") { const st = views[sec.view + "/" + viewKey(sec)], rows = st ? st[sec.list] || [] : []; const n = st == null ? "–" : sec.count ? rows.length : sec.sum ? rows.reduce((a, r) => a + (Number(r[sec.sum]) || 0), 0) : st[sec.field]; const nShown = sec.sum && typeof n === "number" && priceCols().has(sec.sum) ? cash(n) : n; return `<div class="stat"><b>${esc(nShown)}</b><span>${esc(sec.label || "")}</span></div>`; }
   if (sec.type === "list") {
     const all = rowsOf(sec);
     const tools = all && all.length > 8 ? `<input class="search" type="search" data-search="${si}" placeholder="${esc(t.search)}" aria-label="${esc(t.search)}" value="${esc(LS[screen + ":" + si]?.q || "")}">` : "";
@@ -332,7 +561,7 @@ function cardsHTML(sec, si) {
       const chips = (it.meta || []).filter((m) => /\{/.test(m) || !/(^id|Id|ID)$/.test(m)).map((m) => { const txt = /\{/.test(m) ? itemText(m, r) : `${words(m)}: ${fmt(m, r[m])}`; return `<span class="chip ${tone(txt)}">${esc(txt)}</span>`; }).join("");
       return `<article class="card"><div class="cover">${cover}${price ? `<span class="price">${esc(price)}</span>` : ""}${file && /\.pdf$/.test(file) ? `<a class="file" href="${esc(file)}" target="_blank" rel="noopener">PDF</a>` : ""}</div><div class="cb"><button class="t open" data-row="${si}:${ri}">${esc(title)}</button>${sub ? `<div class="s">${esc(sub)}</div>` : ""}${pct === null ? "" : `<div class="meter" role="img" aria-label="${esc(part[0])}"><i style="width:${pct}%"></i></div>`}${chips ? `<div class="chips">${chips}</div>` : ""}${mine.length ? `<div class="acts">${mine.map(({ a, ai }, n) => `<button class="btn${n ? " quiet" : ""}" data-act="${si}:${ai}:${ri}">${esc(a.label)}${n === 0 && price && !/\d/.test(a.label) ? ` · ${esc(price)}` : ""}</button>`).join("")}</div>` : ""}</div></article>`;
     };
-    const cards = rows == null ? `<div class="empty">${t.loading}</div>` : rows.length === 0 ? `<div class="empty">${icon(UI.screens[screen].icon, 28)}<p>${esc(sec.empty || t.empty)}</p></div>` : (sec.layout === "agenda" && sec.date ? agenda(rows.slice(0, st.n), sec.date, card) : `<div class="cards">${rows.slice(0, st.n).map(card).join("")}</div>`) + `${rows.length > st.n ? `<button class="btn ghost more" data-more="${si}">${esc(t.more)} (${rows.length - st.n})</button>` : ""}`;
+    const cards = rows == null ? `<div class="empty">${t.loading}</div>` : rows.length === 0 ? `<div class="empty">${icon(UI.screens[screen].icon, 28)}<p>${esc(sec.empty || t.empty)}</p></div>` : (() => { const part = rows.slice(0, st.n); return sec.layout === "agenda" && sec.date ? agenda(part, sec.date, card) : sec.layout === "table" ? tableHTML(sec, si, part) : sec.layout === "board" && sec.group ? boardHTML(sec, si, part, card) : sec.layout === "tiles" ? tilesHTML(sec, si, part) : sec.layout === "feed" ? feedHTML(sec, si, part) : `<div class="cards">${part.map(card).join("")}</div>`; })() + `${rows.length > st.n ? `<button class="btn ghost more" data-more="${si}">${esc(t.more)} (${rows.length - st.n})</button>` : ""}`;
     return cards;
   }
 }

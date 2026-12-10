@@ -11,6 +11,18 @@ export function uiCheck(spec, shape) {
   const b = spec.brand || {};
   if (!b.name) p.push("brand.name is missing");
   if (b.accent && !/^#[0-9a-fA-F]{6}$/.test(b.accent)) p.push("brand.accent must be a #rrggbb colour");
+  const th = b.theme;
+  if (th !== undefined) {
+    const one = (k, xs) => { if (th[k] !== undefined && !xs.includes(th[k])) p.push(`brand.theme.${k} can be ${xs.map((x) => `"${x}"`).join(", ")}`); };
+    if (!th || typeof th !== "object") p.push("brand.theme must be an object");
+    else {
+      one("look", ["editorial", "bold", "night", "soft", "ledger", "market", "civic", "gallery"]); if (!th.look) p.push("brand.theme.look is required");
+      one("base", ["light", "dark"]); one("cards", ["flat", "outlined", "raised", "brutal", "glass", "edge", "photo"]); one("hero", ["photo", "split", "poster", "type", "frame", "band"]);
+      one("texture", ["none", "grain", "grid", "dots", "glow"]); one("corners", ["sharp", "soft", "round"]); one("numbers", ["mono", "default"]);
+      const fonts = ["serif", "didone", "grotesk", "avenir", "condensed", "din", "rounded", "geometric", "humanist", "mono", "system"]; one("display", fonts); one("body", fonts);
+      for (const k of ["accent2", "background"]) if (th[k] !== undefined && !/^#[0-9a-fA-F]{6}$/.test(th[k])) p.push(`brand.theme.${k} must be a #rrggbb colour`);
+    }
+  }
   if (!Array.isArray(spec.screens) || !spec.screens.length) return [...p, "screens must be a non-empty array"];
   const ids = new Set(spec.screens.map((s) => s.id));
   const cmd = (tag) => shape.commands.find((c) => c.tag === tag);
@@ -64,8 +76,15 @@ export function uiCheck(spec, shape) {
         const has = (k) => cols.some((f) => f.name === k);
         const it = x.item || {};
         if (!it.title) p.push(`${w}: item.title is required`);
+        if (typeof x.title === "string" && /[{}]/.test(x.title)) p.push(`${w}: "title" is the heading over the whole list, plain words (no {column}); put {column} in item.title`);
         if (x.mine !== undefined) { if (!has(x.mine)) p.push(`${w}: "mine" names "${x.mine}", which is not a column of ${x.view}.${x.list}`); if (spec.signIn !== true) p.push(`${w}: "mine" needs "signIn": true`); }
-        if (x.layout !== undefined && !["cards", "agenda"].includes(x.layout)) p.push(`${w}: "layout" can be "cards" or "agenda"`);
+        if (x.layout !== undefined && !["cards", "agenda", "table", "board", "tiles", "feed"].includes(x.layout)) p.push(`${w}: "layout" can be "cards", "agenda", "table", "board", "tiles" or "feed"`);
+        if (x.layout === "board" && !has(x.group)) p.push(`${w}: a board needs "group": a column of ${x.view}.${x.list} whose values are the columns (a status) (${cols.map((f) => f.name).join(", ")})`);
+        if (x.groups !== undefined && !(Array.isArray(x.groups) && x.groups.every((g) => typeof g === "string"))) p.push(`${w}: "groups" is a list of the group column's values, in order`);
+        for (const c of x.columns ?? []) { const v = typeof c === "string" ? c : c?.value; if (typeof v !== "string") { p.push(`${w}: each of "columns" is a column name or {"label","value"}`); continue; } const refs = /\{/.test(v) ? [...v.matchAll(/\{(\w+)\}/g)].map((m) => m[1]) : [v]; for (const r of refs) if (!has(r)) p.push(`${w}: column "${r}" is not a column of ${x.view}.${x.list}`); }
+        for (const m of x.money ?? []) { const f = cols.find((c) => c.name === m); if (!f) p.push(`${w}: "money" names "${m}", which is not a column of ${x.view}.${x.list}`); else if (f.type !== "integer" && f.type !== "number") p.push(`${w}: "money" column "${m}" must hold whole cents`); }
+        if (x.amount !== undefined && !has(x.amount)) p.push(`${w}: "amount" is not a column of ${x.view}.${x.list}`);
+        if (x.avatar !== undefined && !has(x.avatar)) p.push(`${w}: "avatar" is not a column of ${x.view}.${x.list}`);
         if (x.layout === "agenda" && !has(x.date)) p.push(`${w}: an agenda needs "date": a time column of ${x.view}.${x.list} (${cols.map((f) => f.name).join(", ")})`);
         (x.actions || []).forEach((a, ai) => {
           if (a?.price?.column === undefined) return;
