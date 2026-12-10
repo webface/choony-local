@@ -427,6 +427,13 @@ http.createServer(async (req, res) => {
         bg(p, async () => { await D.undeploy(p, S.load(), { emit: (e) => emit(p, e) }); p.deployment = null; save(p); emit(p, { type: "deployed", url: null }); });
         return send(res, 200, { ok: true });
       }
+      // A domain on the owner's own Cloudflare account, pointed at the deployed app (nothing is bought).
+      if (act === "zones") { if (!D.appSecrets(p.id).script) return send(res, 400, { error: "deploy the app first" }); return send(res, 200, { zones: await D.zones(S.load()), domain: D.appSecrets(p.id).domain ?? null }); }
+      if (act === "domain" && req.method === "POST") {
+        const out = b.remove ? await D.detachDomain(p, S.load()) : await D.attachDomain(p, S.load(), b.hostname);
+        if (p.deployment) { p.deployment = { ...p.deployment, domain: b.remove ? null : out.hostname }; save(p); }
+        return send(res, 200, out);
+      }
       if (act === "imagery") {
         if (!imageryAvailable()) return send(res, 400, { error: "images are off: add a fal key in Settings → Images" });
         if (!p.ui?.brand) return send(res, 400, { error: "this app has no brand in its screens" });

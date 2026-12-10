@@ -44,7 +44,7 @@ export const KEYS = [
     scope: "A fal key. Each app costs a few cents of images.", revoke: "https://fal.ai/dashboard/keys", never: "Never given to the sandbox or the built app; the images are stored in the app instead." },
   { id: "deploy.apiToken", group: "deploy", label: "Cloudflare API token", env: ["CLOUDFLARE_API_TOKEN"], optional: true,
     usedBy: "The studio's deploy broker on your machine, and the studio when it sets an app's secrets.", sentTo: "api.cloudflare.com",
-    scope: "A custom token on one account: Workers Scripts Edit, Workers KV Storage Edit, Workers R2 Storage Edit, Account Settings Read. Nothing else.",
+    scope: "A custom token on one account: Workers Scripts Edit, Workers KV Storage Edit, Workers R2 Storage Edit, Account Settings Read. For your own domains, also Zone Read and Workers Routes Edit. Nothing else.",
     revoke: "https://dash.cloudflare.com/profile/api-tokens",
     never: "The deploy sandbox gets a placeholder and a one-time broker key that only works for that app's own resources (proofbox-*-<stage>) for 15 minutes." },
   { id: "deploy.accountId", group: "deploy", label: "Cloudflare account ID", env: ["CLOUDFLARE_ACCOUNT_ID"], optional: true, plain: true,

@@ -108,7 +108,7 @@ export async function deploy(p, s, { stage, emit = () => {} } = {}) {
   const put = (name, text) => cf(s, "PUT", `/accounts/${s.deploy.accountId}/workers/scripts/${script}/secrets`, { name, text, type: "secret_text" });
   emit({ type: "thinking", what: "setting the app's secrets on its Worker" });
   await put("CHOONY_APP_SECRET", next.appSecret);
-  await put("APP_BASE", url);
+  await put("APP_BASE", next.domain ? `https://${next.domain.hostname}` : url);
   if (n.emails) { await put("RESEND_API_KEY", s.email.resendKey); await put("MAIL_FROM", s.email.from); }
   if (n.payments) {
     await put("STRIPE_SECRET_KEY", s.payments.stripeKey);
@@ -140,6 +140,7 @@ export async function undeploy(p, s, { emit = () => {} } = {}) {
   const sec = appSecrets(p.id);
   if (!sec.stage) throw new Error("this app is not deployed");
   if (!s.deploy.accountId || !s.deploy.apiToken) throw new Error("the Cloudflare settings are missing");
+  if (sec.domain) await detachDomain(p, s).catch(() => {});
   emit({ type: "thinking", what: "taking the app down (Alchemy destroys what it made)" });
   const b = await brokerOf(s), key = b.grant(sec.stage);
   let r;
@@ -151,4 +152,37 @@ export async function undeploy(p, s, { emit = () => {} } = {}) {
   saveAppSecrets(p.id, {});
   emit({ type: "thinking", what: "" });
   return { destroyed: true };
+}
+
+// ---------- custom domains: a domain already on the owner's Cloudflare account ----------
+// Needs two more permissions on the token: Zone Read and Workers Routes Edit. Nothing is bought.
+const HOST = /^(?=.{4,253}$)([a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?\.)+[a-z]{2,63}$/;
+export async function zones(s) {
+  const z = await cf(s, "GET", `/zones?account.id=${s.deploy.accountId}&per_page=50`);
+  return (z ?? []).map((x) => ({ id: x.id, name: x.name, status: x.status }));
+}
+export async function attachDomain(p, s, hostname) {
+  const sec = appSecrets(p.id);
+  if (!sec.script) throw new Error("deploy the app first");
+  hostname = String(hostname ?? "").trim().toLowerCase().replace(/^https?:\/\//, "").replace(/\/.*$/, "");
+  if (!HOST.test(hostname)) throw new Error("that is not a domain name (for example shop.example.com)");
+  const zone = (await zones(s)).filter((z) => hostname === z.name || hostname.endsWith("." + z.name)).sort((a, b) => b.name.length - a.name.length)[0];
+  if (!zone) throw new Error(`${hostname} is not on your Cloudflare account. Add the domain to Cloudflare first (its nameservers must point there).`);
+  if (zone.status !== "active") throw new Error(`${zone.name} is on Cloudflare but not active yet (${zone.status}): its nameservers must point to Cloudflare first.`);
+  if (sec.domain && sec.domain.hostname !== hostname) await detachDomain(p, s);
+  const d = await cf(s, "PUT", `/accounts/${s.deploy.accountId}/workers/domains`, { environment: "production", hostname, service: sec.script, zone_id: zone.id });
+  const next = { ...appSecrets(p.id), domain: { hostname, id: d.id, zone: zone.name, at: Date.now() } };
+  saveAppSecrets(p.id, next);
+  // Emails and Stripe's return pages now use the new address.
+  await cf(s, "PUT", `/accounts/${s.deploy.accountId}/workers/scripts/${sec.script}/secrets`, { name: "APP_BASE", text: `https://${hostname}`, type: "secret_text" });
+  const live = (await fetch(`https://${hostname}/manifest.json`, { signal: AbortSignal.timeout(8000) }).catch(() => ({ status: 0 }))).status === 200;
+  return { hostname, live };
+}
+export async function detachDomain(p, s) {
+  const sec = appSecrets(p.id);
+  if (!sec.domain) return { removed: false };
+  await cf(s, "DELETE", `/accounts/${s.deploy.accountId}/workers/domains/${sec.domain.id}`).catch((e) => { if (!/not found|10007/i.test(e.message)) throw e; });
+  if (sec.script && sec.url) await cf(s, "PUT", `/accounts/${s.deploy.accountId}/workers/scripts/${sec.script}/secrets`, { name: "APP_BASE", text: sec.url, type: "secret_text" }).catch(() => {});
+  const { domain, ...rest } = sec; saveAppSecrets(p.id, rest);
+  return { removed: true };
 }

@@ -48,7 +48,7 @@ Cloudflare.
 - **Setting:** `deploy.apiToken` · environment: `CLOUDFLARE_API_TOKEN` · optional
 - **Used by:** The studio's deploy broker on your machine, and the studio when it sets an app's secrets.
 - **Sent to:** api.cloudflare.com
-- **Least it needs:** A custom token on one account: Workers Scripts Edit, Workers KV Storage Edit, Workers R2 Storage Edit, Account Settings Read. Nothing else.
+- **Least it needs:** A custom token on one account: Workers Scripts Edit, Workers KV Storage Edit, Workers R2 Storage Edit, Account Settings Read. For your own domains, also Zone Read and Workers Routes Edit. Nothing else.
 - **Where it never goes:** The deploy sandbox gets a placeholder and a one-time broker key that only works for that app's own resources (proofbox-*-<stage>) for 15 minutes.
 - **Revoke:** https://dash.cloudflare.com/profile/api-tokens
 
