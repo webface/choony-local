@@ -2,6 +2,8 @@
 FROM node:24-bookworm-slim
 ENV NODE_ENV=production NPM_CONFIG_UPDATE_NOTIFIER=false NPM_CONFIG_FUND=false
 WORKDIR /app
+# workerd (alchemy dev and the Cloudflare runtime) refuses to start without system CA certificates.
+RUN apt-get update && apt-get install -y --no-install-recommends ca-certificates && rm -rf /var/lib/apt/lists/*
 
 # The template every app is built in, with its packages installed (Alchemy main builds are remote tarballs).
 COPY engine/template/package.json engine/template/package-lock.json /app/template/

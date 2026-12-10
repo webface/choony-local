@@ -3,6 +3,11 @@ import * as Schema from "effect/Schema";
 
 export const ClassId = Schema.String.pipe(Schema.brand("ClassId"));
 
+// One seat per person per class: the seat's key is the pair. Never join text in keyOf.
+export function pairKey(a: string, b: string): string {
+  return JSON.stringify([a, b]);
+}
+
 export class ClassFull extends Domain.Rejection("ClassFull") {}
 export class AlreadyIn extends Domain.Rejection("AlreadyIn") {}
 export class NotIn extends Domain.Rejection("NotIn") {}
@@ -11,49 +16,84 @@ export class NotScheduledYet extends Domain.Rejection("NotScheduledYet") {}
 export class ClassScheduled extends Domain.Event("ClassScheduled", { seats: Schema.Int }) {}
 export class SeatTaken extends Domain.Event("SeatTaken", { by: Schema.String }) {}
 export class SeatFreed extends Domain.Event("SeatFreed", { by: Schema.String }) {}
+export class SeatHeld extends Domain.Event("SeatHeld", { classId: Schema.String, by: Schema.String }) {}
+export class SeatLet extends Domain.Event("SeatLet", { by: Schema.String }) {}
 
 export class ScheduleClass extends Domain.Command("ScheduleClass", {
   input: { classId: ClassId, seats: Schema.Int.check(Schema.isBetween({ minimum: 1, maximum: 40 })) },
   events: [ClassScheduled], rejects: [],
 }) {}
 export class TakeSeat extends Domain.Command("TakeSeat", {
-  input: { classId: ClassId, by: Schema.String }, events: [SeatTaken], rejects: [ClassFull, AlreadyIn, NotScheduledYet],
+  input: { classId: ClassId, by: Schema.String }, events: [SeatTaken, SeatHeld], rejects: [ClassFull, AlreadyIn, NotScheduledYet],
 }) {}
 export class FreeSeat extends Domain.Command("FreeSeat", {
-  input: { classId: ClassId, by: Schema.String }, events: [SeatFreed], rejects: [NotIn, NotScheduledYet],
+  input: { classId: ClassId, by: Schema.String }, events: [SeatFreed, SeatLet], rejects: [NotIn, NotScheduledYet],
 }) {}
 
-const State = Schema.Union([
-  Schema.TaggedStruct("Draft", {}),
-  Schema.TaggedStruct("Open", { seats: Schema.Int, people: Schema.Array(Schema.String) }),
-]);
-
+// The class holds a count, not a list of people: then its rules are proved for every case.
 export class GroupClass extends Domain.Aggregate("GroupClass", {
   id: ClassId,
-  state: State,
+  state: Schema.Union([
+    Schema.TaggedStruct("Draft", {}),
+    Schema.TaggedStruct("Open", { seats: Schema.Int, taken: Schema.Int }),
+  ]),
   initial: { _tag: "Draft" },
-  commands: [ScheduleClass, TakeSeat, FreeSeat],
+  commands: [ScheduleClass],
+  events: [SeatTaken, SeatFreed],
   keyOf: (cmd) => cmd.classId,
   invariants: {
-    NeverOverbooked: (s) => s._tag !== "Open" || s.people.length <= s.seats,
-    NobodyTwice: (s) => s._tag !== "Open" || new Set(s.people).size === s.people.length,
+    NeverOverbooked: (s) => s._tag !== "Open" || (s.taken >= 0 && s.taken <= s.seats),
   },
   decide: {
     ScheduleClass: (s, cmd) => (s._tag === "Open" ? [] : [new ClassScheduled({ seats: cmd.seats })]),
-    TakeSeat: (s, cmd) =>
-      s._tag !== "Open" ? new NotScheduledYet()
-        : s.people.includes(cmd.by) ? new AlreadyIn()
-        : s.people.length >= s.seats ? new ClassFull()
-        : [new SeatTaken({ by: cmd.by })],
-    FreeSeat: (s, cmd) =>
-      s._tag !== "Open" ? new NotScheduledYet()
-        : !s.people.includes(cmd.by) ? new NotIn()
-        : [new SeatFreed({ by: cmd.by })],
   },
   evolve: {
-    ClassScheduled: (_, e) => ({ _tag: "Open" as const, seats: e.seats, people: [] as ReadonlyArray<string> }),
-    SeatTaken: (s, e) => (s._tag === "Open" ? { ...s, people: [...s.people, e.by] } : s),
-    SeatFreed: (s, e) => (s._tag === "Open" ? { ...s, people: s.people.filter((p) => p !== e.by) } : s),
+    ClassScheduled: (_, e) => ({ _tag: "Open" as const, seats: e.seats, taken: 0 }),
+    SeatTaken: (s) => (s._tag === "Open" ? { ...s, taken: s.taken + 1 } : s),
+    SeatFreed: (s) => (s._tag === "Open" ? { ...s, taken: s.taken - 1 } : s),
+  },
+}) {}
+
+// One record per person per class: "nobody holds two seats" is its key.
+export class Seat extends Domain.Aggregate("Seat", {
+  id: Schema.String,
+  state: Schema.Union([
+    Schema.TaggedStruct("Free", {}),
+    Schema.TaggedStruct("Held", { classId: Schema.String, by: Schema.String }),
+  ]),
+  initial: { _tag: "Free" },
+  events: [SeatHeld, SeatLet],
+  evolve: {
+    SeatHeld: (_, e) => ({ _tag: "Held" as const, classId: e.classId, by: e.by }),
+    SeatLet: () => ({ _tag: "Free" as const }),
+  },
+}) {}
+
+export class Taking extends Domain.Decision(TakeSeat, {
+  reads: { groupClass: GroupClass, seat: Seat },
+  keyOf: (cmd) => ({ groupClass: cmd.classId, seat: pairKey(cmd.classId, cmd.by) }),
+  decide: ({ groupClass, seat }, cmd) => {
+    const s = groupClass.state;
+    if (s._tag !== "Open") return new NotScheduledYet();
+    if (seat.state._tag === "Held") return new AlreadyIn();
+    if (s.taken >= s.seats) return new ClassFull();
+    return [groupClass.record(new SeatTaken({ by: cmd.by })), seat.record(new SeatHeld({ classId: cmd.classId, by: cmd.by }))];
+  },
+  transitions: {
+    ATakenSeatFillsOnePlace: ({ before, after, events }) =>
+      events.length === 0 || before.groupClass._tag !== "Open" || after.groupClass._tag !== "Open" || after.groupClass.taken === before.groupClass.taken + 1,
+  },
+}) {}
+
+export class Freeing extends Domain.Decision(FreeSeat, {
+  reads: { groupClass: GroupClass, seat: Seat },
+  keyOf: (cmd) => ({ groupClass: cmd.classId, seat: pairKey(cmd.classId, cmd.by) }),
+  decide: ({ groupClass, seat }, cmd) => {
+    const s = groupClass.state;
+    if (s._tag !== "Open") return new NotScheduledYet();
+    // Check the stored parts, not only the key, and never let the count go below zero.
+    if (seat.state._tag !== "Held" || seat.state.classId !== cmd.classId || seat.state.by !== cmd.by || s.taken <= 0) return new NotIn();
+    return [groupClass.record(new SeatFreed({ by: cmd.by })), seat.record(new SeatLet({ by: cmd.by }))];
   },
 }) {}
 
@@ -73,10 +113,11 @@ export class Classes extends Domain.View("Classes", {
 }) {}
 
 export class App extends Domain.Model("App", {
-  aggregates: [GroupClass],
+  aggregates: [GroupClass, Seat],
+  decisions: [Taking, Freeing],
   views: [Classes],
   sometimes: {
     AClassCanFillUp: (app) =>
-      app.GroupClass.some((c) => c.state._tag === "Open" && c.state.seats > 0 && c.state.people.length === c.state.seats),
+      app.GroupClass.some((c) => c.state._tag === "Open" && c.state.taken === c.state.seats),
   },
 }) {}

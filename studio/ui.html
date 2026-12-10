@@ -131,6 +131,7 @@ iframe.phone{height:min(680px,80vh)}.live{margin:8px 0 12px}
 .how{display:grid;grid-template-columns:repeat(4,1fr);gap:10px;counter-reset:h}
 .how div{background:var(--navy2);border:1px solid var(--line);border-radius:16px;padding:14px 16px;font-size:14px;color:var(--dim)}
 .how b{display:block;color:var(--ink);font-size:15px;margin-bottom:4px}
+.how code{font-size:12.5px;color:#cfe9b3}.how.ship b:before{content:"";display:none}
 .how b:before{counter-increment:h;content:counter(h);display:inline-grid;place-items:center;width:22px;height:22px;border-radius:7px;background:var(--lime);color:var(--navy);font-size:12px;margin-right:8px}
 @media (max-width:1100px){.caps{grid-template-columns:repeat(2,1fr)}}
 @media (max-width:900px){.proofbar,.how{grid-template-columns:repeat(2,1fr)}}
@@ -171,6 +172,11 @@ async function home(){cur=null;es?.close();clearInterval(timer);plist();
  <h2>What it can build</h2><div class="caps" id="caps"></div>
  <h2>Built and attacked here <span class="note" style="text-transform:none;letter-spacing:0;font-weight:400">· every app below was written by Qwen4 on this machine, then attacked by a script that tries to cheat it</span></h2><div class="gal" id="gal"><p class="empty">Loading…</p></div>
  <h2>How a build works</h2><div class="how"><div><b>Interview</b>Qwen4 asks about the edge cases (refunds, ties, who may cancel) and turns each answer into a rule.</div><div><b>Domain model</b>It writes the rules as an Alchemy domain model, plus stories and screens, in a sealed container with no network.</div><div><b>Five gates</b>Pure, types, stories, screens, proof. A broken rule comes back to you as a question, not a bug.</div><div><b>Attacked, then live</b>Sign-ins, roles and test payments work from the first run. Then the attack script tries to cheat it.</div></div>
+ <h2>Ships with Alchemy</h2><div class="how ship">
+  <div><b>Declared in code</b>Each app's Cloudflare stack is TypeScript: the Worker, a KV store for the team, a workflow that rebuilds lists after a deploy, and storage migrations. <code>alchemy deploy</code> creates it; <code>alchemy destroy</code> removes it.</div>
+  <div><b>One writer per record</b>Every booking, request or account is its own Durable Object. It commits its events in a single transaction, so two people can't both take the last place.</div>
+  <div><b>Same stack, on this machine</b><code>alchemy dev</code> runs that exact stack on workerd, Cloudflare's own runtime, with nothing sent to Cloudflare. Every app here can be started that way from its page.</div>
+  <div><b>Proved before it ships</b>A deploy runs every gate again first. The model the solver proved is the model that goes live, with its rulebook at <code>/rules</code>.</div></div>
  <p class="note">Runs on this computer and your own model server. AI-written code only ever runs inside a sealed container with no network.</p>`;
  document.querySelectorAll(".ex").forEach(b=>b.onclick=()=>{$("#brief").value=EX[b.dataset.i];$("#brief").focus()});
  const start=async auto=>{try{const p=await api("/api/projects",{brief:$("#brief").value,auto});open(p.id)}catch(e){alert(e.message)}};
@@ -187,7 +193,7 @@ async function home(){cur=null;es?.close();clearInterval(timer);plist();
   <div class="ft"><button class="btn main" data-cap="${i}">Start from this</button>${a?`<button class="btn" data-open="${a.id}">See ${esc(a.title.split(" ").slice(0,2).join(" "))}</button>`:""}</div></div>`}).join("");
  const ord=["54b720ce","59d7504d","0e448067","1491deed","db2128c7","85d89bbb"],rank=a=>{const k=ord.indexOf(a.id);return k<0?99:k};
  $("#gal").innerHTML=A.length?[...A].sort((x,y)=>rank(x)-rank(y)).map(a=>{const k=a.attacks,full=k&&k.pass===k.total;
-  const tags=[...(a.roles.length?[`Roles · ${a.roles.join(", ")}`]:[]),...(a.paid?["Payments (test mode)"]:[]),...(a.private?["Private data"]:[]),...(k?.races?["Rush-tested"]:[]),`${a.decisions} decisions`];
+  const tags=[...(a.roles.length?[`Roles · ${a.roles.join(", ")}`]:[]),...(a.paid?["Payments (test mode)"]:[]),...(a.private?["Private data"]:[]),...(k?.races?["Rush-tested"]:[]),...(a.cloud?.ok?["Runs on workerd"]:[]),...(a.rules.proved&&a.rules.proved+a.rules.reached===a.rules.total?["Every rule proved"]:[]),`${a.decisions} decisions`];
   return `<div class="app"><div class="img" style="${a.hero?`background-image:url(${a.hero})`:`background:${esc(a.accent)}`}"><div class="acc"><i style="background:${esc(a.accent)}"></i>${esc(a.title)}</div></div>
   <div class="body"><p class="tl">${esc(a.tagline||a.brief)}</p><div class="tags">${tags.map(t=>`<span class="tg">${esc(t)}</span>`).join("")}</div>
   <div class="score">${k?`<span><b class="${full?"":"part"}">${k.pass}/${k.total}</b> attacks held</span>`:`<span>not attacked yet</span>`}<span><b style="color:var(--ink)">${a.rules.total}</b> rules${a.rules.proved?` · ${a.rules.proved} proved`:""}</span></div>
@@ -211,7 +217,7 @@ function stage(){const s=P.status, el=$("#stage");
  el.innerHTML=`<div class="grid"><div><h2 style="margin-top:0">Gates <span id="clock" style="float:right;text-transform:none;letter-spacing:0"></span></h2>
  <div class="gates">${["pure","types","stories","ui","proof"].map(g=>`<div class="gate" id="G-${g}"><b>${g}</b><span>—</span></div>`).join("")}</div>
  <h2>What Qwen4 is doing</h2><div class="log" id="log"></div><h2>Rules from the interview <span class="note" style="text-transform:none;letter-spacing:0;font-weight:400">· tap one for the question</span></h2><div class="rail" id="rail"></div></div>
- <div><div id="result"></div><div id="livebox"></div></div></div>`;
+ <div><div id="result"></div><div id="livebox"></div><div id="cloudbox"></div></div></div>`;
  logEl=$("#log");rail();if(P.status==="green"&&!Object.keys(gates).length)for(const g of ["pure","types","stories","ui","proof"])gates[g]={state:"ok",text:"passed"};for(const [g,v] of Object.entries(gates))paintGate(g,v);result()}
 function rail(){const r=$("#rail");if(!r)return;r.innerHTML=P.decisions.length?P.decisions.map(d=>`<details class="dec"><summary><span class="did">${esc(d.id)}</span><span class="rule">${esc(d.always||d.story||d.answer)}</span>${d.kind==="setup"?`<span class="k">setup</span>`:""}</summary><div class="qq">${esc(d.question)}</div><div class="aa">${esc(d.answer)}</div>${d.always&&d.story?`<div class="qq">Example: ${esc(d.story)}</div>`:""}</details>`).join(""):`<p class="empty">Nothing yet.</p>`}
 function qbox(){const b=$("#qbox"),q=P.pending;
@@ -237,7 +243,20 @@ function result(){const r=$("#result");if(!r)return;const s=P.stats||{};
  <p class="note">"Checked" means the rule held in every sequence of up to 3 requests on up to 2 records of each kind, plus random longer sequences. It covers the app's rules, not its screens.</p>
  ${P.status==="stopped"?`<div class="row"><button class="btn main" id="again">Try the build again</button></div>`:""}`;
  $("#again")&&($("#again").onclick=()=>api(`/api/p/${P.id}/build`,{}));
- const lb=$("#livebox");if(lb&&P.preview)lb.innerHTML=`<h2>The app <span class="note" style="text-transform:none;letter-spacing:0;font-weight:400">· sign in with any name; the owner is owner@local.test</span></h2><div class="live"><a class="btn main" href="${P.preview.url}" target="_blank">Open full size ↗</a><span class="note">${esc(P.preview.url)}</span></div><iframe class="phone" src="${P.preview.url}"></iframe>`}
+ const lb=$("#livebox");cloudBox();if(lb&&P.preview)lb.innerHTML=`<h2>The app <span class="note" style="text-transform:none;letter-spacing:0;font-weight:400">· sign in with any name; the owner is owner@local.test</span></h2><div class="live"><a class="btn main" href="${P.preview.url}" target="_blank">Open full size ↗</a><span class="note">${esc(P.preview.url)}</span></div><iframe class="phone" src="${P.preview.url}"></iframe>`}
+// The same Worker and Alchemy stack a deploy creates, running on workerd on this machine.
+function cloudBox(){const b=$("#cloudbox");if(!b||P.status!=="green")return;const c=P.cloud;
+ const res=(c?.resources||[]).map(r=>r==="AppWorker"?["Worker","serves the screens and /api; checks sign-in, roles and prices"]:r==="Team"?["KV namespace · Team","who holds which role; only the owner writes it"]:/Backfill$/.test(r)?["Workflow · backfill","builds a new list from past events after a deploy"]:/BackfillRun$/.test(r)?["Durable Object · backfill run","tracks each backfill"]:/Migration$/.test(r)?["Migration","moves stored records when the model's shape changes"]:[r,""]);
+ b.innerHTML=`<h2>On Cloudflare <span class="note" style="text-transform:none;letter-spacing:0;font-weight:400">· the Alchemy stack a deploy creates, run on workerd here</span></h2>
+ <div class="card">${!c?`<p class="empty" style="margin:0 0 12px">Alchemy declares this app's Cloudflare resources in code. Run the real stack on Cloudflare's runtime (workerd) on this machine: same Worker, same Durable Objects, nothing sent to Cloudflare.</p><button class="btn main" id="cfgo">Run it on Cloudflare's runtime</button>`
+ :`<div class="row" style="margin:0 0 10px"><span class="chip ${c.ok?"ok":"bad"}">${c.ok?"● running on workerd":"○ did not start"}</span><a class="btn main" href="${c.url}" target="_blank">Open ↗</a><button class="btn" id="cfgo">Restart</button></div>
+ ${c.errors?.length&&!c.ok?`<div class="err">${esc(c.errors[0])}</div>`:""}
+ <div class="rail">${res.map(([n,d])=>`<div class="dec"><b style="font-size:14px">${esc(n)}</b>${d?`<div class="qq">${esc(d)}</div>`:""}</div>`).join("")}
+ <div class="dec"><b style="font-size:14px">Durable Objects · ${c.aggregates.length} kind${c.aggregates.length===1?"":"s"} of record</b><div class="qq">${c.aggregates.map(esc).join(", ")}: every ${esc(c.aggregates[0]||"record")} is its own object with one writer, so two people can't both take the last place.${c.decisions?.length?` ${c.decisions.length} step${c.decisions.length>1?"s":""} (${c.decisions.map(esc).join(", ")}) change several records at once.`:""}</div></div></div>
+ ${P.ui?.signIn?`<p class="note">Sign in here (links signed by the studio, valid 10 minutes): <button class="ex" data-cf="owner">as the owner</button> ${["Ben","Cara"].map(n=>`<button class="ex" data-cf="${n}">as ${n}</button>`).join(" ")}</p>`:""}
+ <p class="note">Deploying to Cloudflare is one command (<code>alchemy deploy</code>) through Choony's broker, and it runs every gate again first. Not done from here: it waits for your go-ahead.</p>`}</div>`;
+ $("#cfgo")&&($("#cfgo").onclick=()=>{$("#cfgo").disabled=true;$("#cfgo").textContent="Starting workerd…";api(`/api/p/${P.id}/cloudflare`,{}).catch(e=>alert(e.message))});
+ document.querySelectorAll("[data-cf]").forEach(x=>x.onclick=async()=>{const who=x.dataset.cf,email=who==="owner"?(c.owner||"owner@local.test"):who.toLowerCase()+"@local.test";const r=await api(`/api/p/${P.id}/cflink?email=${encodeURIComponent(email)}&name=${encodeURIComponent(who==="owner"?"Owner":who)}`);window.open(r.url,"_blank")})}
 async function onEv(e){
  if(e.type==="status"){const was=P.status;P=await api("/api/p/"+P.id);if((["interview","ready"].includes(was))!==(["interview","ready"].includes(P.status))||!$("#stage")){render()}else if(["interview","ready"].includes(P.status)){rail();qbox()}else{rail();result()}plist();$("#think").textContent=""}
  if(e.type==="thinking")$("#think").textContent="Qwen4 is "+e.what+"…";
@@ -253,6 +272,7 @@ async function onEv(e){
   line(`<span class="${e.ok?"g-ok":"g-bad"}">${e.ok?"PASS":"FAIL"} ${esc(e.name)}</span> ${esc(e.summary)} <span class="dim">(${(e.ms/1000).toFixed(1)}s)</span>${!e.ok&&e.detail?`<details><summary>what failed</summary><pre style="white-space:pre-wrap">${esc(e.detail.slice(0,1500))}</pre></details>`:""}`)}
  if(e.type==="build-end"){line(`■ ${e.status} after ${e.turns} turns, ${Math.round(e.ms/1000)} s`,e.status==="green"?"g-ok":"g-bad");clearInterval(timer)}
  if(e.type==="preview"){P=await api("/api/p/"+P.id);result()}
+ if(e.type==="cloud"){P=await api("/api/p/"+P.id);cloudBox()}
 }
 $("#newBtn").onclick=home;health();setInterval(health,15000);
 const h=location.hash.slice(1);h?open(h):home();

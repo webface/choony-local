@@ -5,7 +5,7 @@ import http from "node:http";
 import fs from "node:fs";
 import path from "node:path";
 import { spawn, execFileSync } from "node:child_process";
-import { randomUUID } from "node:crypto";
+import { randomUUID, createHmac } from "node:crypto";
 
 const ROOT = path.resolve(path.dirname(new URL(import.meta.url).pathname), "..");
 const DATA = process.env.CHOONY_DATA ?? path.join(ROOT, "data");
@@ -79,18 +79,23 @@ async function autoAnswer(p) {
 }
 
 // ---------- build ----------
-async function runBuild(p, followUp) {
+async function runBuild(p, followUp, opts = {}) {
   if (!p.decisions.length) throw new Error("answer at least one question first");
   status(p, "building");
   const { dir } = makeJob(followUp ? p.files ?? {} : {});
   const t0 = Date.now(), u0 = { ...usage };
   emit(p, { type: "build-start", dir: path.basename(dir), followUp: !!followUp });
   const ac = new AbortController(); ctl.set(p.id, ac);
-  const res = await build({ dir, brief: p.brief, decisions: p.decisions, followUp, lock: followUp ? p.lock : undefined, signal: ac.signal,
+  const res = await build({ dir, brief: p.brief, decisions: p.decisions, followUp, lock: followUp && !opts.noLock ? p.lock : undefined, imagery: opts.imagery ?? true, signal: ac.signal,
     emit: (e) => emit(p, e.type === "file" ? { type: "file", path: e.path, content: String(e.content ?? "").slice(0, 20000) } : e) });
   const ms = Date.now() - t0;
   const stats = { ...(p.stats ?? {}), builds: (p.stats?.builds ?? 0) + 1, turns: (p.stats?.turns ?? 0) + res.turns, buildMs: (p.stats?.buildMs ?? 0) + ms,
     tokensOut: (p.stats?.tokensOut ?? 0) + usage.completion - u0.completion, tokensIn: (p.stats?.tokensIn ?? 0) + usage.prompt - u0.prompt, cost: 0 };
+  // A reprove that did not come back green leaves the working app exactly as it was.
+  if (opts.keepOnFail && res.status !== "green") {
+    p.stats = stats; emit(p, { type: "build-end", status: res.status, turns: res.turns, ms });
+    emit(p, { type: "error", msg: "the reshape did not come back green; the app is unchanged" }); status(p, "green"); return;
+  }
   Object.assign(p, { dir, files: res.files, report: res.report ?? p.report, ui: res.ui ?? p.ui, assets: Object.keys(res.assets ?? {}).length ? res.assets : p.assets, stats });
   emit(p, { type: "build-end", status: res.status, turns: res.turns, ms });
   if (res.status === "green") { status(p, "green"); return startPreview(p).catch((e) => emit(p, { type: "error", msg: "preview: " + e.message })); }
@@ -102,6 +107,54 @@ async function runBuild(p, followUp) {
     return status(p, "interview");
   }
   status(p, "stopped");
+}
+
+const REPROVE = `This app already works: every gate passes and an attack script has tested it. Change nothing people can see or do. Your one job: make its rules PROVED for every case instead of only checked. Follow "Shapes that prove": take every list out of aggregate state (fixed fields for a few named parts; one small aggregate per booking/claim/hold/reservation with a counter on the parent), use a Domain.Decision for a step that changes several records, key two-part records with pairKey, store both parts and check them, and guard every counter. Keep every command name and its input fields exactly as they are (the screens and the payment rules send them), keep every rejection a person can meet, keep every rule at least as strong, keep a story for every decision id passing (update the events they expect), and keep ui/app.json working (fold the new events into the same views and columns). Run check, then prove.`;
+
+// ---------- on Cloudflare's runtime (alchemy dev: workerd, Durable Objects, KV, on this machine) ----------
+// The same Worker and Alchemy stack a deploy would create, run locally. Nothing reaches Cloudflare.
+// Sign-in links are signed with a throwaway local secret, so the studio can hand them out.
+const CF_SECRET = randomUUID() + randomUUID();
+const cfPort = (p) => { const used = new Set(list().map((x) => x.cloud?.port).filter(Boolean)); if (p.cloud?.port) return p.cloud.port; for (let port = 9001; port < 9099; port++) if (!used.has(port)) return port; throw new Error("no free port"); };
+async function startCloudflare(p) {
+  if (!p.dir || !fs.existsSync(p.dir)) throw new Error("build it first");
+  const app = path.join(DATA, "cf", p.id), T = path.join(ROOT, "engine/template");
+  fs.rmSync(app, { recursive: true, force: true }); fs.mkdirSync(app, { recursive: true });
+  for (const d of ["src", "ui"]) fs.cpSync(path.join(p.dir, d), path.join(app, d), { recursive: true });
+  // The fixed server files are today's template, never the model's: the deploy runs exactly these.
+  fs.cpSync(path.join(T, "server"), path.join(app, "server"), { recursive: true });
+  fs.copyFileSync(path.join(T, "alchemy.run.ts"), path.join(app, "alchemy.run.ts"));
+  const owner = process.env.CHOONY_OWNER ?? "owner@local.test";
+  const rules = { title: p.ui?.brand?.name ?? "App", brief: p.brief, rules: p.decisions.map((d) => ({ id: d.id, branch: d.branch, story: d.story, always: d.always, refusal: d.refusal })), ui: p.ui,
+    assets: Object.fromEntries(Object.entries(p.assets ?? {}).filter(([k]) => /^[a-z]+$/.test(k))),
+    proof: (p.report?.rules ?? []).map((r) => ({ name: r.name, kind: r.kind, standing: r.standing })),
+    auth: { project: "local-" + p.id, secret: CF_SECRET, relay: "http://relay.invalid/app-mail", owner }, files: null };
+  fs.writeFileSync(path.join(app, "server/rules.json"), JSON.stringify(rules));
+  execFileSync("node", [path.join(app, "server/pack.mjs")]);
+  fs.chmodSync(app, 0o755);
+  const port = cfPort(p), name = "choony-cf-" + p.id;
+  try { execFileSync("docker", ["rm", "-f", name], { stdio: "ignore" }); } catch {}
+  emit(p, { type: "thinking", what: "starting the app on Cloudflare's runtime (alchemy dev)" });
+  execFileSync("docker", ["run", "-d", "--name", name, "-p", `127.0.0.1:${port}:1337`, "-e", "ALCHEMY_TELEMETRY_DISABLED=1", "-e", "DO_NOT_TRACK=1",
+    "--cap-drop", "ALL", "--security-opt", "no-new-privileges", "--memory", "1g", "--pids-limit", "256",
+    "-v", `${app}/src:/app/template/src:ro`, "-v", `${app}/server:/app/template/server:ro`, "-v", `${app}/ui:/app/template/ui:ro`, "-v", `${app}/alchemy.run.ts:/app/template/alchemy.run.ts:ro`,
+    "-w", "/app/template", IMAGE, "sh", "-c", "exec npx alchemy dev --stage local --no-input"]);
+  let ok = false;
+  for (let i = 0; i < 90 && !ok; i++) { await new Promise((r) => setTimeout(r, 1000)); try { ok = (await fetch(`http://127.0.0.1:${port}/manifest.json`)).ok; } catch {} }
+  const logs = (() => { try { return execFileSync("docker", ["logs", name], { encoding: "utf8", stdio: ["ignore", "pipe", "pipe"] }); } catch (e) { return String(e.stdout ?? "") + String(e.stderr ?? ""); } })();
+  const resources = [...logs.matchAll(/\[([A-Za-z0-9_.-]+)\] created \(local\)/g)].map((m) => m[1]);
+  const errors = logs.split("\n").filter((l) => /ERROR/.test(l)).slice(0, 3).map((l) => l.replace(/^\[[\d:.]+\] /, "").slice(0, 240));
+  // What the model asks Cloudflare for: one Durable Object instance per record, under one class per model.
+  const aggregates = [...String(p.files?.["src/App.model.ts"] ?? "").matchAll(/Domain\.Aggregate\("([A-Za-z0-9_]+)"/g)].map((m) => m[1]);
+  const decisions = [...String(p.files?.["src/App.model.ts"] ?? "").matchAll(/Domain\.Decision\(([A-Za-z0-9_]+)/g)].map((m) => m[1]);
+  p.cloud = { port, url: `http://127.0.0.1:${port}`, ok, resources, aggregates, decisions, roles: p.ui?.roles ?? [], errors, at: Date.now(), owner };
+  save(p); emit(p, { type: "cloud", ok }); emit(p, { type: "thinking", what: "" });
+  if (!ok) throw new Error("the app did not start on workerd: " + (errors[0] ?? "see docker logs " + name));
+}
+function cfLink(p, email, name) {
+  const x = Math.floor(Date.now() / 1000) + 600;
+  const t = createHmac("sha256", CF_SECRET).update(`l|${email}|${name}|${x}`).digest("hex");
+  return `${p.cloud.url}/auth/link?e=${encodeURIComponent(email)}&n=${encodeURIComponent(name)}&x=${x}&t=${t}`;
 }
 
 // ---------- preview (the built app, in a locked-down container on localhost) ----------
@@ -198,7 +251,7 @@ http.createServer(async (req, res) => {
           attacks: a ? { pass: steps.filter((x) => x.pass).length + races.filter((x) => x.pass).length, total: steps.length + races.length, races: races.length, at: a.at,
             fails: [...steps, ...races].filter((x) => !x.pass).map((x) => x.label), sample: steps.filter((x) => x.pass && /refused|40[13]/.test(String(x.expect))).slice(0, 3).map((x) => x.label) } : null,
           roles: p.ui?.roles ?? [], paid: /"price"\s*:\s*\{/.test(ui), private: /"private"\s*:\s*true/.test(ui),
-          hero: p.assets?.hero ? `/api/p/${p.id}/img/hero` : null, builds: p.stats?.builds ?? 1, turns: p.stats?.turns ?? null, preview: p.preview?.url ?? null };
+          hero: p.assets?.hero ? `/api/p/${p.id}/img/hero` : null, cloud: p.cloud ? { ok: !!p.cloud.ok, resources: p.cloud.resources?.length ?? 0, objects: p.cloud.aggregates?.length ?? 0 } : null, builds: p.stats?.builds ?? 1, turns: p.stats?.turns ?? null, preview: p.preview?.url ?? null };
       });
       return send(res, 200, { apps });
     }
@@ -224,6 +277,8 @@ http.createServer(async (req, res) => {
       }
       if (act === "img") { const m = /^data:([\w/+.-]+);base64,(.*)$/s.exec(p.assets?.[parts[4]] ?? ""); if (!m) return send(res, 404, { error: "no such image" });
         res.writeHead(200, { "content-type": m[1], "cache-control": "max-age=3600" }); return res.end(Buffer.from(m[2], "base64")); }
+      if (act === "cloudflare") { bg(p, () => startCloudflare(p)); return send(res, 200, { ok: true }); }
+      if (act === "cflink") { if (!p.cloud) return send(res, 400, { error: "start it first" }); const e = String(url.searchParams.get("email") ?? "").toLowerCase(), n = String(url.searchParams.get("name") ?? "").slice(0, 40); if (!/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(e) || !n) return send(res, 400, { error: "email and name" }); return send(res, 200, { url: cfLink(p, e, n) }); }
       if (act === "files") return send(res, 200, p.files ?? {});
       const b = await bodyOf(req);
       if (act === "answer") { bg(p, () => answer(p, b.text ?? pick(p.pending))); return send(res, 200, { ok: true }); }
@@ -231,6 +286,8 @@ http.createServer(async (req, res) => {
       if (act === "enough") { p.pending = null; status(p, "ready"); return send(res, 200, { ok: true }); }
       if (act === "cancel") { ctl.get(p.id)?.abort(); return send(res, 200, { ok: true }); }
       if (act === "build") { bg(p, () => runBuild(p)); return send(res, 200, { ok: true }); }
+      // Same app, same rules, same screens: reshape the model so its rules are proved, not only checked.
+      if (act === "reprove") { if (!p.files) return send(res, 400, { error: "build it first" }); bg(p, () => runBuild(p, REPROVE, { imagery: false, noLock: true, keepOnFail: true })); return send(res, 200, { ok: true }); }
       if (act === "preview") { bg(p, () => startPreview(p)); return send(res, 200, { ok: true }); }
       if (act === "imagery") {
         if (!imageryAvailable()) return send(res, 400, { error: "no fal key in ~/.config/fal/key" });

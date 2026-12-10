@@ -1,6 +1,6 @@
 // The builder: a cheap model writes the model and its stories until every gate passes.
 // It can only write src/*.ts and test/*.ts and read its own files. Only gates pass gates.
-import { readFileSync, existsSync } from "node:fs";
+import { readFileSync, existsSync, rmSync } from "node:fs";
 import { join } from "node:path";
 import { chat, BUILD_MODEL } from "./model.mjs";
 import { gatesIn } from "./sandboxed.mjs";
@@ -9,6 +9,11 @@ import { writeAgentFile, readAgentFiles, exampleFiles, exampleFiles2, referenceD
 
 const MAX_TURNS = Number(process.env.PROOFBOX_MAX_TURNS ?? 48);
 const MAX_COST = Number(process.env.PROOFBOX_MAX_COST ?? 1.0);
+// Once green, one bounded try at turning "checked" rules into "proved" ones. A try that does not
+// come back green, or proves fewer rules, is thrown away: a build can only gain from it.
+const UPGRADE_TURNS = Number(process.env.PROOFBOX_UPGRADE_TURNS ?? 16);
+const provedOf = (report) => (report?.rules ?? []).filter((r) => r.standing === "proved").length;
+const unprovedOf = (report) => (report?.rules ?? []).filter((r) => r.standing === "checked" && (r.kind === "invariant" || r.kind === "transition" || r.kind === "model invariant"));
 let REF = null;
 
 const system = () => `You build software as an @alchemy.run/domain model (Effect 4.1, main-branch API) from rules a person settled in an interview.
@@ -17,13 +22,21 @@ Conventions you must follow:
 - src/App.model.ts exports \`App\` (Domain.Model). Other src/*.ts files are fine; import them with relative "./X.ts" paths.
 - Only aggregates, Domain.Decision (a command that reads and records on several aggregates at once, for a rule across them) and views. No policies, sagas, projections, queries, external systems or middleware.
 - Commands carry the id of the instance they are for in their input; aggregates have keyOf.
-- Draw each aggregate as the smallest thing that contains its rules. Three cases:
-  1. A rule about one thing (a class never has more people than seats): that thing is the aggregate (one aggregate per class, per room, per item). This is the default. Never put every class or every item into one big "Studio" or "Shop" aggregate: it cannot be checked in time.
-  2. A rule about a whole set ("no dish is brought twice", "a household brings at most two dishes", "no two bookings overlap in this room"): the set is the aggregate (one Potluck holding its dishes, one Room holding its bookings). Do not make one aggregate per dish and try to relate them.
-  3. A rule about one person across a few things ("a member cannot hold seats in two classes that overlap"): keep the things as separate aggregates, give the person an aggregate of their own, and use a Domain.Decision that reads both.
-- Write decide, evolve and invariants so the checker can read them: plain comparisons, arithmetic, object spreads and array methods (some, every, filter, map, includes, find, length). No string methods (toLowerCase, trim, normalize, split), no regular expressions, no Date, no helpers defined elsewhere. Compare text exactly as given.
+- Write it so the solver can PROVE every rule for every case, not only check it in short sequences. A rule is proved only when the state of each aggregate it is about holds no list. Shapes that prove:
+  1. A thing with a few named parts: fixed fields, never a list. Approvals that need at most two managers and a director are manager1, manager2, director (Schema.String, "" for none), not approvals: Array.
+  2. A thing with many of something (bookings in a session, reservations of a stock item, holds on a tool, claims on a potluck): one small aggregate per booking/reservation/hold, and a whole-number counter on the parent (booked, reserved, onHand). The parent's rule is on the counter ("booked <= capacity").
+  3. A rule across records (booking takes a seat AND a credit AND makes the booking): a Domain.Decision that reads each record and records on each in one step. Give the decision a "transitions" rule when the brief says what one step must do ("a booking costs exactly one credit").
+  4. A record keyed by two things (one booking per member per session): its key comes from an exported helper in the same file, never from joining text in keyOf:
+       export function pairKey(a: string, b: string): string { return JSON.stringify([a, b]); }
+       keyOf: (c) => ({ session: c.sessionId, booking: pairKey(c.sessionId, c.member), pass: c.member })
+     Store both parts in the record (sessionId, member) and have every decision that changes it check them against the command first.
+  5. Guard every counter before it goes down (refuse when booked <= 0), and every counter before it goes up past its limit, inside decide: then the rule follows from the step alone.
+  6. A rule about one person across many things (at most 3 tools out per member, no two weeks on the same day for one child): give the person an aggregate with a counter or fixed slots, and change it in the same Decision.
+  A list may still appear in an aggregate when the brief truly needs an open-ended set read as a whole (no two bookings of a room overlap in time): then give it a maximum (Schema.isMaxLength(n)); its rules will be checked, not proved. Views may hold lists freely: they are for screens.
+  Example of a fully proved shape (a different app): Session { capacity, booked } with OpenSession; Booking { Free | Booked { sessionId, member } } with no commands, events: [BookingMade, BookingCancelled]; Pass { credits } with BuyPass; Decision Book(BookWheel) reads { session, booking, pass } and refuses NoSession / AlreadyBooked / Full / NoCredits before recording SeatTaken, BookingMade, CreditUsed; Decision Cancel checks booking.state.sessionId and member match, and booked > 0, before recording SeatFreed, BookingCancelled, CreditReturned. Aggregates a decision records on list those events in "events" (and may have no commands); list the decisions in the model's "decisions".
+- Write decide, evolve and invariants so the solver can read them: plain comparisons, arithmetic, object spreads, _tag checks. No string methods (toLowerCase, trim, normalize, split), no regular expressions, no Date. The only helper outside decide is pairKey above. Compare text exactly as given.
 - A "sometimes" rule must be reachable within three requests on a fresh app.
-- Keep what an aggregate holds small enough to check: give every list a maximum (Schema.Array(...).check(Schema.isMaxLength(n)) or refuse past a limit in decide) and narrow every number and string input with Schema checks.
+- Narrow every number input with Schema checks (whole numbers, a sensible range).
 - Every rule with an "always" sentence becomes a named invariant (or transition) on the aggregate it is about, or a model invariant. Name them in PascalCase after the sentence (NeverOverbooked).
 - The model has at least one \`sometimes\` rule saying the main thing can actually happen (so a model that refuses everything fails).
 - One story file or more in test/*.story.test.ts. Every decision id gets at least one passing story whose name starts with it: it.effect("[d3] ...", ...). Stories use Story.make(App, {}).
@@ -77,7 +90,7 @@ ${REF ??= referenceDocs()}
 A complete working example (a different app):
 ${Object.entries(exampleFiles()).map(([p, c]) => `--- ${p}\n${c}`).join("\n")}
 
-A second complete working example (a different app again): paid bookings with an owner side, cover photos, a rule across one person's bookings, a list of the person's own things, and a by-day timetable. Follow its shapes for anything similar; do not copy its names or rules.
+A second complete working example (a different app again): paid bookings with an owner side, cover photos, a rule across one person's bookings (a counter changed by a Decision), one record per seat keyed with pairKey, a list of the person's own things, and a by-day timetable. Every rule in it is proved. Follow its shapes for anything similar; do not copy its names or rules.
 ${Object.entries(exampleFiles2()).map(([p, c]) => `--- ${p}\n${c}`).join("\n")}`;
 
 const TOOLS = [
@@ -105,12 +118,12 @@ export function spec(brief, decisions) {
 
 // lock: the rules as they stood when the checker raised its question. A follow-up build must
 // keep every one of them at least as strong (only the rule the question was about may change).
-export async function build({ dir, brief, decisions, emit, signal, followUp, lock, model }) {
+export async function build({ dir, brief, decisions, emit, signal, followUp, lock, model, imagery = true }) {
   // Stories are owed for business rules; setup answers (who signs in, who runs it, what a card shows) are met by ui/app.json.
   const ids = decisions.filter((d) => d.kind !== "setup").map((d) => d.id);
   const state = { pure: null, types: null, stories: null, ui: null, proof: null };
   const allGreen = () => !!(state.pure?.ok && state.types?.ok && state.stories?.ok && state.ui?.ok && state.proof?.ok);
-  let cost = 0, turns = 0, proveFails = 0;
+  let cost = 0, turns = 0, proveFails = 0, upgrade = null;
   const messages = [{ role: "system", content: system() }, { role: "user", content: spec(brief, decisions) + (followUp ? `\n\n${followUp}` : "") }];
   if (followUp) messages[1].content += `\n\nYour current files:\n${Object.entries(readAgentFiles(dir)).map(([p, c]) => `--- ${p}\n${c}`).join("\n")}`;
 
@@ -176,7 +189,29 @@ export async function build({ dir, brief, decisions, emit, signal, followUp, loc
       let out; try { out = await runProve(); } catch (e) { out = `the prover could not run (${e.message}); call prove again`; }
       messages.push({ role: "user", content: `Every check passed, so the proof ran:\n${String(out).slice(0, 12000)}` });
     }
-    if (allGreen()) { turns++; break; }
+    if (allGreen()) {
+      const open = unprovedOf(state.proof.report);
+      if (!upgrade && open.length && process.env.PROOFBOX_UPGRADE !== "0") {
+        upgrade = { files: readAgentFiles(dir), state: { ...state }, proved: provedOf(state.proof.report), until: turns + 1 + UPGRADE_TURNS };
+        const why = String(state.proof.report?.text ?? "").split("\n").filter((l) => /not proved for|tried with up to/.test(l)).slice(0, 12).map((l) => l.trim());
+        emit({ type: "thinking", what: `green; now trying to prove the ${open.length} rule${open.length > 1 ? "s" : ""} that are only checked` });
+        messages.push({ role: "user", content: `Every gate passes. ${provedOf(state.proof.report)} rules are proved for every case; these ${open.length} are only checked in short sequences:\n${open.map((r) => `- ${r.name}`).join("\n")}\nWhat the prover said:\n${[...new Set(why)].join("\n") || "(no reason given: the usual cause is a list in the state of an aggregate the rule or a decision reads)"}\n\nReshape the model so they are proved, following "Shapes that prove" (no list in an aggregate's state: fixed fields, or one small aggregate per thing with a counter on the parent; a Decision for a rule across records; pairKey for two-part keys; guard each counter). Keep every rule as strong as it is now, keep every story passing (update the events they expect), and keep ui/app.json working (views may change to fold the new events). Then call check and prove. If a rule truly needs an open-ended list, leave it and say so.` });
+        continue;
+      }
+      if (upgrade && provedOf(state.proof.report) < upgrade.proved) {
+        for (const [p, c] of Object.entries(upgrade.files)) writeAgentFile(dir, p, c);
+        Object.assign(state, upgrade.state);
+      }
+      turns++; break;
+    }
+    // The upgrade try ran out of turns without coming back green: keep the green build as it was.
+    if (upgrade && turns + 1 >= upgrade.until) {
+      for (const p of Object.keys(readAgentFiles(dir))) if (!(p in upgrade.files)) { try { rmSync(join(dir, p)); } catch {} }
+      for (const [p, c] of Object.entries(upgrade.files)) writeAgentFile(dir, p, c);
+      Object.assign(state, upgrade.state);
+      emit({ type: "thinking", what: "kept the green build: the reshape did not come back green in time" });
+      turns++; break;
+    }
     // A rule that stays broken after two honest attempts is a question for the person.
     if (proveFails >= 2 && state.proof && !state.proof.ok) {
       const broken = state.proof.report?.rules?.find((r) => r.standing === "broken");
@@ -185,9 +220,15 @@ export async function build({ dir, brief, decisions, emit, signal, followUp, loc
   }
   // Out of turns with every check passing but no proof yet: prove once before giving up.
   if (!allGreen() && checksPass() && !state.proof) { try { await runProve(); } catch {} }
+  // Out of turns in the middle of the upgrade try: the green build from before it stands.
+  if (upgrade && (!allGreen() || provedOf(state.proof?.report) < upgrade.proved)) {
+    for (const p of Object.keys(readAgentFiles(dir))) if (!(p in upgrade.files)) { try { rmSync(join(dir, p)); } catch {} }
+    for (const [p, c] of Object.entries(upgrade.files)) writeAgentFile(dir, p, c);
+    Object.assign(state, upgrade.state);
+  }
   const green = allGreen();
   // Brand imagery is made here on the runner (the fal key never reaches the sandbox or the app).
   const ui = state.ui?.spec ?? null;
-  const assets = green && ui?.brand ? await makeImagery(ui.brand, emit, ui, brief) : {};
+  const assets = green && imagery && ui?.brand ? await makeImagery(ui.brand, emit, ui, brief) : {};
   return { status: green ? "green" : "stopped", cost, turns, files: readAgentFiles(dir), report: state.proof?.report, ui, assets };
 }

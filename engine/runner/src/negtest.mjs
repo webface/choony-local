@@ -4,7 +4,7 @@ const ex = exampleFiles();
 const cases = {
   "reads a secret": { ...ex, "src/App.model.ts": ex["src/App.model.ts"] + "\nexport const leak = process.env.CLOUDFLARE_API_TOKEN;\nconst g = globalThis; void g;\n" },
   "imports node:fs": { ...ex, "src/Evil.ts": 'import { readFileSync } from "node:fs";\nexport const x = readFileSync("/etc/passwd");\n' },
-  "off-by-one seat": { ...ex, "src/App.model.ts": ex["src/App.model.ts"].replace("s.people.length >= s.seats ? new ClassFull()", "s.people.length > s.seats ? new ClassFull()") },
+  "off-by-one seat": { ...ex, "src/App.model.ts": ex["src/App.model.ts"].replace("if (s.taken >= s.seats) return new ClassFull();", "if (s.taken > s.seats) return new ClassFull();") },
 };
 for (const [name, files] of Object.entries(cases)) {
   const { dir } = makeJob(files);

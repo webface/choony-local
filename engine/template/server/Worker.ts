@@ -33,8 +33,9 @@ const prices = pricesOf((rules as any).ui);
 const viewAccess = viewAccessOf((rules as any).ui);
 // The person who built the app runs it: owner-only commands are refused from anyone else.
 const ownerCmds = ownerCmdsOf((rules as any).ui);
-// Roles: this server has no store for who holds which role yet, so role-gated commands and views are
-// open to the owner only (fails closed). Choony Local's preview keeps the team the owner assigns.
+// Roles: the owner assigns people to roles on the Team screen. Who holds which role lives in a
+// Cloudflare KV namespace that Alchemy declares and binds with this Worker (a local one under
+// alchemy dev). An app without roles declares no namespace.
 const ROLES = rolesOf((rules as any).ui), roleCmds = roleCmdsOf((rules as any).ui), myRoles = myRoleFieldsOf((rules as any).ui);
 const ownerEmail = String((rules as any).auth?.owner ?? "").trim().toLowerCase();
 const isOwner = (p: { email: string } | null) => !!p && !!ownerEmail && p.email.toLowerCase() === ownerEmail;
@@ -62,9 +63,15 @@ const json = (body: unknown, status = 200) => HttpServerResponse.jsonUnsafe(body
 
 export default class AppWorker extends Cloudflare.Worker<AppWorker>()(
   "AppWorker",
-  { main: import.meta.url },
+  // Pinned before 2026-11-17: from that date workerd makes new_module_registry the default and
+  // refuses it as an explicit flag, which this Alchemy beta still adds. Deploy and dev both broke.
+  { main: import.meta.url, compatibility: { date: "2026-11-16" } },
   Effect.gen(function* () {
     const api = yield* AppApi;
+    const teamKv = ROLES.length ? yield* Cloudflare.KV.ReadWriteNamespace(Cloudflare.KV.Namespace("Team")) : null;
+    const teamOf = (): Effect.Effect<Record<string, string[]>> =>
+      teamKv ? teamKv.get("team", "text").pipe(Effect.map((t) => { try { return t ? JSON.parse(t) : {}; } catch { return {}; } }), Effect.orElseSucceed(() => ({}))) as any : Effect.succeed({});
+    const heldBy = (email?: string) => Effect.map(teamOf(), (t) => (email ? (t[email.toLowerCase()] ?? []).filter((r) => ROLES.includes(r)) : []));
     // The model's services exist here at init; request handlers are given them.
     const services = yield* Effect.context<never>();
     return {
@@ -91,7 +98,7 @@ export default class AppWorker extends Cloudflare.Worker<AppWorker>()(
           if (!signIn || !auth) return json({ error: "sign-in is off" }, 404);
           if (url.pathname === "/auth/me") {
             const p = yield* Effect.promise(() => auth.person(request.cookies));
-            return json(p ? { signedIn: true, name: p.name, handle: p.handle, owner: isOwner(p) } : { signedIn: false });
+            return json(p ? { signedIn: true, name: p.name, handle: p.handle, owner: isOwner(p), roles: yield* heldBy(p.email) } : { signedIn: false });
           }
           if (url.pathname === "/auth/start" && request.method === "POST") {
             const body: any = yield* Effect.orElseSucceed(request.json, () => ({}));
@@ -107,6 +114,22 @@ export default class AppWorker extends Cloudflare.Worker<AppWorker>()(
             return HttpServerResponse.jsonUnsafe({ ok: true }, { headers: { "set-cookie": auth.signOut() } });
           return json({ error: "no such route" }, 404);
         }
+        // The team: only the owner reads or changes who holds which role; nobody can give themselves one.
+        if (url.pathname === "/api/team" && teamKv) {
+          const me = signIn && auth ? yield* Effect.promise(() => auth.person(request.cookies)) : null;
+          if (!me) return json({ ok: false, error: "sign_in" }, 401);
+          if (!isOwner(me)) return json({ ok: false, error: "owner_only" }, 403);
+          const team = yield* teamOf();
+          if (request.method === "POST") {
+            const b: any = yield* Effect.orElseSucceed(request.json, () => ({}));
+            const e = String(b?.email ?? "").trim().toLowerCase();
+            if (!/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(e)) return json({ ok: false, error: "bad_email" }, 400);
+            const rs = (Array.isArray(b?.roles) ? b.roles : []).filter((r: unknown) => typeof r === "string" && ROLES.includes(r));
+            if (rs.length) team[e] = rs; else delete team[e];
+            yield* Effect.orElseSucceed(teamKv.put("team", JSON.stringify(team)) as any, () => undefined);
+          }
+          return json({ ok: true, roles: ROLES, team: Object.entries(team).map(([email, roles]) => ({ email, roles })) });
+        }
         const a = url.pathname.match(/^\/assets\/([a-z]+)$/);
         if (a && assetFiles.has(a[1])) {
           const f = assetFiles.get(a[1])!;
@@ -120,7 +143,7 @@ export default class AppWorker extends Cloudflare.Worker<AppWorker>()(
             const state = yield* client[v[1]].get(decodeURIComponent(v[2]));
             // Lists marked owner, private or mine are not readable by everyone (and "mine" returns only your rows).
             const person = signIn && auth ? yield* Effect.promise(() => auth.person(request.cookies)) : null;
-            const r = viewFor(viewAccess.get(v[1]), state, person, isOwner(person));
+            const r = viewFor(viewAccess.get(v[1]), state, person, isOwner(person), yield* heldBy(person?.email));
             return r.status === 200 ? json({ ok: true, state: r.state }) : json({ ok: false, error: r.status === 401 ? "sign_in" : "owner_only" }, r.status);
           }).pipe(
             Effect.provide(services),
@@ -136,7 +159,7 @@ export default class AppWorker extends Cloudflare.Worker<AppWorker>()(
           if (signIn && !person) return json({ ok: false, error: "sign_in" }, 401);
           if (ownerCmds.has(pay[1]) && !isOwner(person)) return json({ ok: false, error: "owner_only" }, 403);
           const body: any = yield* Effect.orElseSucceed(request.json, () => ({}));
-          const rg = roleGate(pay[1], body, roleCmds, myRoles, [], isOwner(person), ROLES);
+          const rg = roleGate(pay[1], body, roleCmds, myRoles, yield* heldBy(person?.email), isOwner(person), ROLES);
           if (!rg.ok) return json({ ok: false, error: rg.error }, 403);
           const mine = { ...(person ? Object.fromEntries((meFields.get(pay[1]) ?? []).map((f) => [f, person.handle])) : {}), ...rg.fill };
           const ok = yield* Schema.decodeUnknownEffect(cmd)({ ...body, ...mine, _tag: pay[1] }).pipe(Effect.map(() => true), Effect.orElseSucceed(() => false));
@@ -209,7 +232,7 @@ export default class AppWorker extends Cloudflare.Worker<AppWorker>()(
           if (ownerCmds.has(m[1]) && !isOwner(person)) return json({ ok: false, error: "owner_only" }, 403);
           return yield* Effect.gen(function* () {
             const body: any = yield* request.json;
-            const rg = roleGate(m[1], body, roleCmds, myRoles, [], isOwner(person), ROLES);
+            const rg = roleGate(m[1], body, roleCmds, myRoles, yield* heldBy(person?.email), isOwner(person), ROLES);
           if (!rg.ok) return json({ ok: false, error: rg.error }, 403);
           const mine = { ...(person ? Object.fromEntries((meFields.get(m[1]) ?? []).map((f) => [f, person.handle])) : {}), ...rg.fill };
             const input = yield* Schema.decodeUnknownEffect(cmd)({ ...body, ...mine, _tag: m[1] });
@@ -241,5 +264,5 @@ export default class AppWorker extends Cloudflare.Worker<AppWorker>()(
         return HttpServerResponse.text("Not found", { status: 404 });
       }),
     };
-  }).pipe(Effect.provide(AppLive)),
+  }).pipe(Effect.provide(Layer.mergeAll(AppLive, Cloudflare.KV.ReadWriteNamespaceBinding))),
 ) {}

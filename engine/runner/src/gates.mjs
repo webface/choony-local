@@ -63,6 +63,14 @@ export function pure(dir) {
       if (n.type === "ImportExpression") problems.push(`${rel}: dynamic import() is not allowed`);
       if (n.type === "Identifier" && FORBIDDEN.has(n.name)) problems.push(`${rel}: uses "${n.name}", which a model may not touch`);
       if (n.type === "MetaProperty") problems.push(`${rel}: import.meta is not allowed`);
+      // The prover misreads a key built from text in keyOf (`${a}|${b}`, a + ":" + b): it then
+      // disagrees with the running code and proves nothing for that decision. Two keys that
+      // join to the same text are also an attack ("D|"+"E" is "D"+"|E"). Use an exported helper.
+      if (rel.startsWith("src/") && (n.type === "Property" || n.type === "ObjectProperty") && (n.key?.name ?? n.key?.value) === "keyOf" && n.value) {
+        let joined = false;
+        walk(n.value, (m) => { if (m.type === "TemplateLiteral" && m.expressions?.length) joined = true; if (m.type === "BinaryExpression" && m.operator === "+") joined = true; });
+        if (joined) problems.push(`${rel}: a keyOf joins text into a key. The prover cannot read it, and two different pairs can join to the same key ("D|" with "E", "D" with "|E"). Write an exported helper in the same file, export function pairKey(a: string, b: string): string { return JSON.stringify([a, b]); }, call it in keyOf, and store both parts in the record so the decision can check them.`);
+      }
     });
   }
   const uniq = [...new Set(problems)];

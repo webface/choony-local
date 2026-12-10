@@ -1,16 +1,21 @@
 import * as Domain from "@alchemy.run/domain";
 import * as Schema from "effect/Schema";
 
+// One seat per member per class: the seat's key is the pair. Never join text in keyOf.
+export function pairKey(a: string, b: string): string {
+  return JSON.stringify([a, b]);
+}
+
 // ---------- Rejections ----------
 export class ClassFullRejection extends Domain.Rejection("ClassFullRejection") {}
 export class BookingClosedAfterStart extends Domain.Rejection("BookingClosedAfterStart") {}
 export class LateCancellationRefused extends Domain.Rejection("LateCancellationRefused") {}
-export class OverlappingBookingRejected extends Domain.Rejection("OverlappingBookingRejected") {}
 export class UploadByNonMemberRejected extends Domain.Rejection("UploadByNonMemberRejected") {}
 export class AlreadyBooked extends Domain.Rejection("AlreadyBooked") {}
 export class ClassNotScheduled extends Domain.Rejection("ClassNotScheduled") {}
 export class AlreadyScheduled extends Domain.Rejection("AlreadyScheduled") {}
 export class InvalidTime extends Domain.Rejection("InvalidTime") {}
+export class TooManySeats extends Domain.Rejection("TooManySeats") {}
 export class NotBooked extends Domain.Rejection("NotBooked") {}
 
 // ---------- Class events and commands ----------
@@ -22,6 +27,8 @@ export class ClassScheduled extends Domain.Event("ClassScheduled", {
 }) {}
 export class SeatTaken extends Domain.Event("SeatTaken", { by: Schema.String }) {}
 export class SeatFreed extends Domain.Event("SeatFreed", { by: Schema.String }) {}
+export class SeatHeld extends Domain.Event("SeatHeld", { classId: Schema.String, by: Schema.String }) {}
+export class SeatLet extends Domain.Event("SeatLet", { by: Schema.String }) {}
 export class PhotoUploaded extends Domain.Event("PhotoUploaded", {
   by: Schema.String,
   file: Schema.String,
@@ -50,11 +57,7 @@ export class UploadPhoto extends Domain.Command("UploadPhoto", {
 }) {}
 
 // ---------- Member events ----------
-export class MemberSeated extends Domain.Event("MemberSeated", {
-  classId: Schema.String,
-  startsAt: Schema.Int,
-  endsAt: Schema.Int,
-}) {}
+export class MemberSeated extends Domain.Event("MemberSeated", { classId: Schema.String }) {}
 export class MemberReleased extends Domain.Event("MemberReleased", { classId: Schema.String }) {}
 
 // ---------- Booking commands (decisions) ----------
@@ -65,13 +68,13 @@ export class BookSeat extends Domain.Command("BookSeat", {
     by: Schema.String.check(Schema.isMinLength(1), Schema.isMaxLength(60)),
     at: Schema.Int.check(Schema.isGreaterThanOrEqualTo(0)),
   },
-  events: [SeatTaken, MemberSeated],
+  events: [SeatTaken, SeatHeld, MemberSeated],
   rejects: [
     ClassNotScheduled,
     BookingClosedAfterStart,
     AlreadyBooked,
     ClassFullRejection,
-    OverlappingBookingRejected,
+    TooManySeats,
   ],
 }) {}
 
@@ -81,12 +84,13 @@ export class CancelSeat extends Domain.Command("CancelSeat", {
     by: Schema.String.check(Schema.isMinLength(1), Schema.isMaxLength(60)),
     at: Schema.Int.check(Schema.isGreaterThanOrEqualTo(0)),
   },
-  events: [SeatFreed, MemberReleased],
+  events: [SeatFreed, SeatLet, MemberReleased],
   rejects: [ClassNotScheduled, LateCancellationRefused, NotBooked],
 }) {}
 
 // ---------- Aggregates ----------
-const Holders = Schema.Array(Schema.String).check(Schema.isMaxLength(8));
+// The class holds a count of seats taken, not a list of people: its rules are then proved for every case.
+const SEATS = 8;
 
 const ClassState = Schema.Union([
   Schema.TaggedStruct("Draft", {}),
@@ -95,7 +99,7 @@ const ClassState = Schema.Union([
     startsAt: Schema.Int,
     endsAt: Schema.Int,
     cover: Schema.String,
-    holders: Holders,
+    taken: Schema.Int,
   }),
 ]);
 
@@ -103,12 +107,11 @@ export class ClassSession extends Domain.Aggregate("ClassSession", {
   id: Schema.String,
   state: ClassState,
   initial: { _tag: "Draft" },
-  commands: [ScheduleClass, UploadPhoto],
+  commands: [ScheduleClass],
   events: [SeatTaken, SeatFreed, PhotoUploaded],
   keyOf: (cmd) => cmd.classId,
   invariants: {
-    NeverOverbooked: (s) => s._tag !== "Open" || s.holders.length <= 8,
-    NobodyTwice: (s) => s._tag !== "Open" || new Set(s.holders).size === s.holders.length,
+    NeverOverbooked: (s) => s._tag !== "Open" || (s.taken >= 0 && s.taken <= SEATS),
   },
   decide: {
     ScheduleClass: (s, cmd) =>
@@ -124,12 +127,6 @@ export class ClassSession extends Domain.Aggregate("ClassSession", {
                 cover: cmd.cover,
               }),
             ],
-    UploadPhoto: (s, cmd) =>
-      s._tag !== "Open"
-        ? new ClassNotScheduled()
-        : !s.holders.includes(cmd.by)
-          ? new UploadByNonMemberRejected()
-          : [new PhotoUploaded({ by: cmd.by, file: cmd.file })],
   },
   evolve: {
     ClassScheduled: (_, e) => ({
@@ -138,83 +135,99 @@ export class ClassSession extends Domain.Aggregate("ClassSession", {
       startsAt: e.startsAt,
       endsAt: e.endsAt,
       cover: e.cover,
-      holders: [] as ReadonlyArray<string>,
+      taken: 0,
     }),
-    SeatTaken: (s, e) => (s._tag === "Open" ? { ...s, holders: [...s.holders, e.by] } : s),
-    SeatFreed: (s, e) =>
-      s._tag === "Open" ? { ...s, holders: s.holders.filter((h) => h !== e.by) } : s,
+    SeatTaken: (s) => (s._tag === "Open" ? { ...s, taken: s.taken + 1 } : s),
+    SeatFreed: (s) => (s._tag === "Open" ? { ...s, taken: s.taken - 1 } : s),
     PhotoUploaded: (s) => s,
   },
 }) {}
 
-const SeatRow = Schema.Struct({
-  classId: Schema.String,
-  startsAt: Schema.Int,
-  endsAt: Schema.Int,
-});
-type SeatRowT = typeof SeatRow.Type;
+// One record per member per class: "nobody books twice" is its key.
+export class Seat extends Domain.Aggregate("Seat", {
+  id: Schema.String,
+  state: Schema.Union([
+    Schema.TaggedStruct("Free", {}),
+    Schema.TaggedStruct("Held", { classId: Schema.String, by: Schema.String }),
+  ]),
+  initial: { _tag: "Free" },
+  events: [SeatHeld, SeatLet],
+  evolve: {
+    SeatHeld: (_, e) => ({ _tag: "Held" as const, classId: e.classId, by: e.by }),
+    SeatLet: () => ({ _tag: "Free" as const }),
+  },
+}) {}
 
+// A member's seats across classes, as a count: "at most 3 seats at once" is a rule on it.
+const MAX_SEATS = 3;
 export class MemberSeats extends Domain.Aggregate("MemberSeats", {
   id: Schema.String,
-  state: Schema.Struct({ seats: Schema.Array(SeatRow).check(Schema.isMaxLength(10)) }),
-  initial: { seats: [] },
+  state: Schema.Struct({ held: Schema.Int }),
+  initial: { held: 0 },
   events: [MemberSeated, MemberReleased],
   invariants: {
-    OneSeatPerClass: (s) =>
-      s.seats.every((a: SeatRowT) =>
-        s.seats.every((b: SeatRowT) => a === b || a.classId !== b.classId),
-      ),
-    NoOverlappingSeats: (s) =>
-      s.seats.every((a: SeatRowT) =>
-        s.seats.every(
-          (b: SeatRowT) => a.classId === b.classId || a.endsAt <= b.startsAt || b.endsAt <= a.startsAt,
-        ),
-      ),
+    AtMostThreeSeats: (s) => s.held >= 0 && s.held <= MAX_SEATS,
   },
   evolve: {
-    MemberSeated: (s, e) => ({
-      seats: [...s.seats, { classId: e.classId, startsAt: e.startsAt, endsAt: e.endsAt }],
-    }),
-    MemberReleased: (s, e) => ({
-      seats: s.seats.filter((x: SeatRowT) => x.classId !== e.classId),
-    }),
+    MemberSeated: (s) => ({ held: s.held + 1 }),
+    MemberReleased: (s) => ({ held: s.held - 1 }),
   },
 }) {}
 
 // ---------- Booking decisions ----------
 export class Booking extends Domain.Decision(BookSeat, {
-  reads: { classSession: ClassSession, member: MemberSeats },
-  keyOf: (cmd) => ({ classSession: cmd.classId, member: cmd.by }),
-  decide: ({ classSession, member }, cmd) => {
+  reads: { classSession: ClassSession, seat: Seat, member: MemberSeats },
+  keyOf: (cmd) => ({ classSession: cmd.classId, seat: pairKey(cmd.classId, cmd.by), member: cmd.by }),
+  decide: ({ classSession, seat, member }, cmd) => {
     const s = classSession.state;
     const now = cmd.at;
     if (s._tag !== "Open") return new ClassNotScheduled();
     if (now >= s.startsAt) return new BookingClosedAfterStart();
-    if (s.holders.includes(cmd.by)) return new AlreadyBooked();
-    if (s.holders.length >= 8) return new ClassFullRejection();
-    if (member.state.seats.some((x: SeatRowT) => x.startsAt < s.endsAt && s.startsAt < x.endsAt))
-      return new OverlappingBookingRejected();
+    if (seat.state._tag === "Held") return new AlreadyBooked();
+    if (s.taken >= SEATS) return new ClassFullRejection();
+    if (member.state.held >= MAX_SEATS) return new TooManySeats();
     return [
       classSession.record(new SeatTaken({ by: cmd.by })),
-      member.record(new MemberSeated({ classId: cmd.classId, startsAt: s.startsAt, endsAt: s.endsAt })),
+      seat.record(new SeatHeld({ classId: cmd.classId, by: cmd.by })),
+      member.record(new MemberSeated({ classId: cmd.classId })),
     ];
+  },
+  transitions: {
+    ABookingTakesExactlyOneSeat: ({ before, after, events }) =>
+      events.length === 0 || before.classSession._tag !== "Open" || after.classSession._tag !== "Open" ||
+      after.classSession.taken === before.classSession.taken + 1,
   },
 }) {}
 
 export class Releasing extends Domain.Decision(CancelSeat, {
-  reads: { classSession: ClassSession, member: MemberSeats },
-  keyOf: (cmd) => ({ classSession: cmd.classId, member: cmd.by }),
-  decide: ({ classSession, member }, cmd) => {
+  reads: { classSession: ClassSession, seat: Seat, member: MemberSeats },
+  keyOf: (cmd) => ({ classSession: cmd.classId, seat: pairKey(cmd.classId, cmd.by), member: cmd.by }),
+  decide: ({ classSession, seat, member }, cmd) => {
     const s = classSession.state;
     const now = cmd.at;
     if (s._tag !== "Open") return new ClassNotScheduled();
     if (now >= s.startsAt) return new LateCancellationRefused();
-    if (!s.holders.includes(cmd.by)) return new NotBooked();
+    // Check the stored parts, not only the key, and never let the count go below zero.
+    if (seat.state._tag !== "Held" || seat.state.classId !== cmd.classId || seat.state.by !== cmd.by || s.taken <= 0 || member.state.held <= 0)
+      return new NotBooked();
     return [
       classSession.record(new SeatFreed({ by: cmd.by })),
+      seat.record(new SeatLet({ by: cmd.by })),
       member.record(new MemberReleased({ classId: cmd.classId })),
     ];
   },
+}) {}
+
+// Only someone holding a seat in the class may add its photos: the seat says so.
+export class Uploading extends Domain.Decision(UploadPhoto, {
+  reads: { classSession: ClassSession, seat: Seat },
+  keyOf: (cmd) => ({ classSession: cmd.classId, seat: pairKey(cmd.classId, cmd.by) }),
+  decide: ({ classSession, seat }, cmd) =>
+    classSession.state._tag !== "Open"
+      ? new ClassNotScheduled()
+      : seat.state._tag !== "Held" || seat.state.classId !== cmd.classId || seat.state.by !== cmd.by
+        ? new UploadByNonMemberRejected()
+        : [classSession.record(new PhotoUploaded({ by: cmd.by, file: cmd.file }))],
 }) {}
 
 // ---------- Directory views ----------
@@ -280,11 +293,11 @@ export class Photos extends Domain.View("Photos", {
 }) {}
 
 export class App extends Domain.Model("App", {
-  aggregates: [ClassSession, MemberSeats],
-  decisions: [Booking, Releasing],
+  aggregates: [ClassSession, Seat, MemberSeats],
+  decisions: [Booking, Releasing, Uploading],
   views: [Classes, Photos],
   sometimes: {
     AMemberCanBook: (app) =>
-      app.ClassSession.some((c) => c.state._tag === "Open" && c.state.holders.length >= 1),
+      app.ClassSession.some((c) => c.state._tag === "Open" && c.state.taken >= 1),
   },
 }) {}
