@@ -80,7 +80,7 @@ const DEFAULTS = {
   images: { provider: "off", falKey: "" },
   owner: { email: "" },
   deploy: { provider: "off", accountId: "", apiToken: "" },
-  domains: { provider: "off", apiToken: "", maxPrice: 25, autoRenew: false, ready: false },
+  domains: { provider: "off", apiToken: "", maxPrice: 25, autoRenew: false, ready: false, appBase: "" },
   email: { provider: "off", resendKey: "", from: "" },
   payments: { provider: "off", stripeKey: "", currency: "usd", tax: false, shipping: "" },
   done: false,
@@ -149,7 +149,7 @@ export function publicView() {
 export function update(change) {
   const cur = merge(structuredClone(DEFAULTS), readFile());
   const allowed = new Set(["model.sameForBoth", "model.build.preset", "model.build.url", "model.build.model", "model.build.flavor", "model.interview.preset", "model.interview.url", "model.interview.model", "model.interview.flavor",
-    "images.provider", "owner.email", "deploy.provider", "deploy.accountId", "domains.provider", "domains.maxPrice", "domains.autoRenew", "domains.ready", "email.provider", "email.from", "payments.provider", "payments.currency", "payments.tax", "payments.shipping", "done", ...SECRET_PATHS]);
+    "images.provider", "owner.email", "deploy.provider", "deploy.accountId", "domains.provider", "domains.maxPrice", "domains.autoRenew", "domains.ready", "domains.appBase", "email.provider", "email.from", "payments.provider", "payments.currency", "payments.tax", "payments.shipping", "done", ...SECRET_PATHS]);
   const flat = (o, pre = "") => Object.entries(o ?? {}).flatMap(([k, v]) => (v && typeof v === "object" && !Array.isArray(v) ? flat(v, pre + k + ".") : [[pre + k, v]]));
   for (const [p, v] of flat(change)) {
     if (!allowed.has(p)) continue;
@@ -168,6 +168,7 @@ function validate(s) {
   if (s.owner?.email && !/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(s.owner.email)) return "the owner email does not look like an email";
   if (s.deploy?.accountId && !/^[a-f0-9]{32}$/.test(s.deploy.accountId)) return "a Cloudflare account ID is 32 letters and digits (0-9, a-f)";
   if (s.domains?.maxPrice != null && !(Number.isFinite(s.domains.maxPrice) && s.domains.maxPrice >= 1 && s.domains.maxPrice <= 500)) return "the yearly price cap is a number from 1 to 500";
+  if (s.domains?.appBase && !/^(?=.{4,200}$)([a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?\.)+[a-z]{2,63}$/.test(s.domains.appBase)) return "the domain for new apps should look like example.com";
   if (s.domains?.apiToken && !/^[A-Za-z0-9_-]{30,}$/.test(s.domains.apiToken)) return "that does not look like a Cloudflare API token";
   if (s.payments?.stripeKey && !/^(sk|rk)_(test|live)_[A-Za-z0-9]{20,}$/.test(s.payments.stripeKey)) return "that is not a Stripe secret or restricted key (sk_… or rk_…)";
   if (s.email?.provider && !["off", "cloudflare", "resend"].includes(s.email.provider)) return "email is off, cloudflare or resend";

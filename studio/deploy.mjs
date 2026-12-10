@@ -135,8 +135,19 @@ export async function deploy(p, s, { stage, emit = () => {} } = {}) {
     ok = st === 200 ? ok + 1 : 0; live = ok >= 3;
     if (!live) await new Promise((res) => setTimeout(res, 1500));
   }
+  // An address on the owner's own domain (Settings → Domains → "Domain for new apps"): name.domain.
+  let domain = appSecrets(p.id).domain?.hostname ?? null;
+  const base = String(s.domains?.appBase ?? "").toLowerCase();
+  if (!domain && base) {
+    const slug = String(p.ui?.brand?.name ?? p.id).toLowerCase().normalize("NFKD").replace(/[^a-z0-9]+/g, "-").replace(/^-+|-+$/g, "").slice(0, 40) || "app";
+    emit({ type: "thinking", what: `giving it an address on ${base}` });
+    for (const name of [slug, `${slug}-2`, `${slug}-3`, `${slug}-${p.id.slice(0, 4)}`]) {
+      try { domain = (await attachDomain(p, s, `${name}.${base}`)).hostname; break; }
+      catch (e) { if (!/already/.test(e.message)) { emit({ type: "log", line: `address on ${base} skipped: ${e.message}` }); break; } }
+    }
+  }
   emit({ type: "thinking", what: "" });
-  return { url, stage, live, at: Date.now(), features: n, mode: n.payments ? (/_live_/.test(s.payments.stripeKey) ? "live" : "test") : null };
+  return { url, stage, live, domain, at: Date.now(), features: n, mode: n.payments ? (/_live_/.test(s.payments.stripeKey) ? "live" : "test") : null };
 }
 
 export async function undeploy(p, s, { emit = () => {} } = {}) {
