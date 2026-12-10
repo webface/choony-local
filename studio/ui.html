@@ -76,7 +76,7 @@ iframe{width:100%;height:min(640px,72vh);border:1px solid var(--line);border-rad
  header{flex-wrap:wrap;padding:12px 16px;gap:10px}.chips{margin-left:0;flex-wrap:wrap;width:100%}
  #app{grid-template-columns:1fr;min-height:0}
  aside{border-right:0;border-bottom:1px solid var(--line);flex-direction:row;overflow-x:auto;padding:10px 16px;-webkit-overflow-scrolling:touch}
- aside>*{flex:none}.proj{max-width:240px}
+ aside>*{flex:none}#plist{display:flex;gap:6px}.proj{max-width:220px;flex:none}.new{padding:10px 14px}
  main{padding:18px 16px}
  .grid{grid-template-columns:1fr}.gates{grid-template-columns:repeat(3,1fr)}.stats{grid-template-columns:repeat(2,1fr)}
  .steps{flex-wrap:wrap}.step{flex:1 1 40%}
@@ -91,6 +91,50 @@ iframe{width:100%;height:min(640px,72vh);border:1px solid var(--line);border-rad
 .gate span{display:-webkit-box;-webkit-line-clamp:3;-webkit-box-orient:vertical;overflow:hidden}
 iframe.phone{height:min(680px,80vh)}.live{margin:8px 0 12px}
 .speed{font:500 12px/1 ui-monospace,monospace;padding:7px 10px;border-radius:999px;background:#ffffff10;white-space:nowrap}.speed b{font-size:15px}.speed span{opacity:.65;margin-left:4px}.speed.live b{color:#90f030}@media(max-width:900px){.speed{order:3}}
+
+/* landing */
+.hero{position:relative;padding:8px 0 4px}
+.hero .kick{display:inline-flex;gap:8px;align-items:center;font:600 12px ui-monospace,Menlo,monospace;color:var(--lime);border:1px solid #3d6b1e;border-radius:999px;padding:5px 11px;margin-bottom:16px}
+.hero h1{font-size:clamp(34px,5vw,56px);line-height:1.02;letter-spacing:-.035em;margin:0 0 14px;max-width:900px}
+.hero h1 em{font-style:normal;color:var(--lime)}
+.hero .lead{font-size:18px;max-width:760px}
+.ask{margin-top:22px;background:var(--navy2);border:1px solid var(--line);border-radius:20px;padding:14px}
+.ask textarea{background:transparent;border:0;min-height:86px;padding:6px 8px}
+.ask textarea:focus{outline:0}.ask:focus-within{border-color:var(--lime)}
+.proofbar{display:grid;grid-template-columns:repeat(4,1fr);gap:10px;margin:26px 0 6px}
+.pb{background:linear-gradient(180deg,#1f1a3d,#18142f);border:1px solid var(--line);border-radius:16px;padding:14px 16px}
+.pb b{display:block;font-size:30px;letter-spacing:-.03em;line-height:1.1}.pb b small{font-size:16px;color:var(--dim);font-weight:600}
+.pb span{color:var(--dim);font-size:13px}
+.caps{display:grid;grid-template-columns:repeat(3,1fr);gap:12px}
+.cap{display:flex;flex-direction:column;gap:8px;background:var(--navy2);border:1px solid var(--line);border-radius:18px;padding:18px;min-width:0}
+.cap .ic{width:38px;height:38px;border-radius:11px;display:grid;place-items:center;font-size:19px;background:#90f03018;border:1px solid #3d6b1e}
+.cap h3{margin:4px 0 0;font-size:18px;letter-spacing:-.01em}
+.cap p{margin:0;color:var(--dim);font-size:14px}
+.cap .ev{font-size:13px;color:#cfe9b3;border-left:3px solid var(--lime);padding-left:10px}
+.cap .ft{margin-top:auto;display:flex;gap:8px;flex-wrap:wrap;padding-top:6px}
+.cap .ft button{font-size:13px;padding:7px 11px}
+.gal{display:grid;grid-template-columns:repeat(auto-fill,minmax(300px,1fr));gap:14px}
+.app{background:var(--navy2);border:1px solid var(--line);border-radius:20px;overflow:hidden;display:flex;flex-direction:column;min-width:0}
+.app .img{aspect-ratio:16/8;background:#0d0b1c center/cover no-repeat;position:relative}
+.app .img:after{content:"";position:absolute;inset:0;background:linear-gradient(180deg,transparent 45%,#1d1938)}
+.app .acc{position:absolute;left:16px;bottom:12px;z-index:1;display:flex;gap:8px;align-items:center;font-weight:800;font-size:19px;letter-spacing:-.01em;text-shadow:0 1px 8px #000a}
+.app .acc i{width:12px;height:12px;border-radius:4px;flex:none}
+.app .body{padding:12px 16px 16px;display:flex;flex-direction:column;gap:9px;flex:1}
+.app .tl{color:var(--dim);font-size:14px;margin:0}
+.tags{display:flex;gap:6px;flex-wrap:wrap}
+.tg{font-size:11.5px;font-weight:600;border-radius:999px;padding:3px 9px;background:var(--navy3);border:1px solid var(--line);color:#d8d3ff}
+.score{display:flex;gap:14px;align-items:baseline;font-size:13px;color:var(--dim)}
+.score b{font-size:20px;color:var(--lime);letter-spacing:-.02em}.score b.part{color:var(--amber)}
+.app .open{font-size:12.5px;color:var(--amber)}
+.app .ft{margin-top:auto;display:flex;gap:8px;padding-top:4px}
+.app .ft .btn{font-size:13px;padding:8px 12px}
+.how{display:grid;grid-template-columns:repeat(4,1fr);gap:10px;counter-reset:h}
+.how div{background:var(--navy2);border:1px solid var(--line);border-radius:16px;padding:14px 16px;font-size:14px;color:var(--dim)}
+.how b{display:block;color:var(--ink);font-size:15px;margin-bottom:4px}
+.how b:before{counter-increment:h;content:counter(h);display:inline-grid;place-items:center;width:22px;height:22px;border-radius:7px;background:var(--lime);color:var(--navy);font-size:12px;margin-right:8px}
+@media (max-width:1100px){.caps{grid-template-columns:repeat(2,1fr)}}
+@media (max-width:900px){.proofbar,.how{grid-template-columns:repeat(2,1fr)}}
+@media (max-width:560px){.caps{grid-template-columns:1fr}.hero .lead{font-size:16px}.pb b{font-size:24px}}
 </style></head><body>
 <header><div class="logo"><i>C</i>Choony <span>Local</span></div><div class="tag">Describe an app. Qwen4 builds it on your own hardware. A checker tries to break its rules before you can use it.</div>
 <div class="chips" id="health"></div><div class="speed" id="speed" hidden></div></header>
@@ -103,17 +147,54 @@ const EX=["A booking page for a pottery studio: 6 wheels per session, members us
 async function health(){try{const h=await api("/api/health");$("#health").innerHTML=[[`Qwen4 · ${h.engine||"local"}`,h.modelServer],["Sandbox",h.docker&&h.image],["Alchemy",h.template],["Images (fal)",h.images]].map(([n,ok])=>`<span class="chip ${ok?"ok":"bad"}">${ok?"●":"○"} ${n}</span>`).join("")+`<span class="chip ok">${h.images?"$0 model · images via fal":"$0 · offline"}</span>`}catch{}}
 async function speedTick(){try{const s=await api("/api/speed"),el=$("#speed");if(s.tps==null&&!s.best){el.hidden=true;return}el.hidden=false;el.innerHTML=`<b>${s.tps??0}</b> tok/s <span>${s.writing?`${s.writing} writing`:"idle"} · ${esc(s.engine)}${s.best?` · peak ${s.best}`:""}</span>`;el.classList.toggle("live",!!s.writing)}catch{}}
 setInterval(speedTick,4000);
-async function plist(){const ps=await api("/api/projects");$("#plist").innerHTML=ps.length?ps.map(p=>`<button class="proj ${p.id===cur?"on":""}" data-id="${p.id}"><b>${esc(p.title||p.brief)}</b><small><span class="dot ${p.status}"></span>${esc(p.status)}${p.stats?.turns?` · ${p.stats.turns} turns`:""}</small></button>`).join(""):`<p class="empty">No apps yet.</p>`;
+async function plist(){const ps=await api("/api/projects");$("#plist").innerHTML=ps.length?ps.map(p=>`<button class="proj ${p.id===cur?"on":""}" data-id="${p.id}"><b>${esc(p.title||p.brief)}</b><small><span class="dot ${p.status}"></span>${esc(p.status)}${p.stats?.turns?` · <span title="Totals across every build of this app">${p.stats.builds>1?`${p.stats.builds} builds, `:""}${p.stats.turns} turns</span>`:""}</small></button>`).join(""):`<p class="empty">No apps yet.</p>`;
  document.querySelectorAll(".proj").forEach(b=>b.onclick=()=>open(b.dataset.id))}
-function home(){cur=null;es?.close();clearInterval(timer);plist();
- $("#main").innerHTML=`<h1>What should the app do?</h1><p class="lead">One or two sentences. Name the limits that matter: how many fit, who can do what, what must never happen. Qwen4 will ask about the cases you didn't think of.</p>
- <textarea id="brief" placeholder="A booking page for…"></textarea>
- <div class="row">${EX.map((e,i)=>`<button class="ex" data-i="${i}">${esc(e.split(":")[0])}</button>`).join("")}</div>
- <div class="row"><button class="btn main" id="go">Start the interview</button><button class="btn" id="auto">Build it with the recommended answers</button></div>
- <p class="note">Runs entirely on this computer: the model (Qwen4-35B-A3B), the interview, the build and the checks. AI-written code only ever runs inside a sealed container with no network.</p>`;
- document.querySelectorAll(".ex").forEach(b=>b.onclick=()=>{$("#brief").value=EX[b.dataset.i]});
+// Capabilities the platform has shown end to end. Each names the app that proves it and a brief to start from.
+const CAPS=[
+ {ic:"💸",t:"Money that can't go missing",p:"Wallets, escrow and ledgers. Balances never go below zero, escrow releases once, and every cent has an entry.",app:"59d7504d",also:"db2128c7",
+  brief:"A neighbourhood marketplace where the buyer's money is held until they confirm the item arrived; only the buyer can release it, a refund goes back once, and nobody can buy their own item."},
+ {ic:"🗝️",t:"Roles and sign-off chains",p:"The owner hands out roles. Each role sees only its own lists and buttons, and nobody can give themselves a role.",app:"54b720ce",
+  brief:"Purchase requests for a small company: a Manager approves anything under $500, a Director anything above, Finance marks approved requests paid, and nobody approves their own request."},
+ {ic:"⚡",t:"Holds under a rush",p:"Limits stay true when everyone clicks at once: stock, seats and spots are never oversold.",app:"0e448067",
+  brief:"A food bank where partner agencies reserve stock for pickup; a reservation can't exceed what's on the shelf, recalled stock can't be reserved, and staff confirm each pickup."},
+ {ic:"📅",t:"Bookings and rentals by the day",p:"Prices are worked out on the server from the dates: a 30-day hire costs exactly 30 days.",app:"1491deed",brief:EX[1]},
+ {ic:"🎟️",t:"Capacity, passes and credits",p:"Credits leave when you book and come back when you cancel. A session never holds more people than it fits.",app:"46a67e52",brief:EX[0]},
+ {ic:"🔒",t:"Private by default",p:"Children's records, requests and payments are shown only to the people they belong to and the owner.",app:"85d89bbb",brief:EX[3]}];
+async function home(){cur=null;es?.close();clearInterval(timer);plist();
+ $("#main").innerHTML=`<section class="hero"><span class="kick">● Qwen4 on your own hardware · Alchemy domain models · proof before launch</span>
+ <h1>Describe the app. <em>It has to prove its rules</em> before anyone signs in.</h1>
+ <p class="lead">Write one or two sentences. Qwen4 interviews you about the cases you didn't think of, writes the app as an Alchemy domain model, and a prover tries every way to break each rule. Nothing goes live until every rule holds.</p>
+ <div class="ask"><textarea id="brief" placeholder="A booking page for… · name the limits that matter: how many fit, who can do what, what must never happen"></textarea>
+ <div class="row" style="margin-top:4px">${EX.map((e,i)=>`<button class="ex" data-i="${i}">${esc(e.split(/[:;,]/)[0].replace(/^(A|An) /,"").replace(/^./,c=>c.toUpperCase()))}</button>`).join("")}</div>
+ <div class="row"><button class="btn main" id="go">Start the interview</button><button class="btn" id="auto">Build it with the recommended answers</button></div></div>
+ <div class="proofbar" id="pbar"></div></section>
+ <h2>What it can build</h2><div class="caps" id="caps"></div>
+ <h2>Built and attacked here <span class="note" style="text-transform:none;letter-spacing:0;font-weight:400">· every app below was written by Qwen4 on this machine, then attacked by a script that tries to cheat it</span></h2><div class="gal" id="gal"><p class="empty">Loading…</p></div>
+ <h2>How a build works</h2><div class="how"><div><b>Interview</b>Qwen4 asks about the edge cases (refunds, ties, who may cancel) and turns each answer into a rule.</div><div><b>Domain model</b>It writes the rules as an Alchemy domain model, plus stories and screens, in a sealed container with no network.</div><div><b>Five gates</b>Pure, types, stories, screens, proof. A broken rule comes back to you as a question, not a bug.</div><div><b>Attacked, then live</b>Sign-ins, roles and test payments work from the first run. Then the attack script tries to cheat it.</div></div>
+ <p class="note">Runs on this computer and your own model server. AI-written code only ever runs inside a sealed container with no network.</p>`;
+ document.querySelectorAll(".ex").forEach(b=>b.onclick=()=>{$("#brief").value=EX[b.dataset.i];$("#brief").focus()});
  const start=async auto=>{try{const p=await api("/api/projects",{brief:$("#brief").value,auto});open(p.id)}catch(e){alert(e.message)}};
- $("#go").onclick=()=>start(false);$("#auto").onclick=()=>start(true)}
+ $("#go").onclick=()=>start(false);$("#auto").onclick=()=>start(true);
+ let S;try{S=await api("/api/showcase")}catch{S={apps:[]}}if(cur)return;
+ const A=S.apps,by=Object.fromEntries(A.map(a=>[a.id,a])),sum=(f)=>A.reduce((n,a)=>n+(f(a)||0),0);
+ const ap=sum(a=>a.attacks?.pass),at=sum(a=>a.attacks?.total),rt=sum(a=>a.rules.total),rp=sum(a=>a.rules.proved),races=sum(a=>a.attacks?.races);
+ $("#pbar").innerHTML=A.length?`<div class="pb"><b>${A.length}</b><span>apps built and green on this machine</span></div>
+  <div class="pb"><b>${rt}</b><span>rules held · ${rp} proved by a solver for every case</span></div>
+  <div class="pb"><b>${ap}<small>/${at}</small></b><span>cheating attempts refused${races?` · incl. ${races} rush test${races>1?"s":""}`:""}</span></div>
+  <div class="pb"><b>$0</b><span>model cost · every build ran locally</span></div>`:"";
+ $("#caps").innerHTML=CAPS.map((c,i)=>{const a=by[c.app],b=by[c.also];return `<div class="cap"><div class="ic">${c.ic}</div><h3>${esc(c.t)}</h3><p>${esc(c.p)}</p>
+  ${a?`<div class="ev">Shown in <b>${esc(a.title)}</b>${b?` and <b>${esc(b.title)}</b>`:""}${a.attacks?` · ${a.attacks.pass}/${a.attacks.total} attacks held`:""}</div>`:""}
+  <div class="ft"><button class="btn main" data-cap="${i}">Start from this</button>${a?`<button class="btn" data-open="${a.id}">See ${esc(a.title.split(" ").slice(0,2).join(" "))}</button>`:""}</div></div>`}).join("");
+ const ord=["54b720ce","59d7504d","0e448067","1491deed","db2128c7","85d89bbb"],rank=a=>{const k=ord.indexOf(a.id);return k<0?99:k};
+ $("#gal").innerHTML=A.length?[...A].sort((x,y)=>rank(x)-rank(y)).map(a=>{const k=a.attacks,full=k&&k.pass===k.total;
+  const tags=[...(a.roles.length?[`Roles · ${a.roles.join(", ")}`]:[]),...(a.paid?["Payments (test mode)"]:[]),...(a.private?["Private data"]:[]),...(k?.races?["Rush-tested"]:[]),`${a.decisions} decisions`];
+  return `<div class="app"><div class="img" style="${a.hero?`background-image:url(${a.hero})`:`background:${esc(a.accent)}`}"><div class="acc"><i style="background:${esc(a.accent)}"></i>${esc(a.title)}</div></div>
+  <div class="body"><p class="tl">${esc(a.tagline||a.brief)}</p><div class="tags">${tags.map(t=>`<span class="tg">${esc(t)}</span>`).join("")}</div>
+  <div class="score">${k?`<span><b class="${full?"":"part"}">${k.pass}/${k.total}</b> attacks held</span>`:`<span>not attacked yet</span>`}<span><b style="color:var(--ink)">${a.rules.total}</b> rules${a.rules.proved?` · ${a.rules.proved} proved`:""}</span></div>
+  ${k&&k.fails.length?`<div class="open">Open: ${esc(k.fails[0])}</div>`:""}
+  <div class="ft">${a.preview?`<a class="btn main" href="${a.preview}" target="_blank">Open app ↗</a>`:""}<button class="btn" data-open="${a.id}">How it was built</button></div></div></div>`}).join(""):`<p class="empty">No green apps yet. Describe one above.</p>`;
+ document.querySelectorAll("[data-open]").forEach(b=>b.onclick=()=>open(b.dataset.open));
+ document.querySelectorAll("[data-cap]").forEach(b=>b.onclick=()=>{$("#brief").value=CAPS[b.dataset.cap].brief;window.scrollTo({top:0,behavior:"smooth"});$("#brief").focus({preventScroll:true})})}
 async function open(id){cur=id;if(location.hash.slice(1)!==id)history.replaceState(null,"","#"+id);es?.close();gates={};plist();P=await api("/api/p/"+id);render();
  es=new EventSource(`/api/p/${id}/events`);let qq=Promise.resolve();es.onmessage=m=>{const ev=JSON.parse(m.data);qq=qq.then(()=>onEv(ev)).catch(()=>{})}}
 function stepState(){const s=P.status;const order=["interview","building","checked","live"];

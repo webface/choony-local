@@ -186,6 +186,22 @@ http.createServer(async (req, res) => {
       return send(res, 200, { model: MODEL, apps: list().map((p) => ({ ...summary(p), rules: (p.report?.rules ?? []).map((r) => ({ name: r.name, standing: r.standing })), decisions: p.decisions.map((d) => ({ q: d.question, a: d.answer.split(":")[0], rule: d.always ?? d.story, kind: d.kind })), attack: atk(p.id) })),
         baseline: JSON.parse(fs.readFileSync(path.join(ROOT, "studio/baseline.json"), "utf8")) });
     }
+    if (url.pathname === "/api/showcase") {
+      // The landing gallery: what each green app proves, from its own proof report and its saved attack run.
+      const atk = (id) => { const f = path.join(DATA, "attacks", id + ".json"); return fs.existsSync(f) ? JSON.parse(fs.readFileSync(f, "utf8")) : null; };
+      const apps = list().filter((p) => p.status === "green").map((p) => {
+        const a = atk(p.id), steps = a?.steps ?? [], races = a?.races ?? [], ui = JSON.stringify(p.ui ?? {});
+        const st = (k) => (p.report?.rules ?? []).filter((r) => r.standing === k).length;
+        const b = p.ui?.brand ?? {};
+        return { id: p.id, title: b.name ?? p.brief.slice(0, 40), tagline: b.tagline ?? "", accent: b.accent ?? "#90f030", look: b.theme?.look ?? null,
+          brief: p.brief, decisions: p.decisions.length, rules: { proved: st("proved"), checked: st("checked"), reached: st("reached"), total: (p.report?.rules ?? []).length },
+          attacks: a ? { pass: steps.filter((x) => x.pass).length + races.filter((x) => x.pass).length, total: steps.length + races.length, races: races.length, at: a.at,
+            fails: [...steps, ...races].filter((x) => !x.pass).map((x) => x.label), sample: steps.filter((x) => x.pass && /refused|40[13]/.test(String(x.expect))).slice(0, 3).map((x) => x.label) } : null,
+          roles: p.ui?.roles ?? [], paid: /"price"\s*:\s*\{/.test(ui), private: /"private"\s*:\s*true/.test(ui),
+          hero: p.assets?.hero ? `/api/p/${p.id}/img/hero` : null, builds: p.stats?.builds ?? 1, turns: p.stats?.turns ?? null, preview: p.preview?.url ?? null };
+      });
+      return send(res, 200, { apps });
+    }
     if (url.pathname === "/api/projects" && req.method === "GET") return send(res, 200, list().map(summary));
     if (url.pathname === "/api/projects" && req.method === "POST") {
       const b = await bodyOf(req); const brief = String(b.brief ?? "").trim().slice(0, 1000);
@@ -206,6 +222,8 @@ http.createServer(async (req, res) => {
         if (!streams.has(p.id)) streams.set(p.id, new Set()); streams.get(p.id).add(res);
         req.on("close", () => streams.get(p.id)?.delete(res)); return;
       }
+      if (act === "img") { const m = /^data:([\w/+.-]+);base64,(.*)$/s.exec(p.assets?.[parts[4]] ?? ""); if (!m) return send(res, 404, { error: "no such image" });
+        res.writeHead(200, { "content-type": m[1], "cache-control": "max-age=3600" }); return res.end(Buffer.from(m[2], "base64")); }
       if (act === "files") return send(res, 200, p.files ?? {});
       const b = await bodyOf(req);
       if (act === "answer") { bg(p, () => answer(p, b.text ?? pick(p.pending))); return send(res, 200, { ok: true }); }
