@@ -76,8 +76,12 @@ async function runOne(tag: string, paying: boolean, person: any, body: any): Pro
         const { _tag: _t, lang: _l, ...input } = { ...body, ...mine } as any;
         amount = price.amount; label = price.label;
         if (price.from) { const from = price.from;
-          const state: any = await rt.runPromise(Effect.gen(function* () { const c: any = yield* AppApi.clientInProcess; return yield* c[from.view].get(shape.views.find((v: any) => v.name === from.view)?.constKey ?? "all"); }).pipe(Effect.scoped, Effect.catch(() => Effect.succeed(null))) as any);
-          const row = (state?.[from.list] ?? []).find((r: any) => Object.entries(from.fill).every(([field, col]) => String(r?.[col]) === String(input[field])));
+          const readState = (): Promise<any> => rt.runPromise(Effect.gen(function* () { const c: any = yield* AppApi.clientInProcess; return yield* c[from.view].get(shape.views.find((v: any) => v.name === from.view)?.constKey ?? "all"); }).pipe(Effect.scoped, Effect.catch(() => Effect.succeed(null))) as any);
+          let state: any = await readState();
+          const findRow = (st: any) => (st?.[from.list] ?? []).find((r: any) => Object.entries(from.fill).every(([field, col]) => String(r?.[col]) === String(input[field])));
+          let row = findRow(state);
+          // Lists catch up a moment after each change: give a just-made row (an item, a sibling's family row) a few tries.
+          for (let i = 0; i < 4 && !row; i++) { await new Promise((r) => setTimeout(r, 450)); state = await readState(); row = findRow(state); }
           if (from.lookup && !row) amount = price.amount; // no matching row: the ordinary price
           else { amount = Math.round(Number(row?.[from.column] ?? 0));
             if (!row || !(amount >= 100 && amount <= 500000)) return { code: 400, body: { ok: false, error: "this has no price" } }; }

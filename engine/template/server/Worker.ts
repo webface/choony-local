@@ -164,7 +164,8 @@ export default class AppWorker extends Cloudflare.Worker<AppWorker>()(
         const find = (state: any) => (state?.[from.list] ?? []).find((r: any) => Object.entries(from.fill as Record<string, string>).every(([field, col]) => String(r?.[col]) === String(input[field])));
         // The list is brought up to date a moment after each change: give a just-added item a few tries.
         let row: any = find(yield* read);
-        for (let i = 0; i < 4 && !row && !from.lookup; i++) { yield* Effect.sleep("450 millis"); row = find(yield* read); }
+        // (A price lookup waits the same way: a sibling registered a second ago must already count.)
+        for (let i = 0; i < 4 && !row; i++) { yield* Effect.sleep("450 millis"); row = find(yield* read); }
         if (from.lookup && !row) amount = price.amount; // no matching row: the ordinary price
         else {
           amount = Math.round(Number(row?.[from.column] ?? 0));
