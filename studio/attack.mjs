@@ -13,16 +13,29 @@ const people = {};
 const as = async (who) => { if (!who) return null; if (people[who]) return people[who];
   const email = who.includes("@") ? who : `${who}@local.test`, name = who.split("@")[0].replace(/^./, (c) => c.toUpperCase());
   const r = await fetch(B + "/auth/start", { method: "POST", body: JSON.stringify({ email, name }) }); return (people[who] = r.headers.get("set-cookie").split(";")[0]); };
-const call = async (who, cmd, body) => { const ck = await as(who); const r = await fetch(B + "/api/cmd/" + cmd, { method: "POST", headers: ck ? { cookie: ck } : {}, body: JSON.stringify(body ?? {}) });
+const handles = {};
+const handle = async (who) => handles[who] ?? (handles[who] = (await (await fetch(B + "/auth/me", { headers: { cookie: await as(who) } })).json()).handle);
+// "{handle:ada}" in a body becomes Ada's signed-in handle (what the server writes into "me" fields).
+const fill = async (v) => { let s = JSON.stringify(v ?? {}); for (const m of [...s.matchAll(/\{handle:([\w@.-]+)\}/g)]) s = s.replaceAll(m[0], await handle(m[1])); return JSON.parse(s); };
+// A read step: { "view": "Accounts", "list": "items", "as": "ada", "expect": 200|401|403, "rows": n, "sum": { "column": "balance", "equals": n } }
+const read = async (s) => { const ck = await as(s.as); const r = await fetch(`${B}/api/view/${s.view}/${s.key ?? "all"}`, { headers: ck ? { cookie: ck } : {} }); const j = await r.json().catch(() => ({}));
+  const rows = j.state?.[s.list ?? "items"] ?? []; let pass = r.status === (s.expect ?? 200), got = String(r.status);
+  if (pass && s.rows !== undefined) { pass = rows.length === s.rows; got += ` ${rows.length} rows`; }
+  if (pass && s.sum) { const t = rows.reduce((n, x) => n + Number(x[s.sum.column] ?? 0), 0); pass = t === s.sum.equals; got += ` sum ${s.sum.column}=${t}`; }
+  return { pass, got }; };
+const call = async (who, cmd, body) => { body = await fill(body); const ck = await as(who); const r = await fetch(B + "/api/cmd/" + cmd, { method: "POST", headers: ck ? { cookie: ck } : {}, body: JSON.stringify(body ?? {}) });
   const j = await r.json().catch(() => ({})); return { status: r.status, ok: j.ok === true, refused: j.refused ?? null, error: j.error ?? null }; };
 const verdict = (r, e) => e === "ok" ? r.ok : typeof e === "number" ? r.status === e : typeof e === "string" && e.startsWith("refused") ? (!r.ok && !!r.refused && (e === "refused" || r.refused === e.slice(8))) : false;
 const out = { id, app: p.ui?.brand?.name ?? p.brief, at: new Date().toISOString(), steps: [], races: [] };
-for (const s of spec.steps ?? []) { const r = await call(s.as, s.cmd, s.body); const pass = verdict(r, s.expect);
+for (const s of spec.steps ?? []) {
+  if (s.view) { const v = await read(s); out.steps.push({ label: s.label, expect: s.expect ?? 200, got: v.got, pass: v.pass }); console.log(`${v.pass ? "PASS" : "FAIL"}  ${s.label.padEnd(60)} ${v.got}`); continue; }
+  const r = await call(s.as, s.cmd, s.body); const pass = verdict(r, s.expect);
   out.steps.push({ label: s.label, expect: s.expect, got: r.ok ? "ok" : r.refused ? "refused:" + r.refused : r.status + " " + (r.error ?? ""), pass });
   console.log(`${pass ? "PASS" : "FAIL"}  ${s.label.padEnd(60)} ${r.ok ? "ok" : r.refused ?? r.status + " " + r.error}`); }
 for (const race of spec.races ?? []) {
   for (const s of race.setup ?? []) await call(s.as, s.cmd, s.body);
-  const who = [...Array(race.n ?? 10)].map((_, i) => `racer${i}-${Math.random().toString(36).slice(2, 6)}`);
+  // "as": one person firing every request at once (double spending); otherwise n different people.
+  const who = race.as ? [...Array(race.n ?? 10)].map(() => race.as) : [...Array(race.n ?? 10)].map((_, i) => `racer${i}-${Math.random().toString(36).slice(2, 6)}`);
   await Promise.all(who.map(as));
   for (const s of race.each ?? []) await Promise.all(who.map((w) => call(w, s.cmd, s.body)));
   const rs = await Promise.all(who.map((w) => call(w, race.cmd, JSON.parse(JSON.stringify(race.body).replaceAll("{who}", w)))));

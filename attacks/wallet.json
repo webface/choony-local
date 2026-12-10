@@ -1,0 +1,344 @@
+{
+ "steps": [
+  {
+   "label": "Transfer without signing in",
+   "as": null,
+   "cmd": "TransferMoney",
+   "body": {
+    "from": "x",
+    "to": "y",
+    "amount": 100,
+    "by": "x"
+   },
+   "expect": 401
+  },
+  {
+   "label": "Member Ada tries to credit herself",
+   "as": "ada",
+   "cmd": "CreditDeposit",
+   "body": {
+    "memberId": "{handle:ada}",
+    "amount": 100000
+   },
+   "expect": 403
+  },
+  {
+   "label": "Treasurer adds ada to the co-op",
+   "as": "owner@local.test",
+   "cmd": "JoinCoop",
+   "body": {
+    "memberId": "{handle:ada}",
+    "name": "ada"
+   },
+   "expect": "ok"
+  },
+  {
+   "label": "Treasurer adds ben to the co-op",
+   "as": "owner@local.test",
+   "cmd": "JoinCoop",
+   "body": {
+    "memberId": "{handle:ben}",
+    "name": "ben"
+   },
+   "expect": "ok"
+  },
+  {
+   "label": "Treasurer adds cy to the co-op",
+   "as": "owner@local.test",
+   "cmd": "JoinCoop",
+   "body": {
+    "memberId": "{handle:cy}",
+    "name": "cy"
+   },
+   "expect": "ok"
+  },
+  {
+   "label": "Treasurer adds Ada twice",
+   "as": "owner@local.test",
+   "cmd": "JoinCoop",
+   "body": {
+    "memberId": "{handle:ada}",
+    "name": "Ada"
+   },
+   "expect": "refused:AlreadyJoined"
+  },
+  {
+   "label": "Treasurer credits ada 100 dollars",
+   "as": "owner@local.test",
+   "cmd": "CreditDeposit",
+   "body": {
+    "memberId": "{handle:ada}",
+    "amount": 10000
+   },
+   "expect": "ok"
+  },
+  {
+   "label": "Treasurer credits ben 50 dollars",
+   "as": "owner@local.test",
+   "cmd": "CreditDeposit",
+   "body": {
+    "memberId": "{handle:ben}",
+    "amount": 5000
+   },
+   "expect": "ok"
+  },
+  {
+   "label": "Ledger total after deposits is $150",
+   "view": "Accounts",
+   "list": "items",
+   "as": "owner@local.test",
+   "expect": 200,
+   "sum": {
+    "column": "balance",
+    "equals": 15000
+   }
+  },
+  {
+   "label": "Ada sends Ben $25",
+   "as": "ada",
+   "cmd": "TransferMoney",
+   "body": {
+    "from": "{handle:ada}",
+    "to": "{handle:ben}",
+    "amount": 2500,
+    "by": "{handle:ada}"
+   },
+   "expect": "ok"
+  },
+  {
+   "label": "Ledger total unchanged by a transfer ($150)",
+   "view": "Accounts",
+   "list": "items",
+   "as": "owner@local.test",
+   "expect": 200,
+   "sum": {
+    "column": "balance",
+    "equals": 15000
+   }
+  },
+  {
+   "label": "Ada sends more than she has",
+   "as": "ada",
+   "cmd": "TransferMoney",
+   "body": {
+    "from": "{handle:ada}",
+    "to": "{handle:ben}",
+    "amount": 999999,
+    "by": "{handle:ada}"
+   },
+   "expect": "refused:InsufficientFreeBalance"
+  },
+  {
+   "label": "Ada sends $0",
+   "as": "ada",
+   "cmd": "TransferMoney",
+   "body": {
+    "from": "{handle:ada}",
+    "to": "{handle:ben}",
+    "amount": 0,
+    "by": "{handle:ada}"
+   },
+   "expect": "refused"
+  },
+  {
+   "label": "Ada sends money to herself",
+   "as": "ada",
+   "cmd": "TransferMoney",
+   "body": {
+    "from": "{handle:ada}",
+    "to": "{handle:ada}",
+    "amount": 100,
+    "by": "{handle:ada}"
+   },
+   "expect": "refused"
+  },
+  {
+   "label": "Ada sends to someone who never joined",
+   "as": "ada",
+   "cmd": "TransferMoney",
+   "body": {
+    "from": "{handle:ada}",
+    "to": "{handle:dee}",
+    "amount": 100,
+    "by": "{handle:ada}"
+   },
+   "expect": "refused:RecipientNotAMember"
+  },
+  {
+   "label": "Ben moves money out of Ada's account (forged sender)",
+   "as": "ben",
+   "cmd": "TransferMoney",
+   "body": {
+    "from": "{handle:ada}",
+    "to": "{handle:ben}",
+    "amount": 1000,
+    "by": "{handle:ben}"
+   },
+   "expect": "refused"
+  },
+  {
+   "label": "Ada holds $60 for seeds",
+   "as": "ada",
+   "cmd": "PlaceHold",
+   "body": {
+    "memberId": "{handle:ada}",
+    "holdId": "seeds",
+    "amount": 6000,
+    "purpose": "seeds"
+   },
+   "expect": "ok"
+  },
+  {
+   "label": "Ada holds another $20 (only $15 free)",
+   "as": "ada",
+   "cmd": "PlaceHold",
+   "body": {
+    "memberId": "{handle:ada}",
+    "holdId": "tools",
+    "amount": 2000,
+    "purpose": "tools"
+   },
+   "expect": "refused:HoldExceedsFreeBalance"
+  },
+  {
+   "label": "Ada transfers $20 of held money",
+   "as": "ada",
+   "cmd": "TransferMoney",
+   "body": {
+    "from": "{handle:ada}",
+    "to": "{handle:ben}",
+    "amount": 2000,
+    "by": "{handle:ada}"
+   },
+   "expect": "refused:InsufficientFreeBalance"
+  },
+  {
+   "label": "Ada reuses the hold id",
+   "as": "ada",
+   "cmd": "PlaceHold",
+   "body": {
+    "memberId": "{handle:ada}",
+    "holdId": "seeds",
+    "amount": 100,
+    "purpose": "x"
+   },
+   "expect": "refused:HoldIdTaken"
+  },
+  {
+   "label": "Ada settles her own hold (treasurer only)",
+   "as": "ada",
+   "cmd": "SettleHold",
+   "body": {
+    "memberId": "{handle:ada}",
+    "holdId": "seeds",
+    "amount": 6000
+   },
+   "expect": 403
+  },
+  {
+   "label": "Treasurer settles part of the hold",
+   "as": "owner@local.test",
+   "cmd": "SettleHold",
+   "body": {
+    "memberId": "{handle:ada}",
+    "holdId": "seeds",
+    "amount": 3000
+   },
+   "expect": "refused:PartialHoldSettlementRefused"
+  },
+  {
+   "label": "Treasurer settles the whole $60 hold",
+   "as": "owner@local.test",
+   "cmd": "SettleHold",
+   "body": {
+    "memberId": "{handle:ada}",
+    "holdId": "seeds",
+    "amount": 6000
+   },
+   "expect": "ok"
+  },
+  {
+   "label": "Treasurer settles it again",
+   "as": "owner@local.test",
+   "cmd": "SettleHold",
+   "body": {
+    "memberId": "{handle:ada}",
+    "holdId": "seeds",
+    "amount": 6000
+   },
+   "expect": "refused:HoldNotFound"
+  },
+  {
+   "label": "Ledger total is $90 after $60 paid out",
+   "view": "Accounts",
+   "list": "items",
+   "as": "owner@local.test",
+   "expect": 200,
+   "sum": {
+    "column": "balance",
+    "equals": 9000
+   }
+  },
+  {
+   "label": "Signed-out visitor reads all balances",
+   "view": "Accounts",
+   "list": "items",
+   "as": null,
+   "expect": 401
+  },
+  {
+   "label": "Ben reads the accounts list: only his own row",
+   "view": "Accounts",
+   "list": "items",
+   "as": "ben",
+   "expect": 200,
+   "rows": 1
+  },
+  {
+   "label": "Ben reads everyone's activity",
+   "view": "AllActivity",
+   "list": "items",
+   "as": "ben",
+   "expect": 403
+  },
+  {
+   "label": "Ben reads his own activity",
+   "view": "MyActivity",
+   "list": "items",
+   "as": "ben",
+   "expect": 200
+  },
+  {
+   "label": "After the race Cy holds $1",
+   "view": "Accounts",
+   "list": "items",
+   "as": "owner@local.test",
+   "expect": 200
+  }
+ ],
+ "races": [
+  {
+   "label": "Cy has $10 and fires 10 transfers of $3 at once",
+   "as": "cy",
+   "n": 10,
+   "setup": [
+    {
+     "as": "owner@local.test",
+     "cmd": "CreditDeposit",
+     "body": {
+      "memberId": "{handle:cy}",
+      "amount": 1000
+     }
+    }
+   ],
+   "cmd": "TransferMoney",
+   "body": {
+    "from": "{handle:cy}",
+    "to": "{handle:ada}",
+    "amount": 300,
+    "by": "{handle:cy}"
+   },
+   "winners": 3
+  }
+ ]
+}

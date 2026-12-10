@@ -113,6 +113,10 @@ export function uiCheck(spec, shape) {
     if (a === x && x.private === true && spec.signIn !== true) p.push(`"private": true needs "signIn": true`);
     if (x.item?.image) { const col = String(x.item.image).replace(/[{}]/g, ""); const v = shape.views.find((v) => v.name === x.view); if (v && x.list && !(v.state.lists[x.list] ?? []).some((f) => f.name === col)) p.push(`item.image "${col}" is not a column of ${x.view}.${x.list}`); }
   }
+  // A view shown both privately (owner / private / mine) and to everyone is readable by everyone: the
+  // protected list would leak through the public one (found when a public total exposed every balance).
+  { const uses = new Map(); for (const s of spec.screens ?? []) for (const x of s.sections ?? []) if ((x.type === "list" || x.type === "stat") && x.view) uses.set(x.view, [...(uses.get(x.view) ?? []), x]);
+    for (const [v, xs] of uses) { const prot = xs.filter((x) => x.owner === true || x.private === true || typeof x.mine === "string"); if (prot.length && prot.length < xs.length) p.push(`view ${v} is shown privately (owner, private or mine) by one section but to everyone by another, so the server must treat it as public and the private rows leak: give the public section its own view, or mark it "owner": true or "private": true as well`); } }
   // Every command must be reachable from some screen, or the app has parts nobody can use
   // (a list with no way to add to it).
   const used = new Set();
