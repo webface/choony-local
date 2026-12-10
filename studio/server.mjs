@@ -102,7 +102,9 @@ async function runBuild(p, followUp, opts = {}) {
     .catch((e) => { if (opts.keepOnFail) return { status: "cancelled", turns: 0, error: String(e?.message ?? e) }; throw e; });
   const ms = Date.now() - t0;
   const stats = { ...(p.stats ?? {}), builds: (p.stats?.builds ?? 0) + 1, turns: (p.stats?.turns ?? 0) + res.turns, buildMs: (p.stats?.buildMs ?? 0) + ms,
-    tokensOut: (p.stats?.tokensOut ?? 0) + usage.completion - u0.completion, tokensIn: (p.stats?.tokensIn ?? 0) + usage.prompt - u0.prompt, cost: 0 };
+    tokensOut: (p.stats?.tokensOut ?? 0) + usage.completion - u0.completion, tokensIn: (p.stats?.tokensIn ?? 0) + usage.prompt - u0.prompt,
+    // What each build cost (hosted providers that report it; a local model is 0) and which model wrote it.
+    cost: Number(p.stats?.cost ?? 0) + Number(res.cost ?? 0), models: [...new Set([...(p.stats?.models ?? []), MODEL])] };
   // A reprove that did not come back green leaves the working app exactly as it was.
   if (opts.keepOnFail && res.status !== "green") {
     p.stats = stats; emit(p, { type: "build-end", status: res.status, turns: res.turns, ms });
@@ -292,6 +294,8 @@ http.createServer(async (req, res) => {
         baseline: JSON.parse(fs.readFileSync(path.join(ROOT, "studio/baseline.json"), "utf8")) });
     }
     if (url.pathname === "/api/showcase") {
+      // About 14 lines of the domain model around its first invariant: real code, not a mock-up.
+      const excerpt = (src) => { const L = src.split("\n"), i = L.findIndex((l) => /invariant|Domain\.Rule|Domain\.Invariant/i.test(l)); if (i < 0) return ""; const a = Math.max(0, i - 3); return L.slice(a, a + 14).join("\n").slice(0, 1400); };
       // The landing gallery: what each green app proves, from its own proof report and its saved attack run.
       const atk = (id) => { const f = path.join(DATA, "attacks", id + ".json"); return fs.existsSync(f) ? JSON.parse(fs.readFileSync(f, "utf8")) : null; };
       const apps = list().filter((p) => p.status === "green").map((p) => {
@@ -303,7 +307,11 @@ http.createServer(async (req, res) => {
           attacks: a ? { pass: steps.filter((x) => x.pass).length + races.filter((x) => x.pass).length, total: steps.length + races.length, races: races.length, at: a.at,
             fails: [...steps, ...races].filter((x) => !x.pass).map((x) => x.label), sample: steps.filter((x) => x.pass && /refused|40[13]/.test(String(x.expect))).slice(0, 3).map((x) => x.label) } : null,
           roles: p.ui?.roles ?? [], paid: /"price"\s*:\s*\{/.test(ui), private: /"private"\s*:\s*true/.test(ui),
-          hero: p.assets?.hero ? `/api/p/${p.id}/img/hero` : null, cloud: p.cloud ? { ok: !!p.cloud.ok, resources: p.cloud.resources?.length ?? 0, objects: p.cloud.aggregates?.length ?? 0 } : null, builds: p.stats?.builds ?? 1, turns: p.stats?.turns ?? null, preview: p.preview?.url ?? null };
+          hero: p.assets?.hero ? `/api/p/${p.id}/img/hero` : null, cloud: p.cloud ? { ok: !!p.cloud.ok, resources: p.cloud.resources?.length ?? 0, objects: p.cloud.aggregates?.length ?? 0 } : null, builds: p.stats?.builds ?? 1, turns: p.stats?.turns ?? null, preview: p.preview?.url ?? null,
+          cost: Number(p.stats?.cost ?? 0), models: p.stats?.models ?? [], buildMs: p.stats?.buildMs ?? 0, tokensOut: p.stats?.tokensOut ?? 0,
+          // For the landing's proof console: the strongest rules with how far the solver searched, and one real rule from the model's source.
+          top: (p.report?.rules ?? []).filter((r) => r.standing === "proved" || r.standing === "checked").sort((x, y) => (y.seen ?? 0) - (x.seen ?? 0)).slice(0, 4).map((r) => ({ name: r.name, kind: r.kind, standing: r.standing, seen: r.seen ?? 0, depth: r.depth ?? 0 })),
+          code: excerpt(p.files?.["src/App.model.ts"] ?? "") };
       });
       return send(res, 200, { apps });
     }

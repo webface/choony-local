@@ -7,7 +7,7 @@ button{font:inherit;cursor:pointer}a{color:var(--lime)}
 header{display:flex;align-items:center;gap:14px;padding:14px 24px;border-bottom:1px solid var(--line)}
 .logo{display:flex;align-items:center;gap:10px;font-weight:800;font-size:19px;letter-spacing:-.01em}
 .logo i{width:30px;height:30px;border-radius:9px;background:var(--lime);display:grid;place-items:center;color:var(--navy);font-style:normal;font-weight:900}
-.logo span{color:var(--lime)}
+.logo span{color:var(--lime)}a.logo{color:var(--ink);text-decoration:none}.back{display:inline-block;margin-bottom:12px;font-size:13.5px;color:var(--dim);text-decoration:none}.back:hover{color:var(--lime)}a.logo:hover i{box-shadow:0 0 0 3px #90f03040}
 .tag{font-size:12.5px;color:var(--dim)}
 .chips{margin-left:auto;display:flex;gap:8px}
 .chip{font-size:12px;padding:5px 10px;border-radius:999px;border:1px solid var(--line);color:var(--dim)}
@@ -136,6 +136,58 @@ iframe.phone{height:min(680px,80vh)}.live{margin:8px 0 12px}
 @media (max-width:1100px){.caps{grid-template-columns:repeat(2,1fr)}}
 @media (max-width:900px){.proofbar,.how{grid-template-columns:repeat(2,1fr)}}
 @media (max-width:560px){.caps{grid-template-columns:1fr}.hero .lead{font-size:16px}.pb b{font-size:24px}}
+/* landing v2 */
+.top{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,.92fr);gap:30px;align-items:start}
+@media (max-width:1180px){.top{grid-template-columns:1fr}}
+.con{position:relative;background:#0b0918;border:1px solid #3a3363;border-radius:18px;overflow:hidden;box-shadow:0 30px 80px -30px #90f03033,0 0 0 1px #ffffff06 inset;font:12.5px/1.6 ui-monospace,"SF Mono",Menlo,monospace;color:#cfcbe9;min-width:0}
+.con:before{content:"";position:absolute;inset:0;background:radial-gradient(600px 220px at 85% -10%,#90f0301c,transparent 70%);pointer-events:none}
+.con .bar{display:flex;align-items:center;gap:8px;padding:10px 14px;border-bottom:1px solid #2a2450;background:#100d22}
+.con .bar i{width:10px;height:10px;border-radius:50%;flex:none;background:#3a3363}.con .bar i:nth-child(1){background:#ff6b6b}.con .bar i:nth-child(2){background:#ffc24b}.con .bar i:nth-child(3){background:#90f030}
+.con .bar span{margin-left:8px;color:#8d87b5;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.con .bar .apps{margin-left:auto;display:flex;gap:5px}.con .bar .apps button{width:8px;height:8px;border-radius:50%;border:0;padding:0;background:#3a3363}.con .bar .apps button.on{background:var(--lime)}
+.con pre{margin:0;padding:12px 16px;white-space:pre;overflow:hidden;max-height:250px;color:#cfcbe9;border-bottom:1px dashed #2a2450}
+.con pre .k{color:#b9a4ff}.con pre .s{color:#ffc78a}.con pre .n{color:var(--lime);font-weight:700}.con pre .c{color:#6e6896}.con pre .ln{color:#4b4572;display:inline-block;width:26px;user-select:none}
+.con .run{padding:12px 16px 14px;display:flex;flex-direction:column;gap:5px;min-height:212px}
+.con .ln2{display:flex;gap:10px;opacity:0;transform:translateY(4px);transition:all .35s}.con .ln2.on{opacity:1;transform:none}
+.con .ln2 b{flex:none;width:62px;font-weight:700}.con .ln2 em{font-style:normal;color:#8d87b5;margin-left:auto;white-space:nowrap;padding-left:8px}.con .ln2>span{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.con .ok{color:var(--lime)}.con .pv{color:#0b0918;background:var(--lime);border-radius:4px;padding:0 5px}.con .am{color:var(--amber)}.con .vi{color:#b9a4ff}
+.con .gt{display:flex;gap:6px;margin:2px 0 6px}.con .gt span{flex:1;text-align:center;border:1px solid #2a2450;border-radius:7px;padding:3px 0;color:#5e5888;transition:all .3s}.con .gt span.on{border-color:#3d6b1e;color:var(--lime);background:#90f0300d}
+.con .cur{display:inline-block;width:7px;height:14px;background:var(--lime);vertical-align:-2px;animation:pulse 1s infinite}
+.stack{display:grid;grid-template-columns:minmax(0,.9fr) minmax(0,1.1fr);gap:18px;align-items:stretch}
+@media (max-width:1000px){.stack{grid-template-columns:1fr}}
+.stack .con pre{max-height:none;border:0}
+.con pre{-webkit-mask-image:linear-gradient(90deg,#000 88%,transparent);mask-image:linear-gradient(90deg,#000 88%,transparent)}
+.node .wapp{color:var(--lime);font:600 11.5px ui-monospace,Menlo,monospace}.node .routes{display:flex;flex-direction:column;gap:3px;margin-top:10px}.node .routes code{font-size:10.5px;background:#0b0918;border:1px solid #2a2450;border-radius:6px;padding:2px 6px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.dia{position:relative;background:var(--navy2);border:1px solid var(--line);border-radius:18px;padding:18px;display:grid;grid-template-columns:1fr 1fr 1fr;gap:12px 22px;align-items:center;background-image:radial-gradient(#ffffff0d 1px,transparent 1px);background-size:18px 18px}
+.node{position:relative;z-index:1;background:#141128;border:1px solid #3a3363;border-radius:12px;padding:10px 12px;font-size:13px;min-width:0}
+.node b{display:block;font-size:13.5px}.node small{display:block;color:var(--dim);font-size:11.5px;line-height:1.35}.node code{font-size:11px;color:#cfe9b3}
+.node.w{grid-column:2;grid-row:1/4;align-self:stretch;display:flex;flex-direction:column;justify-content:center;border-color:#3d6b1e;box-shadow:0 0 0 4px #90f03010}
+.node.u{grid-column:1;grid-row:2}.node.d{grid-column:3;grid-row:1}.node.k{grid-column:3;grid-row:2}.node.f{grid-column:3;grid-row:3}
+.dia svg{position:absolute;inset:0;width:100%;height:100%;z-index:0;pointer-events:none}
+.dia svg path{stroke:#5d54a0;stroke-width:1.5;fill:none;stroke-dasharray:4 5;animation:flow 1.2s linear infinite}
+@keyframes flow{to{stroke-dashoffset:-18}}
+@media (prefers-reduced-motion:reduce){.dia svg path{animation:none}}
+.dia .objs{display:flex;flex-wrap:wrap;gap:4px;margin-top:6px}.dia .objs i{font-style:normal;font-size:10.5px;border:1px solid #3d6b1e;color:var(--lime);border-radius:5px;padding:0 5px}
+@media (max-width:640px){.dia{grid-template-columns:1fr}.node.w,.node.u,.node.d,.node.k,.node.f{grid-column:1;grid-row:auto}.dia svg{display:none}}
+.feat{display:grid;grid-template-columns:minmax(0,1.2fr) minmax(0,1fr);background:var(--navy2);border:1px solid var(--line);border-radius:22px;overflow:hidden;margin-bottom:12px}
+.feat .img{min-height:300px;background:#0d0b1c center/cover no-repeat;position:relative}.feat .img:after{content:"";position:absolute;inset:0;background:linear-gradient(90deg,transparent 60%,#1d1938)}
+.feat .in{padding:22px 24px;display:flex;flex-direction:column;gap:12px;min-width:0}
+.feat .eb{font:700 11px ui-monospace,Menlo,monospace;color:var(--lime);letter-spacing:.08em;text-transform:uppercase}
+.feat h3{margin:0;font-size:28px;letter-spacing:-.02em;line-height:1.1}.feat .tl{color:var(--dim);margin:0;font-size:15px}
+.kpis{display:grid;grid-template-columns:repeat(4,1fr);gap:8px}.kpi{background:#141128;border:1px solid var(--line);border-radius:12px;padding:9px 10px}.kpi b{display:block;font-size:20px;letter-spacing:-.02em}.kpi span{font-size:11.5px;color:var(--dim)}
+@media (max-width:900px){.feat{grid-template-columns:1fr}.feat .img{min-height:200px}.feat .img:after{background:linear-gradient(180deg,transparent 60%,#1d1938)}.kpis{grid-template-columns:repeat(2,1fr)}}
+.gal2{display:grid;grid-template-columns:repeat(auto-fill,minmax(240px,1fr));gap:12px}
+.mini{background:var(--navy2);border:1px solid var(--line);border-radius:16px;overflow:hidden;display:flex;flex-direction:column;min-width:0;transition:border-color .2s,transform .2s}
+.mini:hover{border-color:#4d4580;transform:translateY(-2px)}
+.mini .img{height:128px;background:#0d0b1c center/cover no-repeat;position:relative;flex:none}
+.mini .img .acc{position:absolute;left:10px;top:10px;width:10px;height:10px;border-radius:3px;box-shadow:0 0 0 2px #0008}
+.mini .bd{padding:11px 13px 13px;display:flex;flex-direction:column;gap:6px;flex:1;min-width:0}
+.mini h4{margin:0;font-size:15px;letter-spacing:-.01em;line-height:1.25}.mini .tl{margin:0;color:var(--dim);font-size:13px;line-height:1.35;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden}
+.mt{display:flex;gap:10px;align-items:baseline;font:12px ui-monospace,Menlo,monospace;color:var(--dim);flex-wrap:wrap}.mt b{color:var(--lime);font-size:13px}.mt b.part{color:var(--amber)}
+.fx{display:flex;gap:5px;flex-wrap:wrap}.fx span{font-size:11px;border:1px solid var(--line);border-radius:6px;padding:1px 6px;color:#d8d3ff}
+.mini .ft{margin-top:auto;display:flex;gap:6px;padding-top:4px}.mini .ft>*{font-size:12.5px;padding:7px 10px;text-decoration:none}
+.mini.wide{flex-direction:row}.mini.wide .img{height:auto;flex:0 0 42%}
+@media (max-width:560px){.mini.wide{flex-direction:column}.mini.wide .img{height:128px;flex:none}}
 /* settings */
 .set{display:grid;grid-template-columns:220px minmax(0,1fr);gap:22px;align-items:start}
 .tabs{display:flex;flex-direction:column;gap:6px;position:sticky;top:12px}
@@ -152,22 +204,28 @@ iframe.phone{height:min(680px,80vh)}.live{margin:8px 0 12px}
 .why2 ul{margin:6px 0 0;padding-left:18px}
 table.keys{width:100%;border-collapse:collapse;font-size:13.5px}table.keys td,table.keys th{text-align:left;padding:9px 8px;border-bottom:1px solid var(--line);vertical-align:top}table.keys th{color:var(--dim);font-weight:600;font-size:12px;text-transform:uppercase;letter-spacing:.06em}
 .pill{font-size:11.5px;font-weight:700;border-radius:999px;padding:2px 8px;white-space:nowrap}.pill.on{background:#253d17;color:var(--lime)}.pill.off{background:var(--navy3);color:var(--dim)}
-.gear{background:transparent;border:1px solid var(--line);color:var(--ink);border-radius:12px;padding:9px 12px;font-weight:600;text-align:left}.gear:hover,.gear.on{background:var(--navy2)}
+.gear{display:inline-flex;align-items:center;gap:7px;background:var(--navy2);border:1px solid var(--line);color:var(--ink);border-radius:12px;padding:8px 12px;font-weight:600;flex:none}.gear:hover,.gear.on{border-color:var(--lime);color:var(--lime)}
+a.chip{text-decoration:none;white-space:nowrap}a.chip:hover{background:var(--navy2)}
+@media (max-width:1560px){header .tag{display:none}}
+@media (max-width:900px){.gear{position:absolute;top:12px;right:16px}.gear span{display:none}header{position:relative}}
 .tab{white-space:nowrap;min-width:0}.tab i{margin-left:auto}.lead code{word-break:break-all}
 @media (max-width:900px){.set{grid-template-columns:1fr;gap:14px}.two{grid-template-columns:1fr}
  .tabs{display:grid;grid-template-columns:repeat(auto-fill,minmax(118px,1fr));position:static;gap:6px}
  .tab{justify-content:space-between;padding:9px 11px;font-size:14px;background:var(--navy2);border-color:var(--line)}.tab.on{border-color:var(--lime)}
  .tab i{font-size:0;width:9px;height:9px;padding:0;border:0;border-radius:50%;background:#4a4470}.tab i.t-ok{background:var(--lime)}.tab i.t-need{background:var(--amber)}}
 </style></head><body>
-<header><div class="logo"><i>C</i>Choony</div><div class="tag">Describe an app. Your model builds it. A checker tries to break its rules before anyone can use it.</div>
-<div class="chips" id="health"></div><div class="speed" id="speed" hidden></div></header>
-<div id="app"><aside><button class="new" id="newBtn">+ New app</button><button class="gear" id="setBtn">⚙ Settings &amp; keys</button><div id="plist"></div></aside><main id="main"></main></div>
+<header><a class="logo" href="#" id="homeLink" title="Home"><i>C</i>Choony</a><div class="tag">Describe an app. Your model builds it. A checker tries to break its rules before anyone can use it.</div>
+<div class="chips" id="health"></div><div class="speed" id="speed" hidden></div><button class="gear" id="setBtn" title="Settings &amp; keys" aria-label="Settings and keys"><svg viewBox="0 0 24 24" width="17" height="17" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.7 1.7 0 00.3 1.8l.1.1a2 2 0 11-2.8 2.8l-.1-.1a1.7 1.7 0 00-1.8-.3 1.7 1.7 0 00-1 1.5V21a2 2 0 11-4 0v-.1a1.7 1.7 0 00-1.1-1.5 1.7 1.7 0 00-1.8.3l-.1.1a2 2 0 11-2.8-2.8l.1-.1a1.7 1.7 0 00.3-1.8 1.7 1.7 0 00-1.5-1H3a2 2 0 110-4h.1a1.7 1.7 0 001.5-1.1 1.7 1.7 0 00-.3-1.8l-.1-.1a2 2 0 112.8-2.8l.1.1a1.7 1.7 0 001.8.3H9a1.7 1.7 0 001-1.5V3a2 2 0 114 0v.1a1.7 1.7 0 001 1.5 1.7 1.7 0 001.8-.3l.1-.1a2 2 0 112.8 2.8l-.1.1a1.7 1.7 0 00-.3 1.8V9a1.7 1.7 0 001.5 1H21a2 2 0 110 4h-.1a1.7 1.7 0 00-1.5 1z"/></svg><span>Settings</span></button></header>
+<div id="app"><aside><button class="new" id="newBtn">+ New app</button><div id="plist"></div></aside><main id="main"></main></div>
 <script>
 const $=s=>document.querySelector(s), esc=s=>String(s??"").replace(/[&<>"]/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;"}[c]));
 let cur=null, P=null, es=null, gates={}, logEl=null, t0=null, timer=null;
 const api=(u,b)=>fetch(u,b===undefined?{}:{method:"POST",headers:{"content-type":"application/json"},body:JSON.stringify(b)}).then(async r=>{const j=await r.json();if(!r.ok)throw new Error(j.error||r.status);return j});
 const EX=["A booking page for a pottery studio: 6 wheels per session, members use credits from a 5-session pass, cancelling returns the credit.","A tool library that rents tools by the day at a price per tool; one member per tool at a time, at most 3 tools out per member; only the owner adds tools.","A street potluck sign-up: one dish per neighbour across all categories, a cap per category set by the host, and the host can lock the list.","Registrations for a kids' soccer camp: each week has 20 spots, siblings get a discount, a child can't be in two camps the same week, and the coach can close a week."];
-let H=null;async function health(){try{const h=await api("/api/health");H=h;$("#health").innerHTML=[[`Model · ${h.engine||"not set"}`,h.modelServer],["Sandbox",h.docker&&h.image],["Alchemy",h.template],["Images (fal)",h.images]].map(([n,ok])=>`<span class="chip ${ok?"ok":"bad"}">${ok?"●":"○"} ${n}</span>`).join("")+`<span class="chip ok">${h.images?"$0 model · images via fal":"$0 · offline"}</span>`}catch{}}
+let H=null;async function health(){try{const h=await api("/api/health");H=h;
+ // Every chip reads the live settings and opens the tab that changes it.
+ $("#health").innerHTML=[[h.engine||"No model set",h.modelServer,"model","The model that builds apps"],["Sandbox",h.docker&&h.image,"","Docker image that runs AI-written code"],["Alchemy",h.template,"","Alchemy template and domain prover"],["Images",h.images,"images","Generated pictures for each app"]]
+  .map(([n,ok,t,why])=>`<a class="chip ${ok?"ok":"bad"}" href="#settings${t?"/"+t:""}" title="${esc(why)}: ${ok?"ready":"not ready"}">${ok?"●":"○"} ${esc(n)}</a>`).join("")}catch{}}
 async function speedTick(){try{const s=await api("/api/speed"),el=$("#speed");if(s.tps==null&&!s.best){el.hidden=true;return}el.hidden=false;el.innerHTML=`<b>${s.tps??0}</b> tok/s <span>${s.writing?`${s.writing} writing`:"idle"} · ${esc(s.engine)}${s.best?` · peak ${s.best}`:""}</span>`;el.classList.toggle("live",!!s.writing)}catch{}}
 setInterval(speedTick,4000);
 async function plist(){const ps=await api("/api/projects");$("#plist").innerHTML=ps.length?ps.map(p=>`<button class="proj ${p.id===cur?"on":""}" data-id="${p.id}"><b>${esc(p.title||p.brief)}</b><small><span class="dot ${p.status}"></span>${esc(p.status)}${p.stats?.turns?` · <span title="Totals across every build of this app">${p.stats.builds>1?`${p.stats.builds} builds, `:""}${p.stats.turns} turns</span>`:""}</small></button>`).join(""):`<p class="empty">No apps yet.</p>`;
@@ -183,46 +241,113 @@ const CAPS=[
  {ic:"📅",t:"Bookings and rentals by the day",p:"Prices are worked out on the server from the dates: a 30-day hire costs exactly 30 days.",app:"1491deed",brief:EX[1]},
  {ic:"🎟️",t:"Capacity, passes and credits",p:"Credits leave when you book and come back when you cancel. A session never holds more people than it fits.",app:"46a67e52",brief:EX[0]},
  {ic:"🔒",t:"Private by default",p:"Children's records, requests and payments are shown only to the people they belong to and the owner.",app:"85d89bbb",brief:EX[3]}];
-async function home(){cur=null;es?.close();clearInterval(timer);plist();
- $("#main").innerHTML=`<section class="hero"><span class="kick">● Any model you choose · Alchemy domain models · proof before launch</span>
+let conTimer=null;
+// Light syntax colouring for the real model source shown on the landing (escaped piece by piece).
+function hl(src){const re=/(\/\/[^\n]*)|("(?:[^"\\\n]|\\.)*"|'(?:[^'\\\n]|\\.)*'|`[^`]*`)|\b(const|let|return|yield|export|import|from|function|class|extends|new|if|else|true|false|null)\b|(\b[A-Z][A-Za-z0-9]+(?=:\s*\())/g;let o="",i=0,m;
+ while((m=re.exec(src))){o+=esc(src.slice(i,m.index));o+=m[1]?`<span class="c">${esc(m[1])}</span>`:m[2]?`<span class="s">${esc(m[2])}</span>`:m[3]?`<span class="k">${m[3]}</span>`:`<span class="n">${esc(m[4])}</span>`;i=re.lastIndex}
+ return (o+esc(src.slice(i))).split("\n").map((l,k)=>`<span class="ln">${k+1}</span>${l}`).join("\n")}
+const slug=t=>String(t||"app").toLowerCase().replace(/[^a-z0-9]+/g,"-").replace(/^-|-$/g,"");
+const objsOf=a=>[...new Set((a.top||[]).map(r=>String(r.name).split(".")[0]).filter(Boolean))];
+const reduce=matchMedia("(prefers-reduced-motion: reduce)").matches;
+// The proof console: replays what really happened to one app (its source, the five gates, the
+// solver's strongest rules, the attack run), then moves to the next app.
+function consoleRun(list,k=0){clearTimeout(conTimer);const el=$("#con");if(!el||!list.length)return;const a=list[k%list.length],at=a.attacks;
+ el.querySelector(".bar span").textContent=`~/apps/${slug(a.title)}/src/App.model.ts`;
+ el.querySelector(".apps").innerHTML=list.map((x,i)=>`<button class="${i===k%list.length?"on":""}" data-k="${i}" title="${esc(x.title)}"></button>`).join("");
+ el.querySelectorAll(".apps button").forEach(b=>b.onclick=()=>consoleRun(list,+b.dataset.k));
+ el.querySelector("pre").innerHTML=hl(a.code);
+ const L=[`<b class="vi">$</b><span>choony prove ${esc(slug(a.title))}</span>`,"GATES",
+  ...a.top.map(r=>`<b class="${r.standing==="proved"?"ok":"am"}">${r.standing}</b><span>${esc(String(r.name).split(".").slice(-1)[0])}</span><em>${r.seen.toLocaleString()} states · depth ${r.depth}</em>`),
+  ...(at?.sample?.[0]?[`<b class="am">attack</b><span>${esc(at.sample[0])}</span><em>refused</em>`]:[]),
+  ...(at?[`<b class="ok">held</b><span><span class="pv">${at.pass}/${at.total}</span> cheating attempts refused${at.races?` · ${at.races} rush test${at.races>1?"s":""}`:""}</span>`]:[]),
+  a.cloud?.ok?`<b class="vi">workerd</b><span>alchemy dev · ${a.cloud.objects||objsOf(a).length} Durable Object class${(a.cloud.objects||objsOf(a).length)===1?"":"es"} · same stack as deploy</span>`:`<b class="vi">ready</b><span>alchemy deploy · ${objsOf(a).length||1} Durable Object class${objsOf(a).length===1?"":"es"} · rulebook at /rules</span>`];
+ const run=el.querySelector(".run");run.innerHTML=L.map(x=>x==="GATES"?`<div class="gt">${["pure","types","stories","screens","proof"].map(g=>`<span>${g}</span>`).join("")}</div>`:`<div class="ln2">${x}</div>`).join("")+`<div class="ln2"><span class="cur"></span></div>`;
+ stackFor(a);
+ const steps=[...run.children].flatMap(c=>c.classList.contains("gt")?[...c.children]:[c]);
+ if(reduce){steps.forEach(s=>s.classList.add("on"));return}
+ let i=0;const tick=()=>{if(!document.body.contains(el))return;if(i<steps.length){steps[i++].classList.add("on");conTimer=setTimeout(tick,steps[i-1].tagName==="SPAN"&&steps[i-1].parentElement.classList.contains("gt")?240:420)}else conTimer=setTimeout(()=>consoleRun(list,k+1),5200)};
+ conTimer=setTimeout(tick,500)}
+// The Cloudflare stack Alchemy declares for every app, drawn with the selected app's own records.
+function stackFor(a){const d=$("#dia");if(!d)return;const o=objsOf(a);
+ d.querySelector(".node.d .objs").innerHTML=(o.length?o:["Record"]).map(x=>`<i>${esc(x)}</i>`).join("");
+ d.querySelector(".node.w small.wapp").textContent=a.title;wires()}
+function wires(){const d=$("#dia");if(!d)return;const svg=d.querySelector("svg"),r0=d.getBoundingClientRect(),c=s=>{const r=d.querySelector(s).getBoundingClientRect();return{l:r.left-r0.left,r:r.right-r0.left,y:r.top-r0.top+r.height/2}};
+ const w=c(".node.w"),u=c(".node.u");svg.setAttribute("viewBox",`0 0 ${r0.width} ${r0.height}`);
+ svg.innerHTML=[`M${u.r} ${u.y} C${(u.r+w.l)/2} ${u.y} ${(u.r+w.l)/2} ${u.y} ${w.l} ${u.y}`,...[".node.d",".node.k",".node.f"].map(s=>{const t=c(s),mx=(w.r+t.l)/2;return `M${w.r} ${t.y} C${mx} ${t.y} ${mx} ${t.y} ${t.l} ${t.y}`})].map(p=>`<path d="${p}"/>`).join("")}
+// The last row of the gallery is never left with one lonely card: the last card widens to fill it.
+function fillGal(){const g=$("#gal");if(!g||!g.children.length)return;const cs=[...g.children];cs.forEach(c=>{c.style.gridColumn="";c.classList.remove("wide")});
+ const cols=getComputedStyle(g).gridTemplateColumns.split(" ").length,r=cs.length%cols;if(r&&cols>1){const last=cs[cs.length-1],span=cols-r+1;last.style.gridColumn=`span ${span}`;if(span>=2)last.classList.add("wide")}wires()}
+const FEAT=[["roles","Roles"],["paid","Test payments"],["private","Private data"],["races","Rush-tested"],["cloud","Runs on workerd"]];
+async function home(){cur=null;es?.close();clearInterval(timer);clearTimeout(conTimer);plist();
+ $("#main").innerHTML=`<div class="top"><section class="hero"><span class="kick">● Any model · Alchemy domain models · proved before launch</span>
  <h1>Describe the app. <em>It has to prove its rules</em> before anyone signs in.</h1>
- <p class="lead">Write one or two sentences. The model interviews you about the cases you didn't think of, writes the app as an Alchemy domain model, and a prover tries every way to break each rule. Nothing goes live until every rule holds.</p>
+ <p class="lead">Write one or two sentences. The model asks about the cases you didn't think of, writes the app as an Alchemy domain model, and a solver tries every way to break each rule. Nothing goes live until every rule holds.</p>
  <div class="ask"><textarea id="brief" placeholder="A booking page for… · name the limits that matter: how many fit, who can do what, what must never happen"></textarea>
  <div class="row" style="margin-top:4px">${EX.map((e,i)=>`<button class="ex" data-i="${i}">${esc(e.split(/[:;,]/)[0].replace(/^(A|An) /,"").replace(/^./,c=>c.toUpperCase()))}</button>`).join("")}</div>
- <div class="row"><button class="btn main" id="go">Start the interview</button><button class="btn" id="auto">Build it with the recommended answers</button></div></div>
- <div class="proofbar" id="pbar"></div></section>
+ <div class="row"><button class="btn main" id="go">Start the interview</button><button class="btn" id="auto">Build it with the recommended answers</button></div></div></section>
+ <div class="con" id="con" aria-label="Replay of a real build"><div class="bar"><i></i><i></i><i></i><span>~/apps</span><div class="apps"></div></div><pre></pre><div class="run"><div class="ln2 on"><span class="cur"></span></div></div></div></div>
+ <div class="proofbar" id="pbar"></div>
+ <h2>Built and attacked here <span class="note" id="galnote" style="text-transform:none;letter-spacing:0;font-weight:400"></span></h2><div id="featw"></div><div class="gal2" id="gal"><p class="empty">Loading…</p></div>
  <h2>What it can build</h2><div class="caps" id="caps"></div>
- <h2>Built and attacked here <span class="note" style="text-transform:none;letter-spacing:0;font-weight:400">· every app below was written by a local model on this machine, then attacked by a script that tries to cheat it</span></h2><div class="gal" id="gal"><p class="empty">Loading…</p></div>
+ <h2>Ships with Alchemy</h2>
+ <div class="stack"><div class="con"><div class="bar"><i></i><i></i><i></i><span>alchemy.run.ts · one stack per app</span></div><pre>${hl(`export default Alchemy.Stack(
+  "Proofbox",
+  { providers: Layer.mergeAll(Cloudflare.providers(),
+      DomainCloudflare.providers()),
+    state: Alchemy.localState() },
+  Effect.gen(function* () {
+    const worker = yield* AppWorker;
+    return { url: worker.url };
+  }),
+);
+// $ alchemy dev      same stack on workerd, nothing sent
+// $ alchemy deploy   gates run again, then it goes live
+// $ alchemy destroy  every resource removed`)}</pre></div>
+ <div class="dia" id="dia"><svg></svg>
+  <div class="node u"><b>People</b><small>Sign in by emailed link. No passwords.</small></div>
+  <div class="node w"><b>Worker</b><small class="wapp">AppWorker</small><small style="margin-top:8px">Effect HTTP · signed sessions</small><div class="routes"><code>GET  /</code><code>POST /api/cmd/:command</code><code>GET  /api/view/:view</code><code>POST /auth/start</code><code>GET  /rules</code></div></div>
+  <div class="node d"><b>Durable Object per record</b><small>Events committed in one transaction: two people can't take the last place.</small><div class="objs"></div></div>
+  <div class="node k"><b>KV · Team, Store</b><small>Roles the owner hands out · rate limits · payments in flight</small></div>
+  <div class="node f"><b>Workflow · R2</b><small>Lists rebuilt after each deploy · uploaded photos</small></div></div></div>
  <h2>How a build works</h2><div class="how"><div><b>Interview</b>The model asks about the edge cases (refunds, ties, who may cancel) and turns each answer into a rule.</div><div><b>Domain model</b>It writes the rules as an Alchemy domain model, plus stories and screens, in a sealed container with no network.</div><div><b>Five gates</b>Pure, types, stories, screens, proof. A broken rule comes back to you as a question, not a bug.</div><div><b>Attacked, then live</b>Sign-ins, roles and test payments work from the first run. Then the attack script tries to cheat it.</div></div>
- <h2>Ships with Alchemy</h2><div class="how ship">
-  <div><b>Declared in code</b>Each app's Cloudflare stack is TypeScript: the Worker, a KV store for the team, a workflow that rebuilds lists after a deploy, and storage migrations. <code>alchemy deploy</code> creates it; <code>alchemy destroy</code> removes it.</div>
-  <div><b>One writer per record</b>Every booking, request or account is its own Durable Object. It commits its events in a single transaction, so two people can't both take the last place.</div>
-  <div><b>Same stack, on this machine</b><code>alchemy dev</code> runs that exact stack on workerd, Cloudflare's own runtime, with nothing sent to Cloudflare. Every app here can be started that way from its page.</div>
-  <div><b>Proved before it ships</b>A deploy runs every gate again first. The model the solver proved is the model that goes live, with its rulebook at <code>/rules</code>.</div></div>
  <p class="note">Runs on your computer with the model you choose in Settings. AI-written code only ever runs inside a sealed container with no network and no keys.</p>`;
  document.querySelectorAll(".ex").forEach(b=>b.onclick=()=>{$("#brief").value=EX[b.dataset.i];$("#brief").focus()});
  const start=async auto=>{try{const p=await api("/api/projects",{brief:$("#brief").value,auto});open(p.id)}catch(e){alert(e.message)}};
  $("#go").onclick=()=>start(false);$("#auto").onclick=()=>start(true);
- let S;try{S=await api("/api/showcase")}catch{S={apps:[]}}if(cur)return;
+ let S;try{S=await api("/api/showcase")}catch{S={apps:[]}}if(cur||!$("#con"))return;
  const A=S.apps,by=Object.fromEntries(A.map(a=>[a.id,a])),sum=(f)=>A.reduce((n,a)=>n+(f(a)||0),0);
- const ap=sum(a=>a.attacks?.pass),at=sum(a=>a.attacks?.total),rt=sum(a=>a.rules.total),rp=sum(a=>a.rules.proved),races=sum(a=>a.attacks?.races);
- $("#pbar").innerHTML=A.length?`<div class="pb"><b>${A.length}</b><span>apps built and green on this machine</span></div>
+ const ap=sum(a=>a.attacks?.pass),at=sum(a=>a.attacks?.total),rt=sum(a=>a.rules.total),rp=sum(a=>a.rules.proved),races=sum(a=>a.attacks?.races),cost=sum(a=>a.cost),hrs=sum(a=>a.buildMs)/3600000;
+ const models=[...new Set(A.flatMap(a=>a.models||[]))];
+ // Honest totals from the saved builds: spend is what the providers reported (a local model reports nothing, so $0).
+ $("#pbar").innerHTML=A.length?`<div class="pb"><b>${A.length}</b><span>apps built and green on this computer</span></div>
   <div class="pb"><b>${rt}</b><span>rules held · ${rp} proved by a solver for every case</span></div>
   <div class="pb"><b>${ap}<small>/${at}</small></b><span>cheating attempts refused${races?` · incl. ${races} rush test${races>1?"s":""}`:""}</span></div>
-  <div class="pb"><b>$0</b><span>model cost · every build ran locally</span></div>`:"";
+  <div class="pb"><b>${cost?"$"+cost.toFixed(2):"$0"}</b><span>model spend${models.length?` · ${esc(models.join(", "))}`:""} · ${hrs.toFixed(1)} h of building</span></div>`:"";
+ $("#galnote").textContent=A.length?`· each one written by ${models.length?models.join(", "):"the model in Settings"}, then attacked by a script that tries to cheat it`:"";
  $("#caps").innerHTML=CAPS.map((c,i)=>{const a=by[c.app],b=by[c.also];return `<div class="cap"><div class="ic">${c.ic}</div><h3>${esc(c.t)}</h3><p>${esc(c.p)}</p>
   ${a?`<div class="ev">Shown in <b>${esc(a.title)}</b>${b?` and <b>${esc(b.title)}</b>`:""}${a.attacks?` · ${a.attacks.pass}/${a.attacks.total} attacks held`:""}</div>`:""}
   <div class="ft"><button class="btn main" data-cap="${i}">Start from this</button>${a?`<button class="btn" data-open="${a.id}">See ${esc(a.title.split(" ").slice(0,2).join(" "))}</button>`:""}</div></div>`}).join("");
  const ord=["54b720ce","59d7504d","0e448067","1491deed","db2128c7","85d89bbb"],rank=a=>{const k=ord.indexOf(a.id);return k<0?99:k};
- $("#gal").innerHTML=A.length?[...A].sort((x,y)=>rank(x)-rank(y)).map(a=>{const k=a.attacks,full=k&&k.pass===k.total;
-  const tags=[...(a.roles.length?[`Roles · ${a.roles.join(", ")}`]:[]),...(a.paid?["Payments (test mode)"]:[]),...(a.private?["Private data"]:[]),...(k?.races?["Rush-tested"]:[]),...(a.cloud?.ok?["Runs on workerd"]:[]),...(a.rules.proved&&a.rules.proved+a.rules.reached===a.rules.total?["Every rule proved"]:[]),`${a.decisions} decisions`];
-  return `<div class="app"><div class="img" style="${a.hero?`background-image:url(${a.hero})`:`background:${esc(a.accent)}`}"><div class="acc"><i style="background:${esc(a.accent)}"></i>${esc(a.title)}</div></div>
-  <div class="body"><p class="tl">${esc(a.tagline||a.brief)}</p><div class="tags">${tags.map(t=>`<span class="tg">${esc(t)}</span>`).join("")}</div>
-  <div class="score">${k?`<span><b class="${full?"":"part"}">${k.pass}/${k.total}</b> attacks held</span>`:`<span>not attacked yet</span>`}<span><b style="color:var(--ink)">${a.rules.total}</b> rules${a.rules.proved?` · ${a.rules.proved} proved`:""}</span></div>
-  ${k&&k.fails.length?`<div class="open">Open: ${esc(k.fails[0])}</div>`:""}
-  <div class="ft">${a.preview?`<a class="btn main" href="${a.preview}" target="_blank">Open app ↗</a>`:""}<button class="btn" data-open="${a.id}">How it was built</button></div></div></div>`}).join(""):`<p class="empty">No green apps yet. Describe one above.</p>`;
+ const sorted=[...A].sort((x,y)=>rank(x)-rank(y)||(y.attacks?.total??0)-(x.attacks?.total??0));
+ const has=a=>({roles:a.roles.length?`Roles · ${a.roles.join(", ")}`:"",paid:a.paid,private:a.private,races:a.attacks?.races,cloud:a.cloud?.ok});
+ const fx=a=>FEAT.filter(([k])=>has(a)[k]).map(([k,t])=>`<span>${esc(typeof has(a)[k]==="string"?has(a)[k]:t)}</span>`).join("");
+ const f=sorted.find(a=>a.attacks&&a.attacks.pass===a.attacks.total&&a.hero)||sorted[0];
+ if(f){const k=f.attacks;$("#featw").innerHTML=`<div class="feat"><div class="img" style="${f.hero?`background-image:url(${f.hero})`:`background:${esc(f.accent)}`}"></div><div class="in">
+  <span class="eb">Featured · ${f.builds} build${f.builds>1?"s":""}, ${f.turns??"?"} turns</span><h3>${esc(f.title)}</h3><p class="tl">${esc(f.tagline||f.brief)}</p>
+  <div class="kpis"><div class="kpi"><b style="color:var(--lime)">${k?`${k.pass}/${k.total}`:"–"}</b><span>attacks held</span></div><div class="kpi"><b>${f.rules.total}</b><span>rules</span></div><div class="kpi"><b>${f.rules.proved}</b><span>proved</span></div><div class="kpi"><b>${f.decisions}</b><span>decisions</span></div></div>
+  <div class="fx">${fx(f)}</div>
+  <div class="row" style="margin-top:auto">${f.preview?`<a class="btn main" href="${f.preview}" target="_blank">Open app ↗</a>`:""}<button class="btn" data-open="${f.id}">How it was built</button></div></div></div>`}
+ $("#gal").innerHTML=sorted.filter(a=>a!==f).map(a=>{const k=a.attacks,full=k&&k.pass===k.total;
+  return `<div class="mini"><div class="img" style="${a.hero?`background-image:url(${a.hero})`:`background:${esc(a.accent)}`}"><i class="acc" style="background:${esc(a.accent)}"></i></div>
+  <div class="bd"><h4>${esc(a.title)}</h4><p class="tl">${esc(a.tagline||a.brief)}</p>
+  <div class="mt">${k?`<span><b class="${full?"":"part"}">${k.pass}/${k.total}</b> attacks</span>`:`<span>not attacked yet</span>`}<span>${a.rules.total} rules${a.rules.proved?` · ${a.rules.proved} proved`:""}</span></div>
+  ${k&&k.fails.length?`<div class="mt" style="color:var(--amber)">Open: ${esc(k.fails[0])}</div>`:`<div class="fx">${fx(a)}</div>`}
+  <div class="ft">${a.preview?`<a class="btn main" href="${a.preview}" target="_blank">Open ↗</a>`:""}<button class="btn" data-open="${a.id}">How it was built</button></div></div></div>`}).join("")||`<p class="empty">No green apps yet. Describe one above.</p>`;
+ fillGal();
  document.querySelectorAll("[data-open]").forEach(b=>b.onclick=()=>open(b.dataset.open));
- document.querySelectorAll("[data-cap]").forEach(b=>b.onclick=()=>{$("#brief").value=CAPS[b.dataset.cap].brief;window.scrollTo({top:0,behavior:"smooth"});$("#brief").focus({preventScroll:true})})}
+ document.querySelectorAll("[data-cap]").forEach(b=>b.onclick=()=>{$("#brief").value=CAPS[b.dataset.cap].brief;window.scrollTo({top:0,behavior:"smooth"});$("#brief").focus({preventScroll:true})});
+ const live=sorted.filter(a=>a.code&&a.top?.length);
+ if(live.length)consoleRun(live);else{$("#con").querySelector("pre").innerHTML=hl("// Your first app's domain model appears here,\n// with every rule the solver proved.");wires()}}
 async function open(id){cur=id;if(location.hash.slice(1)!==id)history.replaceState(null,"","#"+id);es?.close();gates={};plist();P=await api("/api/p/"+id);render();
  es=new EventSource(`/api/p/${id}/events`);let qq=Promise.resolve();es.onmessage=m=>{const ev=JSON.parse(m.data);qq=qq.then(()=>onEv(ev)).catch(()=>{})}}
 function stepState(){const s=P.status;const order=["interview","building","checked","live"];
@@ -289,7 +414,7 @@ async function settings(t){cur=null;es?.close();clearInterval(timer);plist();tab
  try{SV=await api("/api/settings")}catch(e){$("#main").innerHTML=`<p class="err">${esc(e.message)}</p>`;return}
  const s=SV.settings,st={model:!!(s.model.build.url),images:s.images.provider==="fal"&&s.images.falKey.set,apps:!!s.owner.email,deploy:!!(s.deploy.accountId&&s.deploy.apiToken.set),email:!!(s.email.resendKey.set&&s.email.from),payments:!!s.payments.stripeKey.set};
  const badge=k=>k==="keys"?"":k==="model"?(st.model?`<i class="t-ok">set</i>`:`<i class="t-need">needed</i>`):st[k]?`<i class="t-ok">set</i>`:`<i class="t-opt">optional</i>`;
- $("#main").innerHTML=`<h1>Settings &amp; keys</h1><p class="lead">Choose the model that builds your apps, and, if you want to put apps on the internet, the accounts they run on. Every key stays on this computer in <code>${esc(SV.file)}</code> (readable only by you) and goes only to the service it belongs to.${s.done?"":" Only the model is needed to start; the rest can wait until you deploy."}</p>
+ $("#main").innerHTML=`<a class="back" href="#" onclick="event.preventDefault();history.replaceState(null,'',' ');home()">← Back to home</a><h1>Settings &amp; keys</h1><p class="lead">Choose the model that builds your apps, and, if you want to put apps on the internet, the accounts they run on. Every key stays on this computer in <code>${esc(SV.file)}</code> (readable only by you) and goes only to the service it belongs to.${s.done?"":" Only the model is needed to start; the rest can wait until you deploy."}</p>
  <div class="set" style="margin-top:18px"><div class="tabs">${TABS.map(([k,n])=>`<button class="tab ${k===tab?"on":""}" data-t="${k}">${n}${badge(k)}</button>`).join("")}</div><div class="card" id="pane"></div></div>`;
  document.querySelectorAll(".tab").forEach(b=>b.onclick=()=>{history.replaceState(null,"","#settings/"+b.dataset.t);settings(b.dataset.t)});
  pane[tab]()}
@@ -383,8 +508,8 @@ async function onEv(e){
  if(e.type==="deployed"){P=await api("/api/p/"+P.id);deployBox()}
  if(e.type==="log"&&$("#deploylog")){const d=document.createElement("div");d.textContent=e.line;$("#deploylog").appendChild(d)}
 }
-$("#newBtn").onclick=()=>{history.replaceState(null,""," ");home()};$("#setBtn").onclick=()=>{location.hash="settings"};
+$("#newBtn").onclick=()=>{history.replaceState(null,""," ");home()};$("#homeLink").onclick=e=>{e.preventDefault();history.replaceState(null,""," ");home()};$("#setBtn").onclick=()=>{location.hash="settings"};window.addEventListener("resize",()=>fillGal());
 const route=()=>{document.querySelectorAll(".gear").forEach(g=>g.classList.remove("on"));const id=location.hash.slice(1);if(id==="settings"||id.startsWith("settings/"))return settings(id.split("/")[1]);id?open(id):home()};
-health().then(()=>{if(!H?.setup&&!location.hash)location.hash="settings";else route()});setInterval(health,15000);
+health().then(()=>{if(!H?.setup&&!H?.modelServer&&!location.hash&&!localStorage.choonyWizard){localStorage.choonyWizard="1";location.hash="settings"}else route()});setInterval(health,15000);
 window.addEventListener("hashchange",route);
 </script></body></html>
