@@ -108,8 +108,11 @@ async function runBuild(p, followUp, opts = {}) {
   // A reprove that did not come back green leaves the working app exactly as it was.
   if (opts.keepOnFail && res.status !== "green") {
     p.stats = stats; emit(p, { type: "build-end", status: res.status, turns: res.turns, ms });
-    emit(p, { type: "error", msg: "the reshape did not come back green; the app is unchanged" }); status(p, "green"); return;
+    emit(p, { type: "error", msg: opts.failMsg ? opts.failMsg(res) : "the reshape did not come back green; the app is unchanged" }); status(p, "green"); return;
   }
+  // The version being replaced is kept (last 5), so "Go back" always works.
+  if (opts.keepOnFail && p.files) p.versions = [...(p.versions ?? []), { at: Date.now(), label: opts.label ?? "before a change", files: p.files, ui: p.ui, report: p.report, decisions: p.decisions.length }].slice(-5);
+  if (opts.onGreen && res.status === "green") opts.onGreen();
   Object.assign(p, { dir, files: res.files, report: res.report ?? p.report, ui: res.ui ?? p.ui, assets: Object.keys(res.assets ?? {}).length ? res.assets : p.assets, stats });
   emit(p, { type: "build-end", status: res.status, turns: res.turns, ms });
   if (res.status === "green") { status(p, "green"); return startPreview(p).catch((e) => emit(p, { type: "error", msg: "preview: " + e.message })); }
@@ -122,6 +125,14 @@ async function runBuild(p, followUp, opts = {}) {
   }
   status(p, "stopped");
 }
+
+// A change the owner asks for, on an app that already works. Old data is replayed into the new
+// version, so existing actions and their fields must keep working.
+const CHANGE = (text) => `This app already works: every gate passes. The person who runs it asks for this change:
+
+"${text}"
+
+Make exactly that change and nothing else. Keep every existing rule, command, field and screen unless the change says otherwise. Records made by the current version are replayed into the new one: keep existing command names and their fields as they are, and add any new field with a sensible default (or optional) rather than renaming or removing one. Update the stories and the screens (ui/app.json) to match, and keep every gate passing.`;
 
 const REPROVE = `This app already works: every gate passes and an attack script has tested it. Change nothing people can see or do. Your one job: make its rules PROVED for every case instead of only checked. Follow "Shapes that prove": take every list out of aggregate state (fixed fields for a few named parts; one small aggregate per booking/claim/hold/reservation with a counter on the parent), use a Domain.Decision for a step that changes several records, key two-part records with pairKey, store both parts and check them, and guard every counter. Keep every command name and its input fields exactly as they are (the screens and the payment rules send them), keep every rejection a person can meet, keep every rule at least as strong, keep a story for every decision id passing (update the events they expect), and keep ui/app.json working (fold the new events into the same views and columns). Run check, then prove.`;
 
@@ -359,7 +370,7 @@ http.createServer(async (req, res) => {
     if (parts[0] === "api" && parts[1] === "p" && parts[2]) {
       const p = load(parts[2]); if (!p) return send(res, 404, { error: "no such project" });
       const act = parts[3];
-      if (!act) return send(res, 200, { ...p, files: undefined, events: undefined, busy: busy.has(p.id), deploy: { needs: D.needsOf(p), blockers: D.blockers(p, S.load()), stage: D.appSecrets(p.id).stage ?? null } });
+      if (!act) return send(res, 200, { ...p, files: undefined, events: undefined, versions: (p.versions ?? []).map((v) => ({ at: v.at, label: v.label })), replay: (() => { try { return JSON.parse(fs.readFileSync(path.join(DATA, "keep", p.id, "replay.json"), "utf8")); } catch { return null; } })(), busy: busy.has(p.id), deploy: { needs: D.needsOf(p), blockers: D.blockers(p, S.load()), stage: D.appSecrets(p.id).stage ?? null } });
       if (act === "events") {
         res.writeHead(200, { "content-type": "text/event-stream", "cache-control": "no-cache", connection: "keep-alive" });
         for (const ev of p.events ?? []) res.write(`data: ${JSON.stringify(ev)}\n\n`);
@@ -383,6 +394,27 @@ http.createServer(async (req, res) => {
       if (act === "reprove") { if (!p.files) return send(res, 400, { error: "build it first" }); bg(p, () => runBuild(p, REPROVE, { imagery: false, noLock: true, keepOnFail: true, maxTurns: 24 })); return send(res, 200, { ok: true }); }
       if (act === "preview") { bg(p, () => startPreview(p)); return send(res, 200, { ok: true }); }
       if (act === "stop") { stopPreview(p); return send(res, 200, { ok: true }); }
+      // Change a working app: every current rule stays locked unless the person says the change replaces one.
+      if (act === "change") {
+        const text = String(b.text ?? "").trim().slice(0, 800);
+        if (p.status !== "green" || !p.files) return send(res, 400, { error: "only a finished app can be changed" });
+        if (text.length < 8) return send(res, 400, { error: "describe the change in a sentence" });
+        if (busy.has(p.id)) return send(res, 400, { error: "this app is already being built" });
+        const replaces = b.replacesRule === true;
+        p.lock = replaces ? undefined : p.report?.lock;
+        bg(p, () => runBuild(p, CHANGE(text), { imagery: false, noLock: replaces, keepOnFail: true, maxTurns: 30, label: `before: ${text.slice(0, 60)}`,
+          failMsg: (r) => `the change did not pass every check${r.rule ? ` (it would break the rule "${String(r.rule).split(".").pop()}")` : ""}; the app is unchanged`,
+          onGreen: () => { p.decisions = [...p.decisions, { id: `c${p.decisions.length + 1}`, branch: "change", question: "A change you asked for", answer: text, always: text, kind: "change" }]; } }));
+        return send(res, 200, { ok: true });
+      }
+      if (act === "undo") {
+        const v = (p.versions ?? []).at(-1);
+        if (!v || busy.has(p.id)) return send(res, 400, { error: "there is no earlier version" });
+        const { dir } = makeJob(v.files);
+        Object.assign(p, { dir, files: v.files, ui: v.ui, report: v.report, decisions: p.decisions.slice(0, v.decisions), versions: p.versions.slice(0, -1) }); save(p);
+        bg(p, () => startPreview(p));
+        return send(res, 200, { ok: true });
+      }
       // Deploy to the owner's Cloudflare account. The page asks the person to type the app's name first.
       if (act === "deploy") {
         if (b.confirm !== "deploy") return send(res, 400, { error: "type deploy to confirm" });

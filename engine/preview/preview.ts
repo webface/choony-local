@@ -31,7 +31,7 @@ const DATA = process.env.PREVIEW_DATA ?? "";
 // The records live in memory; a journal of every action that went through (and the test charges)
 // is kept on disk and replayed at start, so a restart, or a new version of the app, keeps the data.
 const JOURNAL = DATA ? DATA + "/journal.jsonl" : "", CHARGES = DATA ? DATA + "/charges.json" : "";
-const charges: { at: string; command: string; who: string; amount: number; currency: string; label: string; refunded?: boolean }[] = (() => { try { return CHARGES ? JSON.parse(fs.readFileSync(CHARGES, "utf8")) : []; } catch { return []; } })();
+const charges: { id?: string; at: string; command: string; who: string; amount: number; currency: string; label: string; refunded?: boolean }[] = (() => { try { return CHARGES ? JSON.parse(fs.readFileSync(CHARGES, "utf8")) : []; } catch { return []; } })();
 const saveCharges = () => { if (CHARGES) try { fs.writeFileSync(CHARGES, JSON.stringify(charges)); } catch {} };
 const journal = (tag: string, fields: any, who: string) => { if (JOURNAL) try { fs.appendFileSync(JOURNAL, JSON.stringify({ tag, fields, who, at: Date.now() }) + "\n"); } catch {} };
 // Roles: the owner assigns them by email on the Team screen; kept in /data when it is mounted.
@@ -93,7 +93,7 @@ async function runOne(tag: string, paying: boolean, person: any, body: any): Pro
       }).pipe(Effect.scoped, Effect.catch((e: any) => Effect.succeed(e && typeof e._tag === "string" && manifest.commands.some((c) => c.rejects.includes(e._tag))
         ? { code: 200, body: { ok: false, refused: e._tag, fields: { ...e } } } : { code: 400, body: { ok: false, error: /Schema|Expected/.test(String(e?._tag ?? e?.message)) ? "invalid" : "failed" } }))) as any);
       // A refused command charges nothing: the test charge is kept only when the command went through.
-      if (price && out.body.ok) { saveLater(); charges.push({ at: new Date().toISOString(), command: tag, who: person?.handle ?? "-", amount, currency: price.currency, label }); out.body.paid = { amount, currency: price.currency, label, test: true }; }
+      if (price && out.body.ok) { saveLater(); charges.push({ id: randomUUID().replace(/-/g, ""), at: new Date().toISOString(), command: tag, who: person?.handle ?? "-", amount, currency: price.currency, label }); out.body.paid = { amount, currency: price.currency, label, test: true }; }
       console.log(new Date().toISOString().slice(11, 19), tag, person?.handle ?? "-", out.body.ok ? (price ? `ok paid ${amount}` : "ok") : out.body.refused ?? out.body.error);
       return out;
 }
@@ -141,6 +141,11 @@ const server = http.createServer(async (req, res) => {
       const state = await rt.runPromise(Effect.gen(function* () { const c: any = yield* AppApi.clientInProcess; return yield* c[v[1]].get(decodeURIComponent(v[2])); }).pipe(Effect.scoped) as any);
       const me = personOf(req), r = viewFor(viewAccess.get(v[1]), state, me, !!me && me.email === OWNER, heldBy(me?.email));
       return r.status === 200 ? send(res, 200, { ok: true, state: r.state }) : send(res, r.status, { ok: false, error: r.status === 401 ? "sign_in" : viewAccess.get(v[1])?.who === "role" ? "role_only" : "owner_only" }); }
+    if (p.startsWith("/api/owner/")) { const me = personOf(req); if (!me) return send(res, 401, { ok: false, error: "sign_in" }); if (me.email !== OWNER) return send(res, 403, { ok: false, error: "owner_only" });
+      // Test mode: every test charge is an order of one item.
+      if (p === "/api/owner/orders") return send(res, 200, { ok: true, live: false, test: true, orders: [...charges].reverse().map((c) => ({ id: c.id ?? c.at, at: Date.parse(c.at), email: c.who, currency: c.currency, amount: c.amount, refunded: c.refunded ? c.amount : 0, items: [{ label: c.label, amount: c.amount }], status: c.refunded ? "refunded" : "paid" })) });
+      if (p === "/api/owner/refund" && req.method === "POST") { const b: any = await bodyOf(req); const c = charges.find((x) => (x.id ?? x.at) === b.id); if (!c) return send(res, 404, { ok: false, error: "no such payment" }); if (c.refunded) return send(res, 400, { ok: false, error: "already refunded" }); c.refunded = true; saveCharges(); return send(res, 200, { ok: true, refunded: c.amount, test: true }); }
+      return send(res, 404, { ok: false, error: "not found" }); }
     if (p === "/api/charges") { const me = personOf(req); if (!me) return send(res, 401, { ok: false, error: "sign_in" }); if (me.email !== OWNER) return send(res, 403, { ok: false, error: "owner_only" });
       return send(res, 200, { ok: true, test: true, total: charges.reduce((n, c) => n + c.amount, 0), charges }); }
     const m = p.match(/^\/api\/(cmd|pay)\/([A-Za-z0-9_]+)$/);

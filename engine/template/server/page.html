@@ -314,7 +314,7 @@ const roleList = (x) => (typeof x === "string" ? [x] : Array.isArray(x) ? x : []
 const canSee = (x) => (!x?.owner || !!ME?.owner) && (!roleList(x?.role).length || !!ME?.owner || roleList(x.role).some((r) => (ME?.roles || []).includes(r)));
 // A screen whose forms and lists are all the owner's is the owner's screen: nobody else gets its tab
 // (a leftover number on it is not a reason to show it).
-const shown = (s) => { if (s.id === "__team") return !!ME?.owner; const main = s.sections.filter((x) => x.type === "form" || x.type === "list"); return main.length === 0 || main.some(canSee); };
+const shown = (s) => { if (s.id === "__team" || s.id === "__manage") return !!ME?.owner; const main = s.sections.filter((x) => x.type === "form" || x.type === "list"); return main.length === 0 || main.some(canSee); };
 // Sheets are dialogs: Escape closes them, Tab stays inside, and focus goes back where it was.
 function openLayer(inner, label) {
   opener = document.activeElement;
@@ -570,6 +570,7 @@ function formHTML(sec, prefill = {}) {
 function sectionHTML(sec, si) {
   if (sec.type === "hero") return heroHTML(sec);
   if (sec.type === "team") return teamHTML();
+  if (sec.type === "manage") return `<section class="section"><div id="manage"><div class="empty">${esc(t.loading)}</div></div></section>`;
   if (sec.type === "form") return `<section class="section">${formHTML(sec)}</section>`;
   if (sec.type === "stat") { const st = views[sec.view + "/" + viewKey(sec)], rows = st ? st[sec.list] || [] : []; const n = st == null ? "–" : sec.count ? rows.length : sec.sum ? rows.reduce((a, r) => a + (Number(r[sec.sum]) || 0), 0) : st[sec.field]; const nShown = sec.sum && typeof n === "number" && priceCols().has(sec.sum) ? cash(n) : n; return `<div class="stat"><b>${esc(nShown)}</b><span>${esc(sec.label || "")}</span></div>`; }
   if (sec.type === "list") {
@@ -637,6 +638,7 @@ function renderMain() {
   };
   bindCards($("main"));
   bindTeam();
+  bindManage();
 }
 // Buttons inside the cards (bound again whenever a list is redrawn on its own).
 function bindCards(root) {
@@ -676,6 +678,35 @@ function openRules() {
 function toast(kind, title, text) {
   const el = document.createElement("div"); el.className = "toast " + kind; el.setAttribute("role", "status");
   el.innerHTML = `<b>${esc(title)}</b>${text ? `<p>${esc(text)}</p>` : ""}`; document.body.appendChild(el); setTimeout(() => el.remove(), kind === "no" ? 6500 : 3200);
+}
+
+
+// ---------- Manage (owner only): orders and refunds, and every record the app holds ----------
+const MG = ({ en: { title: "Back office", orders: "Orders and payments", none: "No orders yet.", refund: "Refund", refunded: "Refunded", confirm: "Refund this order in full?", records: "Records", csv: "Download CSV", taken: "taken", test: "Test mode: no real money moves until the app is deployed with your Stripe key.", rows: "rows", items: "Items", when: "When", who: "Buyer", amount: "Amount", status: "Status" },
+  fr: { title: "Arrière-boutique", orders: "Commandes et paiements", none: "Aucune commande.", refund: "Rembourser", refunded: "Remboursé", confirm: "Rembourser cette commande en entier ?", records: "Données", csv: "Télécharger CSV", taken: "encaissé", test: "Mode test : aucun argent réel avant le déploiement avec votre clé Stripe.", rows: "lignes", items: "Articles", when: "Quand", who: "Acheteur", amount: "Montant", status: "Statut" },
+  es: { title: "Trastienda", orders: "Pedidos y pagos", none: "Aún no hay pedidos.", refund: "Reembolsar", refunded: "Reembolsado", confirm: "¿Reembolsar todo el pedido?", records: "Registros", csv: "Descargar CSV", taken: "cobrado", test: "Modo de prueba: no se mueve dinero real hasta desplegar con tu clave de Stripe.", rows: "filas", items: "Artículos", when: "Cuándo", who: "Comprador", amount: "Importe", status: "Estado" } })[typeof lang === "string" && ["fr", "es"].includes(lang) ? lang : "en"];
+const csvOf = (rows, cols) => [cols.join(","), ...rows.map((r) => cols.map((c) => { const v = r[c] == null ? "" : typeof r[c] === "object" ? JSON.stringify(r[c]) : String(r[c]); return /[",\n]/.test(v) ? `"${v.replace(/"/g, '""')}"` : v; }).join(","))].join("\n");
+async function bindManage() {
+  const box = $("manage"); if (!box || box.dataset.on) return; box.dataset.on = "1";
+  const [o, views] = await Promise.all([
+    fetch("/api/owner/orders").then((r) => r.json()).catch(() => ({})),
+    Promise.all((M.shape?.views || []).filter((v) => v.constKey && Object.keys(v.state?.lists || {}).length).map((v) => fetch(`/api/view/${v.name}/${encodeURIComponent(v.constKey)}`).then((r) => r.json()).then((j) => ({ v, state: j.state })).catch(() => ({ v, state: null })))),
+  ]);
+  const orders = o.orders || [], took = orders.reduce((n, x) => n + (x.amount - (x.refunded || 0)), 0), c0 = orders[0]?.currency || Object.values(M.prices || {})[0]?.currency || "usd";
+  const money2 = (n, c) => (n / 100).toLocaleString(undefined, { style: "currency", currency: String(c || c0).toUpperCase() });
+  const hasPay = Object.keys(M.prices || {}).length > 0;
+  // Each list once (the same list can sit in several views), largest first.
+  const seen = new Set(), tables = [];
+  for (const { v, state } of views) for (const [name, cols] of Object.entries(v.state.lists)) { const rows = state?.[name]; if (!Array.isArray(rows)) continue; const k = name + ":" + cols.map((c) => c.name).join(","); if (seen.has(k)) continue; seen.add(k); tables.push({ title: words(v.name), cols: cols.map((c) => c.name), rows }); }
+  tables.sort((a, b) => b.rows.length - a.rows.length);
+  box.innerHTML = `${hasPay ? `<h2>${esc(MG.orders)}${orders.length ? `<span class="count">${orders.length}</span>` : ""}</h2>${o.test ? `<p class="s mg-note">${esc(MG.test)}</p>` : ""}
+    ${orders.length ? `<p class="mg-took"><b>${esc(money2(took))}</b> ${esc(MG.taken)}</p><div class="mg-wrap"><table class="mg"><thead><tr><th>${esc(MG.when)}</th><th>${esc(MG.who)}</th><th>${esc(MG.items)}</th><th>${esc(MG.amount)}</th><th>${esc(MG.status)}</th><th></th></tr></thead><tbody>${orders.map((x) => `<tr><td>${esc(new Date(x.at).toLocaleString())}</td><td>${esc(x.email || "")}${x.shipTo ? `<small>${esc(x.shipTo)}</small>` : ""}</td><td>${(x.items || []).map((i) => `<div${i.refused ? ' class="mg-off"' : ""}>${esc(i.label)} · ${esc(money2(i.amount, x.currency))}</div>`).join("")}</td><td>${esc(money2(x.amount, x.currency))}${x.refunded ? `<small>−${esc(money2(x.refunded, x.currency))}</small>` : ""}</td><td><span class="chip ${x.status === "paid" ? "good" : "bad"}">${esc(x.status)}</span></td><td>${x.refunded < x.amount ? `<button class="btn quiet" data-refund="${esc(x.id)}">${esc(MG.refund)}</button>` : ""}</td></tr>`).join("")}</tbody></table></div>` : `<div class="empty"><p>${esc(MG.none)}</p></div>`}` : ""}
+    <h2>${esc(MG.records)}</h2>${tables.map((tb, i) => { const cols = tb.cols.slice(0, 7); return `<div class="mg-block"><div class="mg-head"><b>${esc(tb.title)}</b><span>${tb.rows.length} ${esc(MG.rows)}</span><button class="btn quiet" data-csv="${i}">${esc(MG.csv)}</button></div>${tb.rows.length ? `<div class="mg-wrap"><table class="mg"><thead><tr>${cols.map((c) => `<th>${esc(words(c))}</th>`).join("")}</tr></thead><tbody>${tb.rows.slice(0, 200).map((r) => `<tr>${cols.map((c) => `<td>${esc(typeof r[c] === "boolean" ? (r[c] ? t.yes : t.no) : r[c] == null ? "" : fmt(c, r[c]))}</td>`).join("")}</tr>`).join("")}</tbody></table></div>` : ""}</div>`; }).join("") || `<div class="empty"><p>${esc(t.empty)}</p></div>`}`;
+  for (const b of box.querySelectorAll("[data-csv]")) b.onclick = () => { const tb = tables[+b.dataset.csv], a = document.createElement("a"); a.href = URL.createObjectURL(new Blob([csvOf(tb.rows, tb.cols)], { type: "text/csv" })); a.download = `${tb.title.replace(/\s+/g, "-").toLowerCase()}.csv`; a.click(); };
+  for (const b of box.querySelectorAll("[data-refund]")) b.onclick = () => {
+    const bg = openLayer(`<div class="f"><h3>${esc(MG.confirm)}</h3><div class="row2" style="display:flex;gap:10px;margin-top:14px"><button class="btn" id="mgYes">${esc(MG.refund)}</button><button type="button" class="btn ghost" data-close>${esc(t.cancel)}</button></div></div>`, MG.refund);
+    $("mgYes").onclick = async () => { $("mgYes").disabled = true; const r = await fetch("/api/owner/refund", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ id: b.dataset.refund }) }).then((x) => x.json()).catch(() => ({})); closeLayer(); toast(r.ok ? "ok" : "no", r.ok ? MG.refunded : t.failed); delete box.dataset.on; bindManage(); };
+  };
 }
 
 // ---------- Basket (priced actions marked "cart": several items, one checkout) ----------
@@ -789,6 +820,8 @@ async function send(e) {
 }
 fetch("/manifest.json").then((r) => r.json()).then(async (m) => {
   M = m; UI = m.ui && m.ui.screens?.length ? m.ui : defaultUI();
+  // The owner's back office: orders, refunds and every record the app holds, on every app with sign-in.
+  if (M.signIn && !UI.screens.some((x) => x.id === "__manage")) UI.screens.push({ id: "__manage", title: MG.title, icon: "shield", sections: [{ type: "manage" }] });
   if ((UI.roles || []).length && M.signIn && !UI.screens.some((x) => x.id === "__team")) UI.screens.push({ id: "__team", title: t.team || "Team", icon: "users", sections: [{ type: "team" }] });
   await loadMe();
   renderChrome(); renderMain(); await refresh();
@@ -823,6 +856,10 @@ function total(f) {
 .bl.bad{background:var(--no-bg,#fdecec);border-radius:12px;padding:12px}.bl strong{font-size:16px}.bl .link{grid-column:1/-1;justify-self:start;padding:0;font-size:13.5px;border:0;background:none;color:var(--accent);font-weight:650;cursor:pointer}
 .qty{display:flex;align-items:center;border:1px solid var(--line,rgba(0,0,0,.15));border-radius:999px}.qty button{width:40px;height:40px;border:0;background:none;font:inherit;font-size:19px;font-weight:700;cursor:pointer;color:inherit}.qty span{min-width:26px;text-align:center;font-weight:750}
 .btot{display:flex;justify-content:space-between;align-items:baseline;font-size:17px;margin:14px 0 4px}.btot b{font-size:22px}
-.basket .row2{display:flex;gap:10px;flex-wrap:wrap;margin-top:12px}</style>
+.basket .row2{display:flex;gap:10px;flex-wrap:wrap;margin-top:12px}
+.mg-wrap{overflow-x:auto;border:1px solid var(--line2,rgba(0,0,0,.12));border-radius:14px;background:var(--card,#fff)}
+table.mg{width:100%;border-collapse:collapse;font-size:14px}table.mg th{text-align:left;font-size:12px;text-transform:uppercase;letter-spacing:.05em;opacity:.65;padding:10px 12px;white-space:nowrap}table.mg td{padding:10px 12px;border-top:1px solid var(--line2,rgba(0,0,0,.08));vertical-align:top}table.mg small{display:block;opacity:.65;font-size:12.5px}
+.mg-off{text-decoration:line-through;opacity:.6}.mg-took{font-size:16px;margin:6px 0 10px}.mg-took b{font-size:24px}.mg-note{opacity:.75}
+.mg-block{margin:0 0 18px}.mg-head{display:flex;align-items:center;gap:10px;margin:0 0 8px}.mg-head span{opacity:.6;font-size:14px}.mg-head .btn{margin-left:auto;min-height:38px;padding:8px 14px;font-size:14px}</style>
 </body>
 </html>

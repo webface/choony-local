@@ -135,6 +135,11 @@ export default class AppWorker extends Cloudflare.Worker<AppWorker>()(
         Effect.scoped,
       ) as any;
     };
+    // The owner's list of orders (newest first, last 500), kept beside the payments themselves.
+    const indexOrder = (o: Record<string, unknown>) => Effect.gen(function* () {
+      const list: any[] = (yield* kvGet("orders")) ?? [];
+      yield* kvPut("orders", [o, ...list.filter((x) => x.id !== o.id)].slice(0, 500), 400 * 86400);
+    });
     // Checks one priced request exactly as the free command would be checked (owner, role, the
     // person's own fields, the command's schema) and works out what it costs. A per-item price is
     // read from the row the request points at, never from the page. Used by a single payment and
@@ -309,6 +314,25 @@ export default class AppWorker extends Cloudflare.Worker<AppWorker>()(
           const r = yield* Effect.promise(() => fetch(a.relay.replace(/\/app-mail$/, "/app-pay"), { method: "POST", headers: { "content-type": "application/json", "x-proof-sig": sig }, body: raw }).then(async (x) => ({ status: x.status, j: await x.json().catch(() => ({})) as any })));
           return json(r.j, r.status);
         }
+        if (url.pathname.startsWith("/api/owner/")) {
+          // The owner's back office: orders and refunds (own keys), checked against the owner's email.
+          const person = auth ? yield* Effect.promise(() => auth.person(request.cookies)) : null;
+          if (!isOwner(person)) return json({ ok: false, error: person ? "owner_only" : "sign_in" }, person ? 403 : 401);
+          if (url.pathname === "/api/owner/orders") return json({ ok: true, live: OWN, orders: OWN ? ((yield* kvGet("orders")) ?? []) : [] });
+          if (url.pathname === "/api/owner/refund" && request.method === "POST" && OWN && store) {
+            const b: any = yield* Effect.orElseSucceed(request.json, () => ({}));
+            const id = String(b?.id ?? ""), row: any = /^[a-f0-9]{32}$/.test(id) ? yield* kvGet(`pay:${id}`) : null;
+            if (!row?.intent) return json({ ok: false, error: "no such payment" }, 404);
+            const list: any[] = (yield* kvGet("orders")) ?? [], o = list.find((x) => x.id === id);
+            const left = Number(row.amount) - Number(o?.refunded ?? 0);
+            if (!(left > 0)) return json({ ok: false, error: "already refunded" }, 400);
+            const ok = yield* Effect.promise(() => stripe(sec, "POST", "/v1/refunds", { payment_intent: row.intent, amount: left, metadata: { choony: "app-pay", pay: id, reason: "owner" } }, `owner-refund-${id}-${left}`).then(() => true, () => false));
+            if (!ok) return json({ ok: false, error: "refund_failed" }, 502);
+            if (o) yield* indexOrder({ ...o, refunded: Number(row.amount), status: "refunded" });
+            return json({ ok: true, refunded: left });
+          }
+          return json({ ok: false, error: "not found" }, 404);
+        }
         if (url.pathname === "/api/checkout" && request.method === "POST") {
           // A basket: several priced items in one Stripe Checkout (own keys only). Every line is
           // checked and priced on the server exactly like a single payment; the page only says
@@ -382,14 +406,17 @@ export default class AppWorker extends Cloudflare.Worker<AppWorker>()(
             yield* Effect.promise(() => notifyMail({ to: "owner", line: done.length ? `New order: ${done.length} item${done.length > 1 ? "s" : ""}` : "An order was refunded in full", fields, lang: row.lang }));
             if (email) yield* Effect.promise(() => notifyMail({ to: "me", email, line: done.length ? "Thanks for your order" : "Your order could not be filled and was refunded", fields, lang: row.lang }));
             yield* kvPut(`pay:${id}`, { ...row, status: !refused.length ? "done" : !done.length ? (refundOk ? "refunded" : "refund_failed") : (refundOk ? "part_refunded" : "refund_failed"), intent: o.payment_intent, done: done.length, refused: refused.map((x) => x.why) });
+            yield* indexOrder({ id, at: Date.now(), email, shipTo, currency: row.currency, amount: row.amount, refunded: refundOk ? back : 0, items: [...done.map((x) => ({ label: x.label, amount: x.amount })), ...refused.map((x) => ({ label: x.label, amount: x.amount, refused: x.why }))], status: !refused.length ? "paid" : !done.length ? "refunded" : "part refunded" });
             yield* kvPut(`evt:${ev.id}`, 1, 30 * 86400);
             return json({ ok: true, done: done.length, refunded: refused.length, refundOk });
           }
           const out = yield* runPaid({ command: row.command, input: row.input, email: row.email || o.customer_details?.email || "", lang: row.lang, extra: shipTo ? { "ship to": shipTo } : {} });
-          if (out.ok) { yield* kvPut(`pay:${id}`, { ...row, status: "done", intent: o.payment_intent }); yield* kvPut(`evt:${ev.id}`, 1, 30 * 86400); return json({ ok: true }); }
+          const single = (status: string, refunded: number) => indexOrder({ id, at: Date.now(), email: row.email || o.customer_details?.email || "", shipTo, currency: row.currency, amount: row.amount, refunded, items: [{ label: row.label || row.command, amount: row.amount }], status });
+          if (out.ok) { yield* kvPut(`pay:${id}`, { ...row, status: "done", intent: o.payment_intent }); yield* single("paid", 0); yield* kvPut(`evt:${ev.id}`, 1, 30 * 86400); return json({ ok: true }); }
           if (out.refused) {
             const r = yield* Effect.promise(() => stripe(sec, "POST", "/v1/refunds", { payment_intent: o.payment_intent, metadata: { choony: "app-pay", pay: id, reason: out.refused } }, `refund-${id}`).then(() => true, () => false));
             yield* kvPut(`pay:${id}`, { ...row, status: r ? "refunded" : "refund_failed", intent: o.payment_intent, detail: out.refused });
+            yield* single(r ? "refunded" : "refund failed", r ? row.amount : 0);
             yield* Effect.promise(() => notifyMail({ to: "owner", line: r ? `A payment was refunded: the app refused "${row.command}" (${out.refused})` : `Please refund a payment by hand: the app refused "${row.command}" and the automatic refund failed`, fields: { amount: `${(row.amount / 100).toFixed(2)} ${String(row.currency).toUpperCase()}`, payment: String(o.payment_intent) }, lang: "en" }));
             yield* kvPut(`evt:${ev.id}`, 1, 30 * 86400);
             return json({ ok: true, refunded: r });
