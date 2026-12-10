@@ -1,5 +1,6 @@
-// Choony Local studio: interview -> Qwen4 builds an Alchemy app -> sealed gates -> live preview.
-// Everything runs on this machine. Nothing is sent anywhere except the local model server.
+// Choony studio: interview -> a model builds an Alchemy app -> sealed gates -> live preview -> deploy.
+// It talks only to the services you set in Settings (the model, and optionally fal, Cloudflare,
+// Resend, Stripe), and only for what you ask it to do. See KEYS.md for every key and where it goes.
 // node studio/server.mjs   (then open http://127.0.0.1:7788)
 import http from "node:http";
 import fs from "node:fs";
@@ -9,26 +10,35 @@ import { randomUUID, createHmac } from "node:crypto";
 
 const ROOT = path.resolve(path.dirname(new URL(import.meta.url).pathname), "..");
 const DATA = process.env.CHOONY_DATA ?? path.join(ROOT, "data");
-const MODEL = process.env.CHOONY_MODEL ?? "local/qwen4-35b";
 const PORT = Number(process.env.CHOONY_PORT ?? 7788);
 const IMAGE = process.env.CHOONY_IMAGE ?? "choony-local-engine:dev";
-const LLM = process.env.PROOFBOX_LOCAL_URL ?? "http://127.0.0.1:8114/v1/chat/completions";
-// The engine itself (for /health and /slots): the chat URL's host unless a gateway sits in front of it.
-const ENGINE = (process.env.CHOONY_ENGINE ?? LLM).replace(/\/v1\/.*$/, "").replace(/\/$/, "");
-const ENGINE_NAME = process.env.CHOONY_ENGINE_NAME ?? "this Mac · llama.cpp";
+const S = await import(path.join(ROOT, "studio/settings.mjs"));
+const checks = await import(path.join(ROOT, "studio/checks.mjs"));
+// The model and engine come from Settings (or the environment) and change without a restart.
+let MODEL = "", LLM = "", ENGINE = "", ENGINE_NAME = "";
+function applyModel() {
+  const ep = S.endpoints();
+  MODEL = ep.build.model || "(server default)"; LLM = ep.build.url + "/chat/completions";
+  // A llama.cpp server reports /health and /slots (live progress). CHOONY_ENGINE points at it when a gateway sits in front.
+  ENGINE = (process.env.CHOONY_ENGINE ?? (ep.build.flavor === "llamacpp" ? ep.build.url : "")).replace(/\/v1(\/.*)?$/, "").replace(/\/$/, "");
+  ENGINE_NAME = process.env.CHOONY_ENGINE_NAME ?? (S.PRESETS.find((x) => x.id === ep.build.preset)?.name ?? "custom") + " · " + MODEL;
+  return ep;
+}
 fs.mkdirSync(path.join(DATA, "projects"), { recursive: true });
 fs.mkdirSync(path.join(DATA, "jobs"), { recursive: true });
 fs.mkdirSync(path.join(DATA, "apps"), { recursive: true });
-// The engine reads these when it is first imported.
-Object.assign(process.env, { PROOFBOX_MODEL: MODEL, PROOFBOX_BUILD_MODEL: MODEL, PROOFBOX_JOBS: path.join(DATA, "jobs"), PROOFBOX_TEMPLATE: path.join(ROOT, "engine/template"), PROOFBOX_SANDBOX_IMAGE: IMAGE, PROOFBOX_LOCAL_URL: LLM });
-// CHOONY_LLM_KEYFILE: a file holding the gateway's key (read here, never logged).
-if (process.env.CHOONY_LLM_KEYFILE) process.env.PROOFBOX_LOCAL_KEY = fs.readFileSync(process.env.CHOONY_LLM_KEYFILE.replace(/^~/, process.env.HOME), "utf8").trim();
+// The engine reads these when it is first imported (the model itself is set through useEndpoints).
+Object.assign(process.env, { PROOFBOX_JOBS: path.join(DATA, "jobs"), PROOFBOX_TEMPLATE: path.join(ROOT, "engine/template"), PROOFBOX_SANDBOX_IMAGE: IMAGE });
 const E = (f) => import(path.join(ROOT, "engine/runner/src", f));
 const { grillStep, questionFromBreak } = await E("grill.mjs");
 const { build } = await E("build.mjs");
 const { makeJob } = await E("workspace.mjs");
-const { usage } = await E("model.mjs");
-const { makeImagery, imageryAvailable } = await E("imagery.mjs");
+const { usage, useEndpoints } = await E("model.mjs");
+const { makeImagery, imageryAvailable, useFalKey } = await E("imagery.mjs");
+const D = await import(path.join(ROOT, "studio/deploy.mjs"));
+function applySettings() { const s = S.load(); useEndpoints(applyModel()); useFalKey(s.images.provider === "fal" ? s.images.falKey : ""); return s; }
+applySettings();
+const ownerEmail = () => S.load().owner.email || "owner@local.test";
 
 // ---------- projects ----------
 const file = (id) => path.join(DATA, "projects", id + ".json");
@@ -126,7 +136,7 @@ async function startCloudflare(p) {
   // The fixed server files are today's template, never the model's: the deploy runs exactly these.
   fs.cpSync(path.join(T, "server"), path.join(app, "server"), { recursive: true });
   fs.copyFileSync(path.join(T, "alchemy.run.ts"), path.join(app, "alchemy.run.ts"));
-  const owner = process.env.CHOONY_OWNER ?? "owner@local.test";
+  const owner = ownerEmail();
   const rules = { title: p.ui?.brand?.name ?? "App", brief: p.brief, rules: p.decisions.map((d) => ({ id: d.id, branch: d.branch, story: d.story, always: d.always, refusal: d.refusal })), ui: p.ui,
     assets: Object.fromEntries(Object.entries(p.assets ?? {}).filter(([k]) => /^[a-z]+$/.test(k))),
     proof: (p.report?.rules ?? []).map((r) => ({ name: r.name, kind: r.kind, standing: r.standing })),
@@ -137,10 +147,12 @@ async function startCloudflare(p) {
   const port = cfPort(p), name = "choony-cf-" + p.id;
   try { execFileSync("docker", ["rm", "-f", name], { stdio: "ignore" }); } catch {}
   emit(p, { type: "thinking", what: "starting the app on Cloudflare's runtime (alchemy dev)" });
-  execFileSync("docker", ["run", "-d", "--name", name, "-p", `127.0.0.1:${port}:1337`, "-e", "ALCHEMY_TELEMETRY_DISABLED=1", "-e", "DO_NOT_TRACK=1",
+  // alchemy dev listens on 127.0.0.1 only and has no setting for it, so a small relay inside the
+  // container (0.0.0.0:1338 -> 127.0.0.1:1337) is what Docker's port forward reaches.
+  execFileSync("docker", ["run", "-d", "--name", name, "-p", `127.0.0.1:${port}:1338`, "-e", "ALCHEMY_TELEMETRY_DISABLED=1", "-e", "DO_NOT_TRACK=1",
     "--cap-drop", "ALL", "--security-opt", "no-new-privileges", "--memory", "1g", "--pids-limit", "256",
     "-v", `${app}/src:/app/template/src:ro`, "-v", `${app}/server:/app/template/server:ro`, "-v", `${app}/ui:/app/template/ui:ro`, "-v", `${app}/alchemy.run.ts:/app/template/alchemy.run.ts:ro`,
-    "-w", "/app/template", IMAGE, "sh", "-c", "exec npx alchemy dev --stage local --no-input"]);
+    "-w", "/app/template", IMAGE, "sh", "-c", "node -e \"const n=require('net');n.createServer(c=>{const s=n.connect(1337,'127.0.0.1');c.pipe(s).pipe(c);s.on('error',()=>c.destroy());c.on('error',()=>s.destroy())}).listen(1338,'0.0.0.0')\" & exec npx alchemy dev --stage local --no-input"]);
   let ok = false;
   for (let i = 0; i < 90 && !ok; i++) { await new Promise((r) => setTimeout(r, 1000)); try { ok = (await fetch(`http://127.0.0.1:${port}/manifest.json`)).ok; } catch {} }
   const logs = (() => { try { return execFileSync("docker", ["logs", name], { encoding: "utf8", stdio: ["ignore", "pipe", "pipe"] }); } catch (e) { return String(e.stdout ?? "") + String(e.stderr ?? ""); } })();
@@ -181,7 +193,7 @@ async function startPreview(p) {
   try { execFileSync("docker", ["rm", "-f", name], { stdio: "ignore" }); } catch {}
   // The team (who holds which role) outlives a restart: the one writable place the preview gets.
   const keep = path.join(DATA, "keep", p.id); fs.mkdirSync(keep, { recursive: true }); fs.chmodSync(keep, 0o777);
-  execFileSync("docker", ["run", "-d", "--name", name, "-p", `127.0.0.1:${port}:8899`, "-e", "PORT=8899", "-e", "PREVIEW_DATA=/data", "-v", `${keep}:/data`, "-e", `PREVIEW_OWNER=${process.env.CHOONY_OWNER ?? "owner@local.test"}`,
+  execFileSync("docker", ["run", "-d", "--name", name, "-p", `127.0.0.1:${port}:8899`, "-e", "PORT=8899", "-e", "PREVIEW_DATA=/data", "-v", `${keep}:/data`, "-e", `PREVIEW_OWNER=${ownerEmail()}`,
     "--user", "65534", "--read-only", "--cap-drop", "ALL", "--security-opt", "no-new-privileges", "--memory", "512m", "--pids-limit", "128",
     "-v", `${app}/src:/app/template/src:ro`, "-v", `${app}/server:/app/template/server:ro`, "-v", `${app}/ui:/app/template/ui:ro`, "-w", "/app/template", IMAGE, "node", "server/preview.ts"]);
   for (let i = 0; i < 40; i++) { await new Promise((r) => setTimeout(r, 500)); try { if ((await fetch(`http://127.0.0.1:${port}/manifest.json`)).ok) break; } catch {} }
@@ -191,9 +203,14 @@ async function startPreview(p) {
 
 // ---------- health ----------
 async function health() {
-  const out = { model: MODEL, llm: LLM };
-  out.engine = ENGINE_NAME;
-  try { const r = await fetch(ENGINE + "/health", { signal: AbortSignal.timeout(3000) }); out.modelServer = r.ok; } catch { out.modelServer = false; }
+  const s = S.load(), ep = S.endpoints(s);
+  const out = { model: MODEL, llm: LLM, engine: ENGINE_NAME, setup: s.done, provider: ep.build.preset, owner: s.owner.email || "owner@local.test" };
+  // A server on this machine or network is asked if it is up; a hosted provider is not called in
+  // the background (its Test button in Settings does that), so it counts as up once it has a key.
+  const local = /^http:\/\/(127\.|localhost|10\.|192\.168\.|100\.|\[::1\])/.test(ep.build.url);
+  if (local) {
+    try { const r = await fetch(ENGINE ? ENGINE + "/health" : ep.build.url + "/models", { signal: AbortSignal.timeout(3000), headers: ep.build.key ? { authorization: `Bearer ${ep.build.key}` } : {} }); out.modelServer = r.ok; } catch { out.modelServer = false; }
+  } else out.modelServer = !!ep.build.url && !!ep.build.key;
   try { execFileSync("docker", ["info"], { stdio: "ignore", timeout: 8000 }); out.docker = true; } catch { out.docker = false; }
   try { execFileSync("docker", ["image", "inspect", IMAGE], { stdio: "ignore" }); out.image = true; } catch { out.image = false; }
   out.template = fs.existsSync(path.join(ROOT, "engine/template/node_modules/@alchemy.run/domain"));
@@ -211,11 +228,11 @@ const bg = (p, fn) => { if (busy.has(p.id)) throw new Error("this project is bus
 // Live progress: a turn waits for Qwen's whole reply (the first one writes the app, 10-20 minutes),
 // so read the engine's /slots every 4 s and tell open pages how far the writing has got. Not saved.
 // llama.cpp gives n_decoded per slot; some builds also give each slot's live tok_s and `generated`.
-const SLOTS = ENGINE + "/slots";
 let lastTok = 0, lastAt = Date.now(), lastWriting = null, speed = null;
 setInterval(async () => {
+  if (!ENGINE) return; // only a llama.cpp-style server reports its slots
   try {
-    const slots = await (await fetch(SLOTS, { signal: AbortSignal.timeout(3000) })).json();
+    const slots = await (await fetch(ENGINE + "/slots", { signal: AbortSignal.timeout(3000) })).json();
     const on = slots.filter((x) => x.is_processing), tokens = on.reduce((n, x) => n + (x.generated ?? x.next_token?.[0]?.n_decoded ?? 0), 0);
     const now = Date.now(), live = on.some((x) => typeof x.tok_s === "number");
     const tps = live ? Math.round(on.reduce((n, x) => n + (x.tok_s ?? 0), 0)) : tokens >= lastTok ? Math.round(((tokens - lastTok) * 1000) / (now - lastAt)) : null;
@@ -229,9 +246,42 @@ setInterval(async () => {
   } catch { speed = speed && { ...speed, writing: 0, tps: null, down: true }; }
 }, 4000);
 
+// The studio listens on this machine only, but any web page you open could still try to reach
+// it. So: the Host must be this machine (stops DNS rebinding), and anything that changes something
+// must be JSON from the studio's own page (another site cannot send JSON without asking first,
+// and the studio never says yes).
+const HOSTS = new Set([`127.0.0.1:${PORT}`, `localhost:${PORT}`, `[::1]:${PORT}`]);
+function refused(req) {
+  if (!HOSTS.has(String(req.headers.host ?? ""))) return "wrong host";
+  if (req.method === "GET" || req.method === "HEAD") return null;
+  const o = req.headers.origin;
+  if (o && !HOSTS.has(String(o).replace(/^https?:\/\//, ""))) return "wrong origin";
+  if (!/^application\/json\b/.test(String(req.headers["content-type"] ?? ""))) return "JSON only";
+  return null;
+}
+
 http.createServer(async (req, res) => {
   const url = new URL(req.url, "http://x"), parts = url.pathname.split("/").filter(Boolean);
+  const no = refused(req); if (no) return send(res, 403, { error: no });
   try {
+    // ---------- settings ----------
+    if (url.pathname === "/api/settings" && req.method === "GET") return send(res, 200, S.publicView());
+    if (url.pathname === "/api/settings" && req.method === "POST") { const v = S.update(await bodyOf(req)); applySettings(); return send(res, 200, v); }
+    if (url.pathname === "/api/keys.md") return send(res, 200, S.keysMarkdown(), "text/markdown; charset=utf-8");
+    if (url.pathname === "/api/settings/test" && req.method === "POST") {
+      // Tests the values in the form, falling back to the saved ones for a secret left blank.
+      const b = await bodyOf(req), s = S.load(), what = String(b.what ?? "");
+      const pick = (v, saved) => (typeof v === "string" && v.trim() ? v.trim() : saved);
+      if (what === "build" || what === "interview") {
+        const cur = s.model[what], f = b.values ?? {};
+        const preset = f.preset ?? cur.preset;
+        return send(res, 200, await checks.testModel({ url: String(pick(f.url, cur.url)).replace(/\/+$/, ""), model: pick(f.model, cur.model), key: pick(f.key, preset === cur.preset ? cur.key : ""), flavor: S.PRESETS.find((x) => x.id === preset)?.flavor ?? "openai-compatible" }));
+      }
+      if (what === "deploy") return send(res, 200, await checks.testCloudflare({ accountId: pick(b.values?.accountId, s.deploy.accountId), apiToken: pick(b.values?.apiToken, s.deploy.apiToken) }));
+      if (what === "email") return send(res, 200, await checks.testResend({ resendKey: pick(b.values?.resendKey, s.email.resendKey), from: pick(b.values?.from, s.email.from) }));
+      if (what === "payments") return send(res, 200, await checks.testStripe({ stripeKey: pick(b.values?.stripeKey, s.payments.stripeKey) }));
+      return send(res, 400, { error: "nothing to test" });
+    }
     if (url.pathname === "/" ) return send(res, 200, fs.readFileSync(path.join(ROOT, "studio/ui.html")), "text/html; charset=utf-8");
     if (url.pathname === "/api/health") return send(res, 200, await health());
     if (url.pathname === "/api/speed") return send(res, 200, speed ?? { engine: ENGINE_NAME, tps: null });
@@ -268,7 +318,7 @@ http.createServer(async (req, res) => {
     if (parts[0] === "api" && parts[1] === "p" && parts[2]) {
       const p = load(parts[2]); if (!p) return send(res, 404, { error: "no such project" });
       const act = parts[3];
-      if (!act) return send(res, 200, { ...p, files: undefined, events: undefined, busy: busy.has(p.id) });
+      if (!act) return send(res, 200, { ...p, files: undefined, events: undefined, busy: busy.has(p.id), deploy: { needs: D.needsOf(p), blockers: D.blockers(p, S.load()), stage: D.appSecrets(p.id).stage ?? null } });
       if (act === "events") {
         res.writeHead(200, { "content-type": "text/event-stream", "cache-control": "no-cache", connection: "keep-alive" });
         for (const ev of p.events ?? []) res.write(`data: ${JSON.stringify(ev)}\n\n`);
@@ -291,8 +341,20 @@ http.createServer(async (req, res) => {
       // Same app, same rules, same screens: reshape the model so its rules are proved, not only checked.
       if (act === "reprove") { if (!p.files) return send(res, 400, { error: "build it first" }); bg(p, () => runBuild(p, REPROVE, { imagery: false, noLock: true, keepOnFail: true, maxTurns: 24 })); return send(res, 200, { ok: true }); }
       if (act === "preview") { bg(p, () => startPreview(p)); return send(res, 200, { ok: true }); }
+      // Deploy to the owner's Cloudflare account. The page asks the person to type the app's name first.
+      if (act === "deploy") {
+        if (b.confirm !== "deploy") return send(res, 400, { error: "type deploy to confirm" });
+        const bad = D.blockers(p, S.load()); if (bad.length) return send(res, 400, { error: bad.join(" ") });
+        bg(p, async () => { const d = await D.deploy(p, S.load(), { stage: b.stage, emit: (e) => emit(p, e) }); p.deployment = d; save(p); emit(p, { type: "deployed", url: d.url, live: d.live }); });
+        return send(res, 200, { ok: true });
+      }
+      if (act === "undeploy") {
+        if (b.confirm !== "take down") return send(res, 400, { error: "type take down to confirm" });
+        bg(p, async () => { await D.undeploy(p, S.load(), { emit: (e) => emit(p, e) }); p.deployment = null; save(p); emit(p, { type: "deployed", url: null }); });
+        return send(res, 200, { ok: true });
+      }
       if (act === "imagery") {
-        if (!imageryAvailable()) return send(res, 400, { error: "no fal key in ~/.config/fal/key" });
+        if (!imageryAvailable()) return send(res, 400, { error: "images are off: add a fal key in Settings → Images" });
         if (!p.ui?.brand) return send(res, 400, { error: "this app has no brand in its screens" });
         bg(p, async () => { emit(p, { type: "thinking", what: "making the logo and hero image (fal)" }); p.assets = b.art ? { ...(p.assets ?? {}), ...(await makeImagery({ ...p.ui.brand, logo: undefined, hero: undefined }, (e) => emit(p, e), p.ui, p.brief)) } : await makeImagery(p.ui.brand, (e) => emit(p, e), p.ui, p.brief); save(p); emit(p, { type: "thinking", what: "" }); await startPreview(p); });
         return send(res, 200, { ok: true });
@@ -300,4 +362,4 @@ http.createServer(async (req, res) => {
     }
     send(res, 404, { error: "not found" });
   } catch (e) { send(res, 400, { error: String(e.message ?? e) }); }
-}).listen(PORT, "127.0.0.1", () => console.log(`Choony Local studio  http://127.0.0.1:${PORT}`));
+}).listen(PORT, "127.0.0.1", () => console.log(`Choony studio  http://127.0.0.1:${PORT}${S.load().done ? "" : "   (first run: the setup wizard opens)"}`));

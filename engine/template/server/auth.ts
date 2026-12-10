@@ -2,7 +2,9 @@
 // the link and the session cookie are both signed with the app's own secret. The email itself is
 // sent by Choony (fixed wording, always pointing at this app), never by the app.
 export type Person = { email: string; name: string; handle: string };
-type Config = { project: string; secret: string; relay: string } | null | undefined;
+// relay: the hosted service that sends the email. sendLink: own-keys mode, where the app sends it
+// itself (server/own.ts). secret may be read at request time (a Worker secret), hence a function.
+type Config = { project: string; secret: string | (() => string); relay?: string; sendLink?: (o: { email: string; name: string; exp: number; token: string; lang: string }) => Promise<{ ok: boolean; status: number }> } | null | undefined;
 
 const enc = new TextEncoder();
 const hex = (b: ArrayBuffer) => [...new Uint8Array(b)].map((x) => x.toString(16).padStart(2, "0")).join("");
@@ -14,8 +16,9 @@ const DAY = 86400;
 
 export function makeAuth(cfg: Config) {
   if (!cfg?.secret) return null;
-  const key = crypto.subtle.importKey("raw", enc.encode(cfg.secret), { name: "HMAC", hash: "SHA-256" }, false, ["sign"]);
-  const mac = async (data: string) => hex(await crypto.subtle.sign("HMAC", await key, enc.encode(data)));
+  let key: Promise<CryptoKey> | null = null;
+  const keyOf = () => (key ??= (() => { const s = typeof cfg.secret === "function" ? cfg.secret() : cfg.secret; if (!s) throw new Error("this app has no signing secret yet"); return crypto.subtle.importKey("raw", enc.encode(s), { name: "HMAC", hash: "SHA-256" }, false, ["sign"]); })());
+  const mac = async (data: string) => hex(await crypto.subtle.sign("HMAC", await keyOf(), enc.encode(data)));
   // What other people see: the name plus four digits from the email, never the email itself.
   const handleOf = async (email: string, name: string) => {
     const h = new Uint8Array(await crypto.subtle.digest("SHA-256", enc.encode(email)));
@@ -29,7 +32,10 @@ export function makeAuth(cfg: Config) {
       if (!EMAIL.test(email) || email.length > 200) return { ok: false, error: "bad_email" };
       if (!name) return { ok: false, error: "bad_name" };
       const exp = Math.floor(Date.now() / 1000) + 1800;
-      const raw = JSON.stringify({ project: cfg.project, email, name, exp, lang, token: await mac(`l|${email}|${name}|${exp}`) });
+      const token = await mac(`l|${email}|${name}|${exp}`);
+      if (cfg.sendLink) { const s = await cfg.sendLink({ email, name, exp, token, lang }); return s.ok ? { ok: true } : { ok: false, error: s.status === 429 ? "too_many" : "mail_failed" }; }
+      if (!cfg.relay) return { ok: false, error: "mail_failed" };
+      const raw = JSON.stringify({ project: cfg.project, email, name, exp, lang, token });
       const r = await fetch(cfg.relay, { method: "POST", headers: { "content-type": "application/json", "x-proof-sig": await mac(raw) }, body: raw }).catch(() => null);
       if (!r) return { ok: false, error: "mail_failed" };
       if (r.status === 429) return { ok: false, error: "too_many" };
@@ -101,8 +107,8 @@ export function mailOf(ui: any): Map<string, { me: boolean; owner: boolean; line
 }
 
 // Sends one email through Proof (fixed wording), signed with the app's secret.
-export async function sendMail(cfg: { project: string; secret: string; relay: string } | null | undefined, msg: { to: "me" | "owner"; email?: string; line: string; fields: Record<string, unknown>; lang: string }) {
-  if (!cfg?.secret) return;
+export async function sendMail(cfg: { project: string; secret: string | (() => string); relay?: string } | null | undefined, msg: { to: "me" | "owner"; email?: string; line: string; fields: Record<string, unknown>; lang: string }) {
+  if (!cfg?.secret || typeof cfg.secret !== "string" || !cfg.relay) return;
   const raw = JSON.stringify({ project: cfg.project, at: Math.floor(Date.now() / 1000), ...msg });
   const key = await crypto.subtle.importKey("raw", new TextEncoder().encode(cfg.secret), { name: "HMAC", hash: "SHA-256" }, false, ["sign"]);
   const sig = [...new Uint8Array(await crypto.subtle.sign("HMAC", key, new TextEncoder().encode(raw)))].map((x) => x.toString(16).padStart(2, "0")).join("");

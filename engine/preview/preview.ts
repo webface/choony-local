@@ -46,7 +46,7 @@ const manifest = {
 const handleOf = (email: string, name: string) => { const h = createHash("sha256").update(email).digest(); return `${name} (${String(((h[0] << 8) | h[1]) % 10000).padStart(4, "0")})`; };
 const personOf = (req: http.IncomingMessage) => { const m = /(?:^|;\s*)pv=([^;]+)/.exec(req.headers.cookie ?? ""); if (!m) return null;
   try { const s = JSON.parse(Buffer.from(m[1], "base64url").toString()); return { email: s.e, name: s.n, handle: handleOf(s.e, s.n) }; } catch { return null; } };
-const banner = `<div onclick="this.remove()" title="Tap to hide" style="position:fixed;top:calc(env(safe-area-inset-top) + 64px);right:8px;z-index:9999;max-width:min(320px,calc(100vw - 16px));background:#111;color:#fff;font:11.5px/1.35 system-ui;padding:6px 11px;border-radius:12px;opacity:.88;cursor:pointer">Local preview · built by Qwen4 offline · sign-in simulated (owner: ${OWNER}) · tap to hide</div>
+const banner = `<div onclick="this.remove()" title="Tap to hide" style="position:fixed;top:calc(env(safe-area-inset-top) + 64px);right:8px;z-index:9999;max-width:min(320px,calc(100vw - 16px));background:#111;color:#fff;font:11.5px/1.35 system-ui;padding:6px 11px;border-radius:12px;opacity:.88;cursor:pointer">Local preview · built on this machine · sign-in simulated (owner: ${OWNER}) · tap to hide</div>
 <script>{const f=window.fetch;window.fetch=async(u,o)=>{const r=await f(u,o);if(String(u).includes("/auth/start")&&r.ok)setTimeout(()=>location.reload(),250);return r}}</script>`;
 const html = page.replace("</body>", banner + "</body>");
 const send = (res: http.ServerResponse, code: number, body: unknown, headers: Record<string, string> = {}) => {

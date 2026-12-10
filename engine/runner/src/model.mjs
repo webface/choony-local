@@ -1,4 +1,5 @@
 import { request as httpRequest } from "node:http";
+import { request as httpsRequest } from "node:https";
 // One place that talks to the model (OpenRouter). The key never leaves the runner.
 const MODEL = process.env.PROOFBOX_MODEL ?? "deepseek/deepseek-v4.1-flash-1017";
 // Builds run on a stronger model than the interview: measured 2026-12-03 on an app the cheap
@@ -45,7 +46,61 @@ async function localChat(use, messages, { tools, json, maxTokens, signal, retry 
   return { message: m, cost: 0 };
 }
 
-export async function chat(messages, { tools, json, maxTokens = 16000, signal, model } = {}) {
+// ---------- any OpenAI-compatible endpoint (the studio's settings) ----------
+// When the studio sets endpoints, every call goes to one of them: the build endpoint for the
+// builder, the interview endpoint for everything else. Each is { url (…/v1), model, key, flavor }.
+// The flavor carries what differs between providers; everything else is the plain API.
+let endpoints = null;
+export function useEndpoints(e) { endpoints = e && e.build?.url ? e : null; }
+export const endpointsInUse = () => endpoints;
+
+function post(url, headers, payload, { signal, timeoutMs }) {
+  const u = new URL(url), req = u.protocol === "https:" ? httpsRequest : httpRequest;
+  return new Promise((resolve, reject) => {
+    const r = req({ hostname: u.hostname, port: u.port || undefined, path: u.pathname + u.search, method: "POST", timeout: timeoutMs,
+      headers: { "Content-Type": "application/json", "Content-Length": Buffer.byteLength(payload), ...headers } }, (res) => {
+      let b = ""; res.setEncoding("utf8"); res.on("data", (c) => (b += c)); res.on("end", () => { let j = {}; try { j = JSON.parse(b); } catch { j = { raw: b.slice(0, 300) }; } resolve({ status: res.statusCode, j }); }); res.on("error", reject);
+    });
+    r.on("timeout", () => r.destroy(new Error(`the model did not answer within ${Math.round(timeoutMs / 60000)} minutes`)));
+    r.on("error", reject);
+    signal?.addEventListener("abort", () => r.destroy(new Error("cancelled")), { once: true });
+    r.end(payload);
+  });
+}
+
+export function requestFor(ep, messages, { tools, json, maxTokens = 16000 } = {}) {
+  const f = ep.flavor ?? "openai-compatible", headers = ep.key ? { Authorization: `Bearer ${ep.key}` } : {};
+  const body = { model: ep.model, messages };
+  if (f === "llamacpp") Object.assign(body, { max_tokens: Math.max(maxTokens, 24000), temperature: 0.6, ...(ep.key ? { reasoning_effort: "low", chat_template_kwargs: { enable_thinking: true } } : {}) });
+  else if (f === "openai") Object.assign(body, { max_completion_tokens: maxTokens, reasoning_effort: "low" }); // reasoning models take no temperature
+  else if (f === "openrouter") {
+    Object.assign(body, { messages: cached(ep.model, messages), max_tokens: maxTokens, usage: { include: true }, provider: { sort: "throughput", data_collection: "deny", zdr: true }, reasoning: { effort: "low", exclude: true } });
+    Object.assign(headers, { "X-Title": "Choony", "HTTP-Referer": "https://github.com/choony" });
+  } else Object.assign(body, { max_tokens: maxTokens, temperature: 0.6 });
+  if (tools) body.tools = tools;
+  if (json) body.response_format = { type: "json_object" };
+  return { url: ep.url.replace(/\/+$/, "") + "/chat/completions", headers, body };
+}
+
+async function endpointChat(ep, messages, opts, retry = 0) {
+  const t0 = Date.now(), { url, headers, body } = requestFor(ep, messages, opts);
+  const local = /^http:\/\/(127\.|localhost|10\.|192\.168\.|100\.)/.test(url);
+  let r;
+  try { r = await post(url, headers, JSON.stringify(body), { signal: opts.signal, timeoutMs: local ? 3_600_000 : 600_000 }); }
+  catch (e) { if (opts.signal?.aborted || retry >= 2) throw e; await new Promise((res) => setTimeout(res, 2000 * (retry + 1))); return endpointChat(ep, messages, opts, retry + 1); }
+  const { status, j } = r;
+  // A tool call with broken JSON (a long file with a missing quote): ask again with a note.
+  if (status === 500 && /parse tool call/i.test(JSON.stringify(j)) && retry < 2)
+    return endpointChat(ep, [...messages, { role: "user", content: "Your last tool call was not valid JSON (a string was cut off or a quote was not escaped). Make the call again; if a file is long, keep it shorter or escape it carefully." }], opts, retry + 1);
+  if ((status === 429 || status >= 500) && retry < 2) { await new Promise((res) => setTimeout(res, 3000 * (retry + 1))); return endpointChat(ep, messages, opts, retry + 1); }
+  if (status !== 200 || !j.choices?.[0]?.message) throw new Error(`model call failed (${status}): ${JSON.stringify(j?.error ?? j).slice(0, 300)}`);
+  usage.calls++; usage.prompt += j.usage?.prompt_tokens ?? 0; usage.completion += j.usage?.completion_tokens ?? 0; usage.ms += Date.now() - t0;
+  const m = j.choices[0].message; delete m.reasoning_content; delete m.reasoning;
+  return { message: m, cost: Number(j.usage?.cost ?? 0) || 0 };
+}
+
+export async function chat(messages, { tools, json, maxTokens = 16000, signal, model, purpose } = {}) {
+  if (endpoints) return endpointChat(purpose === "build" ? endpoints.build : endpoints.interview, messages, { tools, json, maxTokens, signal });
   const use = MODELS.includes(model) ? model : MODEL;
   if (use.startsWith("local/")) return localChat(use, messages, { tools, json, maxTokens, signal });
   if (!KEY) throw new Error("OPENROUTER_API_KEY is not set");

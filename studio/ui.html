@@ -1,4 +1,4 @@
-<!DOCTYPE html><html lang="en"><head><meta charset="utf-8"><title>Choony Local</title>
+<!DOCTYPE html><html lang="en"><head><meta charset="utf-8"><title>Choony</title>
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <style>
 :root{--navy:#141128;--navy2:#1d1938;--navy3:#282344;--line:#332d55;--ink:#f1f0f7;--dim:#a19cc0;--lime:#90f030;--red:#ff6b6b;--amber:#ffc24b}
@@ -136,16 +136,34 @@ iframe.phone{height:min(680px,80vh)}.live{margin:8px 0 12px}
 @media (max-width:1100px){.caps{grid-template-columns:repeat(2,1fr)}}
 @media (max-width:900px){.proofbar,.how{grid-template-columns:repeat(2,1fr)}}
 @media (max-width:560px){.caps{grid-template-columns:1fr}.hero .lead{font-size:16px}.pb b{font-size:24px}}
+/* settings */
+.set{display:grid;grid-template-columns:220px minmax(0,1fr);gap:22px;align-items:start}
+.tabs{display:flex;flex-direction:column;gap:6px;position:sticky;top:12px}
+.tab{display:flex;justify-content:space-between;gap:8px;align-items:center;text-align:left;background:transparent;border:1px solid transparent;color:var(--dim);border-radius:12px;padding:9px 12px;font-weight:600}
+.tab:hover{background:var(--navy2)}.tab.on{background:var(--navy2);border-color:var(--line);color:var(--ink)}
+.tab i{flex:none;font-style:normal;font-size:11px;border-radius:999px;padding:1px 8px;border:1px solid var(--line)}.tab i.ok{color:var(--lime);border-color:#3d6b1e}.tab i.opt{color:var(--dim)}.tab i.need{color:var(--amber);border-color:#7a6320}
+.fld{display:block;margin:14px 0 0}.fld>span{display:block;font-size:13px;font-weight:600;margin-bottom:5px}.fld>small{display:block;color:var(--dim);font-size:12.5px;margin-top:4px}
+.fld input,.fld select{width:100%;background:var(--navy3);border:1px solid var(--line);border-radius:12px;color:var(--ink);font:inherit;padding:10px 12px}
+.fld input[type=checkbox]{width:auto;margin-right:8px}
+.two{display:grid;grid-template-columns:1fr 1fr;gap:12px}
+.res{margin-top:12px;border-radius:12px;padding:10px 14px;font-size:14px;border:1px solid var(--line);background:var(--navy3)}.res.ok{border-color:#3d6b1e}.res.bad{border-color:#7a2f3a}
+.res b{display:block}.res .w{color:var(--amber)}
+.why2{background:#0d0b1c;border:1px solid var(--line);border-radius:14px;padding:12px 16px;margin-top:16px;font-size:13.5px;color:var(--dim)}.why2 b{color:var(--ink)}
+.why2 ul{margin:6px 0 0;padding-left:18px}
+table.keys{width:100%;border-collapse:collapse;font-size:13.5px}table.keys td,table.keys th{text-align:left;padding:9px 8px;border-bottom:1px solid var(--line);vertical-align:top}table.keys th{color:var(--dim);font-weight:600;font-size:12px;text-transform:uppercase;letter-spacing:.06em}
+.pill{font-size:11.5px;font-weight:700;border-radius:999px;padding:2px 8px;white-space:nowrap}.pill.on{background:#253d17;color:var(--lime)}.pill.off{background:var(--navy3);color:var(--dim)}
+.gear{background:transparent;border:1px solid var(--line);color:var(--ink);border-radius:12px;padding:9px 12px;font-weight:600;text-align:left}.gear:hover,.gear.on{background:var(--navy2)}
+@media (max-width:900px){.set{grid-template-columns:1fr}.tabs{flex-direction:row;overflow-x:auto;position:static}.tab{flex:none}.two{grid-template-columns:1fr}}
 </style></head><body>
-<header><div class="logo"><i>C</i>Choony <span>Local</span></div><div class="tag">Describe an app. Qwen4 builds it on your own hardware. A checker tries to break its rules before you can use it.</div>
+<header><div class="logo"><i>C</i>Choony</div><div class="tag">Describe an app. Your model builds it. A checker tries to break its rules before anyone can use it.</div>
 <div class="chips" id="health"></div><div class="speed" id="speed" hidden></div></header>
-<div id="app"><aside><button class="new" id="newBtn">+ New app</button><div id="plist"></div></aside><main id="main"></main></div>
+<div id="app"><aside><button class="new" id="newBtn">+ New app</button><button class="gear" id="setBtn">⚙ Settings &amp; keys</button><div id="plist"></div></aside><main id="main"></main></div>
 <script>
 const $=s=>document.querySelector(s), esc=s=>String(s??"").replace(/[&<>"]/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;"}[c]));
 let cur=null, P=null, es=null, gates={}, logEl=null, t0=null, timer=null;
 const api=(u,b)=>fetch(u,b===undefined?{}:{method:"POST",headers:{"content-type":"application/json"},body:JSON.stringify(b)}).then(async r=>{const j=await r.json();if(!r.ok)throw new Error(j.error||r.status);return j});
 const EX=["A booking page for a pottery studio: 6 wheels per session, members use credits from a 5-session pass, cancelling returns the credit.","A tool library that rents tools by the day at a price per tool; one member per tool at a time, at most 3 tools out per member; only the owner adds tools.","A street potluck sign-up: one dish per neighbour across all categories, a cap per category set by the host, and the host can lock the list.","Registrations for a kids' soccer camp: each week has 20 spots, siblings get a discount, a child can't be in two camps the same week, and the coach can close a week."];
-async function health(){try{const h=await api("/api/health");$("#health").innerHTML=[[`Qwen4 · ${h.engine||"local"}`,h.modelServer],["Sandbox",h.docker&&h.image],["Alchemy",h.template],["Images (fal)",h.images]].map(([n,ok])=>`<span class="chip ${ok?"ok":"bad"}">${ok?"●":"○"} ${n}</span>`).join("")+`<span class="chip ok">${h.images?"$0 model · images via fal":"$0 · offline"}</span>`}catch{}}
+let H=null;async function health(){try{const h=await api("/api/health");H=h;$("#health").innerHTML=[[`Model · ${h.engine||"not set"}`,h.modelServer],["Sandbox",h.docker&&h.image],["Alchemy",h.template],["Images (fal)",h.images]].map(([n,ok])=>`<span class="chip ${ok?"ok":"bad"}">${ok?"●":"○"} ${n}</span>`).join("")+`<span class="chip ok">${h.images?"$0 model · images via fal":"$0 · offline"}</span>`}catch{}}
 async function speedTick(){try{const s=await api("/api/speed"),el=$("#speed");if(s.tps==null&&!s.best){el.hidden=true;return}el.hidden=false;el.innerHTML=`<b>${s.tps??0}</b> tok/s <span>${s.writing?`${s.writing} writing`:"idle"} · ${esc(s.engine)}${s.best?` · peak ${s.best}`:""}</span>`;el.classList.toggle("live",!!s.writing)}catch{}}
 setInterval(speedTick,4000);
 async function plist(){const ps=await api("/api/projects");$("#plist").innerHTML=ps.length?ps.map(p=>`<button class="proj ${p.id===cur?"on":""}" data-id="${p.id}"><b>${esc(p.title||p.brief)}</b><small><span class="dot ${p.status}"></span>${esc(p.status)}${p.stats?.turns?` · <span title="Totals across every build of this app">${p.stats.builds>1?`${p.stats.builds} builds, `:""}${p.stats.turns} turns</span>`:""}</small></button>`).join(""):`<p class="empty">No apps yet.</p>`;
@@ -162,22 +180,22 @@ const CAPS=[
  {ic:"🎟️",t:"Capacity, passes and credits",p:"Credits leave when you book and come back when you cancel. A session never holds more people than it fits.",app:"46a67e52",brief:EX[0]},
  {ic:"🔒",t:"Private by default",p:"Children's records, requests and payments are shown only to the people they belong to and the owner.",app:"85d89bbb",brief:EX[3]}];
 async function home(){cur=null;es?.close();clearInterval(timer);plist();
- $("#main").innerHTML=`<section class="hero"><span class="kick">● Qwen4 on your own hardware · Alchemy domain models · proof before launch</span>
+ $("#main").innerHTML=`<section class="hero"><span class="kick">● Any model you choose · Alchemy domain models · proof before launch</span>
  <h1>Describe the app. <em>It has to prove its rules</em> before anyone signs in.</h1>
- <p class="lead">Write one or two sentences. Qwen4 interviews you about the cases you didn't think of, writes the app as an Alchemy domain model, and a prover tries every way to break each rule. Nothing goes live until every rule holds.</p>
+ <p class="lead">Write one or two sentences. The model interviews you about the cases you didn't think of, writes the app as an Alchemy domain model, and a prover tries every way to break each rule. Nothing goes live until every rule holds.</p>
  <div class="ask"><textarea id="brief" placeholder="A booking page for… · name the limits that matter: how many fit, who can do what, what must never happen"></textarea>
  <div class="row" style="margin-top:4px">${EX.map((e,i)=>`<button class="ex" data-i="${i}">${esc(e.split(/[:;,]/)[0].replace(/^(A|An) /,"").replace(/^./,c=>c.toUpperCase()))}</button>`).join("")}</div>
  <div class="row"><button class="btn main" id="go">Start the interview</button><button class="btn" id="auto">Build it with the recommended answers</button></div></div>
  <div class="proofbar" id="pbar"></div></section>
  <h2>What it can build</h2><div class="caps" id="caps"></div>
- <h2>Built and attacked here <span class="note" style="text-transform:none;letter-spacing:0;font-weight:400">· every app below was written by Qwen4 on this machine, then attacked by a script that tries to cheat it</span></h2><div class="gal" id="gal"><p class="empty">Loading…</p></div>
- <h2>How a build works</h2><div class="how"><div><b>Interview</b>Qwen4 asks about the edge cases (refunds, ties, who may cancel) and turns each answer into a rule.</div><div><b>Domain model</b>It writes the rules as an Alchemy domain model, plus stories and screens, in a sealed container with no network.</div><div><b>Five gates</b>Pure, types, stories, screens, proof. A broken rule comes back to you as a question, not a bug.</div><div><b>Attacked, then live</b>Sign-ins, roles and test payments work from the first run. Then the attack script tries to cheat it.</div></div>
+ <h2>Built and attacked here <span class="note" style="text-transform:none;letter-spacing:0;font-weight:400">· every app below was written by a local model on this machine, then attacked by a script that tries to cheat it</span></h2><div class="gal" id="gal"><p class="empty">Loading…</p></div>
+ <h2>How a build works</h2><div class="how"><div><b>Interview</b>The model asks about the edge cases (refunds, ties, who may cancel) and turns each answer into a rule.</div><div><b>Domain model</b>It writes the rules as an Alchemy domain model, plus stories and screens, in a sealed container with no network.</div><div><b>Five gates</b>Pure, types, stories, screens, proof. A broken rule comes back to you as a question, not a bug.</div><div><b>Attacked, then live</b>Sign-ins, roles and test payments work from the first run. Then the attack script tries to cheat it.</div></div>
  <h2>Ships with Alchemy</h2><div class="how ship">
   <div><b>Declared in code</b>Each app's Cloudflare stack is TypeScript: the Worker, a KV store for the team, a workflow that rebuilds lists after a deploy, and storage migrations. <code>alchemy deploy</code> creates it; <code>alchemy destroy</code> removes it.</div>
   <div><b>One writer per record</b>Every booking, request or account is its own Durable Object. It commits its events in a single transaction, so two people can't both take the last place.</div>
   <div><b>Same stack, on this machine</b><code>alchemy dev</code> runs that exact stack on workerd, Cloudflare's own runtime, with nothing sent to Cloudflare. Every app here can be started that way from its page.</div>
   <div><b>Proved before it ships</b>A deploy runs every gate again first. The model the solver proved is the model that goes live, with its rulebook at <code>/rules</code>.</div></div>
- <p class="note">Runs on this computer and your own model server. AI-written code only ever runs inside a sealed container with no network.</p>`;
+ <p class="note">Runs on your computer with the model you choose in Settings. AI-written code only ever runs inside a sealed container with no network and no keys.</p>`;
  document.querySelectorAll(".ex").forEach(b=>b.onclick=()=>{$("#brief").value=EX[b.dataset.i];$("#brief").focus()});
  const start=async auto=>{try{const p=await api("/api/projects",{brief:$("#brief").value,auto});open(p.id)}catch(e){alert(e.message)}};
  $("#go").onclick=()=>start(false);$("#auto").onclick=()=>start(true);
@@ -206,7 +224,7 @@ async function open(id){cur=id;if(location.hash.slice(1)!==id)history.replaceSta
 function stepState(){const s=P.status;const order=["interview","building","checked","live"];
  const at=s==="interview"||s==="ready"?0:s==="building"?1:s==="green"?(P.preview?3:2):1;return order.map((n,i)=>({n,cls:i<at?"done":i===at?"on":""}))}
 function render(){
- const st=stepState(), labels={interview:"1 · Interview",building:"2 · Qwen4 builds",checked:"3 · Rules checked",live:"4 · Live app"};
+ const st=stepState(), labels={interview:"1 · Interview",building:"2 · The model builds",checked:"3 · Rules checked",live:"4 · Live app"};
  $("#main").innerHTML=`<h1>${esc(P.ui?.brand?.name||"New app")}</h1><p class="lead clamp" title="Show the whole brief" onclick="this.classList.toggle('clamp')">${esc(P.brief)}</p>
  <div class="steps">${st.map(x=>`<div class="step ${x.cls}">${labels[x.n]}</div>`).join("")}</div>
  <div id="think" class="think"></div><div id="err" class="err"></div>
@@ -216,8 +234,8 @@ function stage(){const s=P.status, el=$("#stage");
  if(s==="interview"||s==="ready"){el.innerHTML=`<div class="grid"><div id="qbox"></div><div><h2 style="margin-top:0">Settled</h2><div class="rail" id="rail"></div></div></div>`;rail();qbox();return}
  el.innerHTML=`<div class="grid"><div><h2 style="margin-top:0">Gates <span id="clock" style="float:right;text-transform:none;letter-spacing:0"></span></h2>
  <div class="gates">${["pure","types","stories","ui","proof"].map(g=>`<div class="gate" id="G-${g}"><b>${g}</b><span>—</span></div>`).join("")}</div>
- <h2>What Qwen4 is doing</h2><div class="log" id="log"></div><h2>Rules from the interview <span class="note" style="text-transform:none;letter-spacing:0;font-weight:400">· tap one for the question</span></h2><div class="rail" id="rail"></div></div>
- <div><div id="result"></div><div id="livebox"></div><div id="cloudbox"></div></div></div>`;
+ <h2>What the model is doing</h2><div class="log" id="log"></div><h2>Rules from the interview <span class="note" style="text-transform:none;letter-spacing:0;font-weight:400">· tap one for the question</span></h2><div class="rail" id="rail"></div></div>
+ <div><div id="result"></div><div id="livebox"></div><div id="cloudbox"></div><div id="deploybox"></div></div></div>`;
  logEl=$("#log");rail();if(P.status==="green"&&!Object.keys(gates).length)for(const g of ["pure","types","stories","ui","proof"])gates[g]={state:"ok",text:"passed"};for(const [g,v] of Object.entries(gates))paintGate(g,v);result()}
 function rail(){const r=$("#rail");if(!r)return;r.innerHTML=P.decisions.length?P.decisions.map(d=>`<details class="dec"><summary><span class="did">${esc(d.id)}</span><span class="rule">${esc(d.always||d.story||d.answer)}</span>${d.kind==="setup"?`<span class="k">setup</span>`:""}</summary><div class="qq">${esc(d.question)}</div><div class="aa">${esc(d.answer)}</div>${d.always&&d.story?`<div class="qq">Example: ${esc(d.story)}</div>`:""}</details>`).join(""):`<p class="empty">Nothing yet.</p>`}
 function qbox(){const b=$("#qbox"),q=P.pending;
@@ -243,7 +261,7 @@ function result(){const r=$("#result");if(!r)return;const s=P.stats||{};
  <p class="note">"Checked" means the rule held in every sequence of up to 3 requests on up to 2 records of each kind, plus random longer sequences. It covers the app's rules, not its screens.</p>
  ${P.status==="stopped"?`<div class="row"><button class="btn main" id="again">Try the build again</button></div>`:""}`;
  $("#again")&&($("#again").onclick=()=>api(`/api/p/${P.id}/build`,{}));
- const lb=$("#livebox");cloudBox();if(lb&&P.preview)lb.innerHTML=`<h2>The app <span class="note" style="text-transform:none;letter-spacing:0;font-weight:400">· sign in with any name; the owner is owner@local.test</span></h2><div class="live"><a class="btn main" href="${P.preview.url}" target="_blank">Open full size ↗</a><span class="note">${esc(P.preview.url)}</span></div><iframe class="phone" src="${P.preview.url}"></iframe>`}
+ const lb=$("#livebox");cloudBox();deployBox();if(lb&&P.preview)lb.innerHTML=`<h2>The app <span class="note" style="text-transform:none;letter-spacing:0;font-weight:400">· sign in with any name; the owner is ${esc(H?.owner||"owner@local.test")}</span></h2><div class="live"><a class="btn main" href="${P.preview.url}" target="_blank">Open full size ↗</a><span class="note">${esc(P.preview.url)}</span></div><iframe class="phone" src="${P.preview.url}"></iframe>`}
 // The same Worker and Alchemy stack a deploy creates, running on workerd on this machine.
 function cloudBox(){const b=$("#cloudbox");if(!b||P.status!=="green")return;const c=P.cloud;
  const res=(c?.resources||[]).map(r=>r==="AppWorker"?["Worker","serves the screens and /api; checks sign-in, roles and prices"]:r==="Team"?["KV namespace · Team","who holds which role; only the owner writes it"]:/Backfill$/.test(r)?["Workflow · backfill","builds a new list from past events after a deploy"]:/BackfillRun$/.test(r)?["Durable Object · backfill run","tracks each backfill"]:/Migration$/.test(r)?["Migration","moves stored records when the model's shape changes"]:[r,""]);
@@ -254,13 +272,98 @@ function cloudBox(){const b=$("#cloudbox");if(!b||P.status!=="green")return;cons
  <div class="rail">${res.map(([n,d])=>`<div class="dec"><b style="font-size:14px">${esc(n)}</b>${d?`<div class="qq">${esc(d)}</div>`:""}</div>`).join("")}
  <div class="dec"><b style="font-size:14px">Durable Objects · ${c.aggregates.length} kind${c.aggregates.length===1?"":"s"} of record</b><div class="qq">${c.aggregates.map(esc).join(", ")}: every ${esc(c.aggregates[0]||"record")} is its own object with one writer, so two people can't both take the last place.${c.decisions?.length?` ${c.decisions.length} step${c.decisions.length>1?"s":""} (${c.decisions.map(esc).join(", ")}) change several records at once.`:""}</div></div></div>
  ${P.ui?.signIn?`<p class="note">Sign in here (links signed by the studio, valid 10 minutes): <button class="ex" data-cf="owner">as the owner</button> ${["Ben","Cara"].map(n=>`<button class="ex" data-cf="${n}">as ${n}</button>`).join(" ")}</p>`:""}
- <p class="note">Deploying to Cloudflare is one command (<code>alchemy deploy</code>) through Choony's broker, and it runs every gate again first. Not done from here: it waits for your go-ahead.</p>`}</div>`;
+ <p class="note">To put it on the internet, use <b>Deploy</b> below: same stack, on your own Cloudflare account.</p>`}</div>`;
  $("#cfgo")&&($("#cfgo").onclick=()=>{$("#cfgo").disabled=true;$("#cfgo").textContent="Starting workerd…";api(`/api/p/${P.id}/cloudflare`,{}).catch(e=>alert(e.message))});
  document.querySelectorAll("[data-cf]").forEach(x=>x.onclick=async()=>{const who=x.dataset.cf,email=who==="owner"?(c.owner||"owner@local.test"):who.toLowerCase()+"@local.test";const r=await api(`/api/p/${P.id}/cflink?email=${encodeURIComponent(email)}&name=${encodeURIComponent(who==="owner"?"Owner":who)}`);window.open(r.url,"_blank")})}
+// ---------- settings & keys ----------
+let SV=null, tab="model";
+const TABS=[["model","Model"],["images","Images"],["apps","Your apps"],["deploy","Deploy"],["email","Email"],["payments","Payments"],["keys","All keys"]];
+const sec=v=>v&&v.set?`saved${v.from&&v.from!=="settings file"?` (${esc(v.from)})`:""} · ends in ${esc(v.last4)}`:"not set";
+const val=id=>{const el=document.getElementById(id);return !el?undefined:el.type==="checkbox"?el.checked:el.value};
+const resBox=(id,r)=>{const el=$(id);if(!el)return;el.className="res "+(r.ok?"ok":"bad");el.innerHTML=`<b>${r.ok?"✓ Works":"✗ "+esc(r.error||"did not work")}</b>${[r.account?`Account: ${esc(r.account)}`:"",r.subdomain?`workers.dev: ${esc(r.subdomain)}`:"",r.mode?`Mode: ${esc(r.mode)}`:"",r.ms?`Answered in ${(r.ms/1000).toFixed(1)} s${r.tools?" · tool calls work":""}`:"",r.models?.length?`${r.models.length} models on the server`:""].filter(Boolean).map(x=>`<div>${x}</div>`).join("")}${r.warn?`<div class="w">${esc(r.warn)}</div>`:""}${r.note?`<div>${esc(r.note)}</div>`:""}`};
+async function settings(t){cur=null;es?.close();clearInterval(timer);plist();tab=t||tab;document.querySelectorAll(".gear").forEach(g=>g.classList.add("on"));
+ try{SV=await api("/api/settings")}catch(e){$("#main").innerHTML=`<p class="err">${esc(e.message)}</p>`;return}
+ const s=SV.settings,st={model:!!(s.model.build.url),images:s.images.provider==="fal"&&s.images.falKey.set,apps:!!s.owner.email,deploy:!!(s.deploy.accountId&&s.deploy.apiToken.set),email:!!(s.email.resendKey.set&&s.email.from),payments:!!s.payments.stripeKey.set};
+ const badge=k=>k==="keys"?"":k==="model"?(st.model?`<i class="ok">set</i>`:`<i class="need">needed</i>`):st[k]?`<i class="ok">set</i>`:`<i class="opt">optional</i>`;
+ $("#main").innerHTML=`<h1>Settings &amp; keys</h1><p class="lead">Choose the model that builds your apps, and, if you want to put apps on the internet, the accounts they run on. Every key stays on this computer in <code>${esc(SV.file)}</code> (readable only by you) and goes only to the service it belongs to.${s.done?"":" Only the model is needed to start; the rest can wait until you deploy."}</p>
+ <div class="set" style="margin-top:18px"><div class="tabs">${TABS.map(([k,n])=>`<button class="tab ${k===tab?"on":""}" data-t="${k}">${n}${badge(k)}</button>`).join("")}</div><div class="card" id="pane"></div></div>`;
+ document.querySelectorAll(".tab").forEach(b=>b.onclick=()=>{history.replaceState(null,"","#settings/"+b.dataset.t);settings(b.dataset.t)});
+ pane[tab]()}
+const saveBtn=(extra="")=>`<div class="row"><button class="btn main" id="save">Save</button>${extra}<span id="saved" class="note" style="margin:0"></span></div>`;
+async function saveSet(change,next){try{SV=await api("/api/settings",change);$("#saved").textContent="Saved.";health();if(next){history.replaceState(null,"","#settings/"+next);settings(next)}}catch(e){$("#saved").innerHTML=`<span style="color:var(--red)">${esc(e.message)}</span>`}}
+const nextOf=k=>{const i=TABS.findIndex(t=>t[0]===k);return TABS[i+1]?.[0]};
+function epForm(part,e){const pr=SV.presets.find(p=>p.id===e.preset)||SV.presets.at(-1);
+ return `<div class="two"><label class="fld"><span>Provider</span><select id="${part}-preset">${SV.presets.map(p=>`<option value="${p.id}" ${p.id===pr.id?"selected":""}>${esc(p.name)}${p.local?" · free, private":""}</option>`).join("")}</select></label>
+ <label class="fld"><span>Model name</span><input id="${part}-model" list="${part}-models" value="${esc(e.model||"")}" placeholder="${esc(pr.model||"as the server names it")}"><datalist id="${part}-models"></datalist></label></div>
+ <label class="fld"><span>Server URL</span><input id="${part}-url" value="${esc(e.url||pr.url)}" placeholder="https://…/v1"><small>Any server that speaks the OpenAI chat-completions API (ends in /v1).</small></label>
+ <label class="fld"><span>API key ${pr.key===false?"(not needed)":pr.key==="optional"?"(if your server needs one)":""}</span><input id="${part}-key" type="password" autocomplete="off" placeholder="${esc(sec(e.key))}">${pr.keyUrl?`<small>Get one: <a href="${pr.keyUrl}" target="_blank" rel="noopener">${esc(pr.keyUrl.replace(/^https:\/\//,""))}</a>. Set a spending limit there.</small>`:""}</label>
+ ${pr.note?`<p class="note">${esc(pr.note)}</p>`:""}
+ <div class="row"><button class="btn" id="${part}-test">Test it</button><span class="note" style="margin:0">Sends one short message and checks the model can call a tool, which every build needs.</span></div><div id="${part}-res"></div>`}
+function wireEp(part){const sel=$(`#${part}-preset`);sel.onchange=()=>{const p=SV.presets.find(x=>x.id===sel.value);$(`#${part}-url`).value=p.url;$(`#${part}-model`).value=p.model||"";$(`#${part}-model`).placeholder=p.model||"as the server names it";$(`#${part}-key`).value=""};
+ $(`#${part}-test`).onclick=async()=>{const b=$(`#${part}-test`);b.disabled=true;b.textContent="Testing…";try{const r=await api("/api/settings/test",{what:part,values:{preset:val(part+"-preset"),url:val(part+"-url"),model:val(part+"-model"),key:val(part+"-key")}});resBox(`#${part}-res`,r);if(r.models?.length)$(`#${part}-models`).innerHTML=r.models.map(m=>`<option value="${esc(m)}">`).join("")}catch(e){resBox(`#${part}-res`,{ok:false,error:e.message})}b.disabled=false;b.textContent="Test it"}}
+const epVals=part=>({preset:val(part+"-preset"),url:val(part+"-url"),model:val(part+"-model"),key:val(part+"-key")||""});
+const pane={
+ model(){const s=SV.settings.model;$("#pane").innerHTML=`<h3 style="margin:0">The model that builds your apps</h3><p class="empty" style="margin:4px 0 0">It writes the domain model, the stories and the screens, and fixes them until every gate passes. A local model costs nothing and nothing leaves your computer; a hosted one is faster and usually needs fewer tries.</p>
+  ${epForm("build",s.build)}
+  <label class="fld"><span><input type="checkbox" id="diff" ${s.sameForBoth?"":"checked"}>Use a different (cheaper or faster) model for the interview questions</span></label><div id="iv" ${s.sameForBoth?"hidden":""}><h3 style="margin:16px 0 0;font-size:16px">Interview model</h3>${epForm("interview",s.interview)}</div>
+  ${saveBtn()}<div class="why2"><b>Where this key goes:</b> only to the server URL above, from the studio process. It is never given to the sandbox that runs the AI-written code, to the built app, or to this page (which only learns its last four characters).</div>`;
+  wireEp("build");wireEp("interview");$("#diff").onchange=e=>$("#iv").hidden=!e.target.checked;
+  $("#save").onclick=()=>saveSet({model:{sameForBoth:!val("diff"),build:epVals("build"),...(val("diff")?{interview:epVals("interview")}:{})}},nextOf("model"))},
+ images(){const s=SV.settings.images;$("#pane").innerHTML=`<h3 style="margin:0">Logo and hero image (optional)</h3><p class="empty" style="margin:4px 0 0">Each app gets a vector logo and a hero photo made by fal.ai, a few cents per app. Off: apps use their colours and an icon instead.</p>
+  <label class="fld"><span>Images</span><select id="img-p"><option value="off" ${s.provider!=="fal"?"selected":""}>Off</option><option value="fal" ${s.provider==="fal"?"selected":""}>fal.ai</option></select></label>
+  <label class="fld"><span>fal key</span><input id="img-k" type="password" autocomplete="off" placeholder="${esc(sec(s.falKey))}"><small>Get one: <a href="https://fal.ai/dashboard/keys" target="_blank" rel="noopener">fal.ai/dashboard/keys</a></small></label>
+  ${saveBtn()}<div class="why2"><b>Where this key goes:</b> only to fal.run, from the studio, once per app. The images are stored inside the app, so the app never needs the key.</div>`;
+  $("#save").onclick=()=>saveSet({images:{provider:val("img-p"),falKey:val("img-k")}},nextOf("images"))},
+ apps(){const s=SV.settings.owner;$("#pane").innerHTML=`<h3 style="margin:0">You, the owner</h3><p class="empty" style="margin:4px 0 0">The person who runs every app you build. Owner-only buttons (add stock, approve, hand out roles) work for this email and nobody else's.</p>
+  <label class="fld"><span>Your email</span><input id="own" type="email" value="${esc(s.email||"")}" placeholder="you@example.com"><small>Needed to deploy an app with sign-in. In local previews you can sign in with it too.</small></label>${saveBtn()}`;
+  $("#save").onclick=()=>saveSet({owner:{email:val("own")}},nextOf("apps"))},
+ deploy(){const s=SV.settings.deploy;$("#pane").innerHTML=`<h3 style="margin:0">Deploy to your Cloudflare account (optional)</h3><p class="empty" style="margin:4px 0 0">Each app becomes a Cloudflare Worker with Durable Objects, on your account, at <code>&lt;name&gt;.&lt;you&gt;.workers.dev</code>. The free plan is enough to start.</p>
+  <label class="fld"><span>Account ID</span><input id="cf-a" value="${esc(s.accountId||"")}" placeholder="32 characters"><small>Cloudflare dashboard → Workers &amp; Pages → Account details (right side).</small></label>
+  <label class="fld"><span>API token</span><input id="cf-t" type="password" autocomplete="off" placeholder="${esc(sec(s.apiToken))}"><small>Make a <b>custom token</b> at <a href="https://dash.cloudflare.com/profile/api-tokens" target="_blank" rel="noopener">dash.cloudflare.com/profile/api-tokens</a> for this one account with: Workers Scripts · Edit, Workers KV Storage · Edit, Workers R2 Storage · Edit, Account Settings · Read. Nothing else.</small></label>
+  ${saveBtn(`<button class="btn" id="cf-test">Test it</button>`)}<div id="cf-res"></div>
+  <div class="why2"><b>How the token is kept safe while deploying</b><ul><li>The AI-written app is checked and deployed inside a sealed container that never sees this token: it gets a placeholder.</li><li>A small broker on your computer holds the real token and forwards only calls for that app's own resources (named <code>proofbox-…-&lt;app&gt;</code>), for 15 minutes. Anything else in your account is refused.</li><li>Every gate runs again before a deploy. An app that fails one is not deployed.</li></ul></div>`;
+  $("#cf-test").onclick=async()=>{const b=$("#cf-test");b.disabled=true;b.textContent="Testing…";try{resBox("#cf-res",await api("/api/settings/test",{what:"deploy",values:{accountId:val("cf-a"),apiToken:val("cf-t")}}))}catch(e){resBox("#cf-res",{ok:false,error:e.message})}b.disabled=false;b.textContent="Test it"};
+  $("#save").onclick=()=>saveSet({deploy:{provider:"cloudflare",accountId:val("cf-a"),apiToken:val("cf-t")}},nextOf("deploy"))},
+ email(){const s=SV.settings.email;$("#pane").innerHTML=`<h3 style="margin:0">Email for deployed apps (optional)</h3><p class="empty" style="margin:4px 0 0">Apps with sign-in email a one-time link, and some send confirmations ("Your booking is in"). Deployed apps send these through your Resend account. Local previews don't need it.</p>
+  <label class="fld"><span>Resend API key</span><input id="rs-k" type="password" autocomplete="off" placeholder="${esc(sec(s.resendKey))}"><small>At <a href="https://resend.com/api-keys" target="_blank" rel="noopener">resend.com/api-keys</a>, make a key with <b>Sending access</b> only, for your domain.</small></label>
+  <label class="fld"><span>Sender</span><input id="rs-f" value="${esc(s.from||"")}" placeholder="Bookings <hello@yourdomain.com>"><small>On a domain you verified in Resend. A bare address gets each app's own name.</small></label>
+  ${saveBtn(`<button class="btn" id="rs-test">Test it</button>`)}<div id="rs-res"></div>
+  <div class="why2"><b>Where this key goes:</b> after a deploy, the studio sets it as a secret on that app's Worker, straight to Cloudflare. It is not in the app's code or in the sealed container. The wording of every email is fixed by Choony, and every link points at the app's own address. Each app allows 4 sign-in emails per address per 10 minutes and 200 an hour.</div>`;
+  $("#rs-test").onclick=async()=>{const b=$("#rs-test");b.disabled=true;b.textContent="Testing…";try{resBox("#rs-res",await api("/api/settings/test",{what:"email",values:{resendKey:val("rs-k"),from:val("rs-f")}}))}catch(e){resBox("#rs-res",{ok:false,error:e.message})}b.disabled=false;b.textContent="Test it"};
+  $("#save").onclick=()=>saveSet({email:{provider:"resend",resendKey:val("rs-k"),from:val("rs-f")}},nextOf("email"))},
+ payments(){const s=SV.settings.payments;$("#pane").innerHTML=`<h3 style="margin:0">Shop and payments (optional)</h3><p class="empty" style="margin:4px 0 0">Apps that sell (a shop, paid bookings, rentals by the day) take card payments through Stripe Checkout on your own Stripe account. The money goes straight to you; Choony takes nothing.</p>
+  <label class="fld"><span>Stripe secret key</span><input id="sk" type="password" autocomplete="off" placeholder="${esc(sec(s.stripeKey))}"><small>Start with a <b>test key</b> (sk_test_…). Better: a restricted key (rk_…) at <a href="https://dashboard.stripe.com/apikeys" target="_blank" rel="noopener">dashboard.stripe.com/apikeys</a> with Checkout Sessions · Write, Refunds · Write, Webhook Endpoints · Write, Payment Intents · Read.</small></label>
+  <div class="two"><label class="fld"><span>Currency for new apps</span><select id="cur">${["usd","cad","eur","gbp","aud"].map(c=>`<option ${c===s.currency?"selected":""}>${c}</option>`).join("")}</select><small>An app's own prices keep the currency they were built with.</small></label>
+  <label class="fld"><span>Ship to (countries)</span><input id="ship" value="${esc(s.shipping||"")}" placeholder="US, CA"><small>For physical goods: Checkout asks for an address in these countries, and the order email shows it. Empty: no address.</small></label></div>
+  <label class="fld"><span><input type="checkbox" id="tax" ${s.tax?"checked":""}>Add sales tax with Stripe Tax</span><small>Turn on Stripe Tax and add your registrations in Stripe first.</small></label>
+  ${saveBtn(`<button class="btn" id="sk-test">Test it</button>`)}<div id="sk-res"></div>
+  <div class="why2"><b>How a sale works</b><ul><li>The buyer taps Buy. The app works out the price itself, from its own screens and rows, never from the page, and sends the buyer to Stripe Checkout.</li><li>Stripe tells the app the payment went through (a webhook the studio registers for each app, checked with its own signing secret). Only then does the action run: the order, the booking, the rental.</li><li>If the app's rules refuse it (sold out a second ago, already booked), the payment is refunded at once and you get an email.</li><li>The key is set as a secret on each app's Worker after deploy, never in its code. Local previews use pretend payments and need no key.</li></ul></div>`;
+  $("#sk-test").onclick=async()=>{const b=$("#sk-test");b.disabled=true;b.textContent="Testing…";try{resBox("#sk-res",await api("/api/settings/test",{what:"payments",values:{stripeKey:val("sk")}}))}catch(e){resBox("#sk-res",{ok:false,error:e.message})}b.disabled=false;b.textContent="Test it"};
+  $("#save").onclick=()=>saveSet({payments:{provider:"stripe",stripeKey:val("sk"),currency:val("cur"),shipping:val("ship"),tax:val("tax")}},nextOf("payments"))},
+ keys(){const s=SV.settings,get=(o,p)=>p.split(".").reduce((x,k)=>x?.[k],o);
+  $("#pane").innerHTML=`<h3 style="margin:0">Every key Choony can use</h3><p class="empty" style="margin:4px 0 0">What each one is for, where it goes, the least it needs, and where to turn it off. The same list is in <a href="/api/keys.md" target="_blank">KEYS.md</a>. An environment variable always wins over this page.</p>
+  <table class="keys" style="margin-top:12px"><tr><th>Key</th><th>Status</th><th>Goes to</th><th>Least it needs</th></tr>${SV.keys.map(k=>{const v=get(s,k.id),on=k.generated?null:k.plain?!!v:!!v?.set;return `<tr><td><b>${esc(k.label)}</b><div class="note" style="margin:2px 0 0">${esc(k.usedBy)}</div>${k.env?.length?`<div class="note" style="margin:2px 0 0">env: ${k.env.map(e=>`<code>${esc(e)}</code>`).join(" or ")}</div>`:""}</td>
+   <td>${k.generated?`<span class="pill off">made per app</span>`:`<span class="pill ${on?"on":"off"}">${on?"set":"not set"}</span>${on&&!k.plain&&v.from?`<div class="note" style="margin:3px 0 0">${esc(v.from)}</div>`:""}`}</td><td>${esc(k.sentTo)}</td><td>${esc(k.scope)}${k.revoke&&k.revoke!=="-"?`<div class="note" style="margin:3px 0 0">Revoke: ${/^https:/.test(k.revoke)?`<a href="${esc(k.revoke)}" target="_blank" rel="noopener">${esc(k.revoke.replace(/^https:\/\//,""))}</a>`:esc(k.revoke)}</div>`:""}</td></tr>`}).join("")}</table>
+  <div class="row"><button class="btn main" id="done">${s.done?"Done":"Finish setup"}</button></div>`;
+  $("#done").onclick=async()=>{await api("/api/settings",{done:true});location.hash="";home();health()}}};
+
+// ---------- deploy (one app, to the owner's Cloudflare account) ----------
+function deployBox(){const b=$("#deploybox");if(!b||P.status!=="green")return;const d=P.deployment,k=P.deploy||{},n=k.needs||{};
+ const uses=[n.signIn&&"sign-in emails (Resend)",n.payments&&"payments (Stripe)",n.uploads&&"uploads (R2)",n.roles&&"roles (KV)"].filter(Boolean);
+ b.innerHTML=`<h2>Deploy <span class="note" style="text-transform:none;letter-spacing:0;font-weight:400">· to your own Cloudflare account, on your own keys</span></h2><div class="card">
+ ${d?.url?`<div class="row" style="margin:0 0 10px"><span class="chip ${d.live?"ok":"bad"}">${d.live?"● live":"○ deployed, not answering yet"}</span><a class="btn main" href="${esc(d.url)}" target="_blank" rel="noopener">${esc(d.url.replace(/^https:\/\//,""))} ↗</a>${d.mode?`<span class="chip">${d.mode==="live"?"real payments":"test payments"}</span>`:""}</div>
+  <p class="note">Deployed ${new Date(d.at).toLocaleString()}. Deploy again after a rebuild to update it (every gate runs again first).</p>`:`<p class="empty" style="margin:0">Puts this app on the internet as a Cloudflare Worker with Durable Objects${uses.length?`, using ${uses.join(", ")}`:""}. Every gate runs again first; an app that fails one is not deployed.</p>`}
+ ${k.blockers?.length?`<div class="why2"><b>Before you can deploy</b><ul>${k.blockers.map(x=>`<li>${esc(x)}</li>`).join("")}</ul><div class="row"><a class="btn" href="#settings/deploy">Open settings</a></div></div>`
+ :`<div class="two"><label class="fld"><span>Name (in the address)</span><input id="dp-stage" value="${esc(k.stage||"c"+P.id)}" ${k.stage?"disabled":""} pattern="[a-z][a-z0-9]{2,19}"></label><label class="fld"><span>Type <b>deploy</b> to confirm</span><input id="dp-ok" autocomplete="off" placeholder="deploy"></label></div>
+  <div class="row"><button class="btn main" id="dp-go">${d?.url?"Deploy again":"Deploy"}</button>${d?.url?`<button class="btn" id="dp-down">Take it down…</button>`:""}</div>`}
+ <div class="log" id="deploylog" style="height:auto;max-height:180px;margin-top:12px;${d?.url?"display:none":""}"></div></div>`;
+ $("#dp-go")&&($("#dp-go").onclick=async()=>{const o=$("#dp-go");o.disabled=true;$("#deploylog").style.display="";try{await api(`/api/p/${P.id}/deploy`,{stage:val("dp-stage"),confirm:val("dp-ok").trim().toLowerCase()})}catch(e){alert(e.message);o.disabled=false}});
+ $("#dp-down")&&($("#dp-down").onclick=async()=>{const t=prompt('This deletes the app and its data on Cloudflare. Type "take down" to confirm.');if(t?.trim().toLowerCase()!=="take down")return;try{await api(`/api/p/${P.id}/undeploy`,{confirm:"take down"})}catch(e){alert(e.message)}})}
+
 async function onEv(e){
  if(e.type==="status"){const was=P.status;P=await api("/api/p/"+P.id);if((["interview","ready"].includes(was))!==(["interview","ready"].includes(P.status))||!$("#stage")){render()}else if(["interview","ready"].includes(P.status)){rail();qbox()}else{rail();result()}plist();$("#think").textContent=""}
- if(e.type==="thinking")$("#think").textContent="Qwen4 is "+e.what+"…";
- if(e.type==="writing"&&P.status!=="green"){const th=$("#think");if(th)th.textContent=e.replies?`Qwen4 is writing · ${e.tokens.toLocaleString()} tokens so far${e.tps?` · ${e.tps} tok/s on ${esc(e.engine||"the engine")}`:""}${e.jobs>1?` · shared by ${e.jobs} jobs`:""}`:"Qwen4 is reading the reply and running the checks…"}
+ if(e.type==="thinking")$("#think").textContent=e.what?(/^(deploying|setting|registering|waiting|taking|starting)/.test(e.what)?e.what[0].toUpperCase()+e.what.slice(1):"The model is "+e.what)+"…":"";
+ if(e.type==="writing"&&P.status!=="green"){const th=$("#think");if(th)th.textContent=e.replies?`The model is writing · ${e.tokens.toLocaleString()} tokens so far${e.tps?` · ${e.tps} tok/s on ${esc(e.engine||"the engine")}`:""}${e.jobs>1?` · shared by ${e.jobs} jobs`:""}`:"Qwen4 is reading the reply and running the checks…"}
  if(e.type==="rule"){P=await api("/api/p/"+P.id);rail()}
  if(e.type==="error"){$("#err").textContent=e.msg}
  if(e.type==="build-start"){t0=e.t;gates={};{const er=$("#err");if(er)er.textContent=""}if(logEl&&logEl.children.length){const old=document.createElement("details");old.className="dim";const sm=document.createElement("summary");sm.textContent=`Earlier attempt (${logEl.children.length} lines)`;old.appendChild(sm);while(logEl.firstChild&&logEl.firstChild!==old)old.appendChild(logEl.firstChild);logEl.appendChild(old)}for(const g of ["pure","types","stories","ui","proof"])paintGate(g,{});clearInterval(timer);timer=setInterval(()=>{const c=$("#clock");if(c&&t0&&P.status==="building"){const s=Math.floor((Date.now()-t0)/1000);c.textContent=`${Math.floor(s/60)}:${String(s%60).padStart(2,"0")}`}},500);line(e.followUp?"▶ rebuilding with the new answer, earlier rules locked":"▶ build started in a fresh workspace","dim")}
@@ -273,8 +376,11 @@ async function onEv(e){
  if(e.type==="build-end"){line(`■ ${e.status} after ${e.turns} turns, ${Math.round(e.ms/1000)} s`,e.status==="green"?"g-ok":"g-bad");clearInterval(timer)}
  if(e.type==="preview"){P=await api("/api/p/"+P.id);result()}
  if(e.type==="cloud"){P=await api("/api/p/"+P.id);cloudBox()}
+ if(e.type==="deployed"){P=await api("/api/p/"+P.id);deployBox()}
+ if(e.type==="log"&&$("#deploylog")){const d=document.createElement("div");d.textContent=e.line;$("#deploylog").appendChild(d)}
 }
-$("#newBtn").onclick=home;health();setInterval(health,15000);
-const h=location.hash.slice(1);h?open(h):home();
-window.addEventListener("hashchange",()=>{const id=location.hash.slice(1);id?open(id):home()});
+$("#newBtn").onclick=()=>{history.replaceState(null,""," ");home()};$("#setBtn").onclick=()=>{location.hash="settings"};
+const route=()=>{document.querySelectorAll(".gear").forEach(g=>g.classList.remove("on"));const id=location.hash.slice(1);if(id==="settings"||id.startsWith("settings/"))return settings(id.split("/")[1]);id?open(id):home()};
+health().then(()=>{if(!H?.setup&&!location.hash)location.hash="settings";else route()});setInterval(health,15000);
+window.addEventListener("hashchange",route);
 </script></body></html>

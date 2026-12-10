@@ -1,10 +1,13 @@
-// Brand imagery for a built app, made on the runner with the owner's fal key (never sent to the sandbox
-// or the app). Logo: Recraft V4.1 text-to-vector (his pick for logos). Hero: FLUX Pro.
+// Brand imagery for a built app, made on the host with the owner's fal key (never sent to the
+// sandbox or the app). Logo: Recraft V4.1 text-to-vector. Hero: FLUX Pro.
 import { readFileSync, existsSync } from "node:fs";
 import { cleanLogoSvg } from "./svgClean.ts";
 
 const KEY_FILE = `${process.env.HOME}/.config/fal/key`;
-const key = () => process.env.FAL_KEY || (existsSync(KEY_FILE) ? readFileSync(KEY_FILE, "utf8").trim() : "");
+// The studio's settings set the key (useFalKey); otherwise FAL_KEY or ~/.config/fal/key.
+let setKey = null;
+export function useFalKey(k) { setKey = k === undefined ? null : String(k ?? ""); }
+const key = () => (setKey !== null ? setKey : process.env.FAL_KEY || (existsSync(KEY_FILE) ? readFileSync(KEY_FILE, "utf8").trim() : ""));
 export const imageryAvailable = () => !!key();
 
 async function fal(model, input, timeoutMs = 120_000) {

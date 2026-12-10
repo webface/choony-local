@@ -166,7 +166,7 @@ export async function build({ dir, brief, decisions, emit, signal, followUp, loc
   for (; turns < (maxTurns ?? MAX_TURNS); turns++) {
     if (signal?.aborted) return { status: "cancelled", cost, turns };
     if (cost > MAX_COST) return { status: "over-budget", cost, turns };
-    const { message, cost: c } = await chat(messages, { tools: TOOLS, signal, model: model ?? BUILD_MODEL });
+    const { message, cost: c } = await chat(messages, { tools: TOOLS, signal, model: model ?? BUILD_MODEL, purpose: "build" });
     cost += c;
     messages.push({ role: "assistant", content: message.content ?? "", tool_calls: message.tool_calls });
     if (message.content?.trim()) emit({ type: "say", text: message.content.trim().slice(0, 400) });

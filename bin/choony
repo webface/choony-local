@@ -1,6 +1,6 @@
 #!/usr/bin/env node
-// choony: Choony Local from the terminal.
-//   choony doctor                 check the model server, the sandbox and the engine
+// choony: Choony from the terminal.
+//   choony doctor                 check the model (from Settings), Docker and the sandbox image
 //   choony studio                 start the studio (http://127.0.0.1:7788)
 //   choony build "<brief>"        interview with recommended answers, build, check, preview (needs the studio running)
 //   choony list                   your apps and their state
@@ -21,14 +21,18 @@ if (cmd === "studio") {
   p.on("exit", (c) => process.exit(c ?? 0));
 } else if (cmd === "doctor") {
   const out = [];
-  let llm = false; try { llm = (await fetch((process.env.PROOFBOX_LOCAL_URL ?? "http://127.0.0.1:8114/v1/chat/completions").replace(/\/v1\/chat\/completions$/, "/health"))).ok; } catch {}
-  out.push([llm, "Qwen4 model server (llama.cpp on :8114)", "start it: see README, 'Model'"]);
+  const SET = await import(path.join(ROOT, "studio/settings.mjs")), ep = SET.endpoints().build;
+  const local = /^http:\/\/(127\.|localhost|10\.|192\.168\.|100\.)/.test(ep.url);
+  let llm = false;
+  if (local) { try { llm = (await fetch(ep.url + "/models", { headers: ep.key ? { authorization: `Bearer ${ep.key}` } : {}, signal: AbortSignal.timeout(4000) })).ok; } catch {} }
+  else llm = !!ep.key;
+  out.push([llm, `Model: ${ep.model || "(server default)"} at ${ep.url}${local ? "" : " (hosted: key set; press Test it in Settings to call it)"}`, local ? "start your model server, or pick another model in the studio's Settings" : "add the API key in Settings → Model"]);
   let docker = false; try { execFileSync("docker", ["info"], { stdio: "ignore" }); docker = true; } catch {}
   out.push([docker, "Docker / OrbStack", "install OrbStack (Apple silicon build) and start it"]);
   let image = false; try { execFileSync("docker", ["image", "inspect", process.env.CHOONY_IMAGE ?? "choony-local-engine:dev"], { stdio: "ignore" }); image = true; } catch {}
   out.push([image, "Sandbox image choony-local-engine:dev", "run ./install.sh"]);
   let mem = 0; try { mem = Number(execFileSync("sysctl", ["-n", "hw.memsize"]).toString()) / 2 ** 30; } catch {}
-  out.push([mem >= 48, `Memory ${mem.toFixed(0)} GB (Qwen4 8-bit needs about 47 GB)`, "use a smaller quant or a machine with 64 GB"]);
+  if (ep.flavor === "llamacpp" || /:8114\//.test(ep.url)) out.push([mem >= 48, `Memory ${mem.toFixed(0)} GB (Qwen4 8-bit on this machine needs about 47 GB)`, "use a smaller quant, a hosted model, or a machine with 64 GB"]);
   out.push([await up(), "Studio on " + S, "choony studio"]);
   for (const [ok, what, fix] of out) console.log(` ${tick(ok)} ${what}${ok ? "" : `  → ${fix}`}`);
   process.exit(out.slice(0, 3).every((x) => x[0]) ? 0 : 1);
