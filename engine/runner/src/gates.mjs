@@ -106,13 +106,13 @@ export async function stories(dir, decisionIds = []) {
     })));
   } catch {}
   const failed = tests.filter((x) => !x.ok);
-  const covered = new Set(tests.filter((x) => x.ok).flatMap((x) => [...x.name.matchAll(/\[(d\d+)\]/g)].map((m) => m[1])));
+  const covered = new Set(tests.filter((x) => x.ok).flatMap((x) => [...x.name.matchAll(/\[([dc]\d+)\]/g)].map((m) => m[1])));
   const missing = decisionIds.filter((id) => !covered.has(id));
   // A story has to do something and check something: a title with the right id is not enough.
   const hollow = [];
   for (const f of files) {
     let text = ""; try { text = readFileSync(join(dir, f), "utf8"); } catch {}
-    const marks = [...text.matchAll(/\bit(?:\.effect)?\(\s*["'`]([^"'`\n]*\[d\d+\][^"'`\n]*)["'`]/g)];
+    const marks = [...text.matchAll(/\bit(?:\.effect)?\(\s*["'`]([^"'`\n]*\[[dc]\d+\][^"'`\n]*)["'`]/g)];
     marks.forEach((m, i) => {
       const body = text.slice(m.index, i + 1 < marks.length ? marks[i + 1].index : text.length);
       if (!/Story\.when\(/.test(body) || !/Story\.(then|rejected)\(/.test(body)) hollow.push(m[1]);
