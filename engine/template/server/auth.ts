@@ -144,8 +144,9 @@ export function viewAccessOf(ui: any): Map<string, ViewAccess> {
   for (const sc of ui?.screens ?? []) for (const sec of sc?.sections ?? []) if ((sec?.type === "list" || sec?.type === "stat") && typeof sec.view === "string") uses.set(sec.view, [...(uses.get(sec.view) ?? []), sec]);
   const out = new Map<string, ViewAccess>();
   for (const [view, secs] of uses) {
-    const owner = secs.every((s) => s.owner === true), signed = secs.every((s) => s.owner === true || s.private === true || typeof s.mine === "string");
-    const mineAll = secs.every((s) => s.type === "list" && typeof s.mine === "string");
+    const owner = secs.every((s) => s.owner === true), signed = secs.every((s) => s.owner === true || s.private === true);
+    // "mine" alone only filters on screen; with "private": true on every list it is enforced per person.
+    const mineAll = signed && secs.every((s) => s.type === "list" && typeof s.mine === "string");
     const mine: Record<string, string> = {};
     if (mineAll) for (const s of secs) { if (mine[s.list] && mine[s.list] !== s.mine) { mine[s.list] = ""; } else mine[s.list] = s.mine; }
     out.set(view, { who: owner ? "owner" : signed ? "signedIn" : "public", mine: mineAll && Object.values(mine).every(Boolean) ? mine : null });
