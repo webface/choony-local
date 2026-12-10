@@ -141,7 +141,7 @@ iframe.phone{height:min(680px,80vh)}.live{margin:8px 0 12px}
 .tabs{display:flex;flex-direction:column;gap:6px;position:sticky;top:12px}
 .tab{display:flex;justify-content:space-between;gap:8px;align-items:center;text-align:left;background:transparent;border:1px solid transparent;color:var(--dim);border-radius:12px;padding:9px 12px;font-weight:600}
 .tab:hover{background:var(--navy2)}.tab.on{background:var(--navy2);border-color:var(--line);color:var(--ink)}
-.tab i{flex:none;font-style:normal;font-size:11px;border-radius:999px;padding:1px 8px;border:1px solid var(--line)}.tab i.ok{color:var(--lime);border-color:#3d6b1e}.tab i.opt{color:var(--dim)}.tab i.need{color:var(--amber);border-color:#7a6320}
+.tab i{flex:none;font-style:normal;font-size:11px;border-radius:999px;padding:1px 8px;border:1px solid var(--line)}.tab i.t-ok{color:var(--lime);border-color:#3d6b1e}.tab i.t-opt{color:var(--dim)}.tab i.t-need{color:var(--amber);border-color:#7a6320}
 .fld{display:block;margin:14px 0 0}.fld>span{display:block;font-size:13px;font-weight:600;margin-bottom:5px}.fld>small{display:block;color:var(--dim);font-size:12.5px;margin-top:4px}
 .fld input,.fld select{width:100%;background:var(--navy3);border:1px solid var(--line);border-radius:12px;color:var(--ink);font:inherit;padding:10px 12px}
 .fld input[type=checkbox]{width:auto;margin-right:8px}
@@ -153,7 +153,11 @@ iframe.phone{height:min(680px,80vh)}.live{margin:8px 0 12px}
 table.keys{width:100%;border-collapse:collapse;font-size:13.5px}table.keys td,table.keys th{text-align:left;padding:9px 8px;border-bottom:1px solid var(--line);vertical-align:top}table.keys th{color:var(--dim);font-weight:600;font-size:12px;text-transform:uppercase;letter-spacing:.06em}
 .pill{font-size:11.5px;font-weight:700;border-radius:999px;padding:2px 8px;white-space:nowrap}.pill.on{background:#253d17;color:var(--lime)}.pill.off{background:var(--navy3);color:var(--dim)}
 .gear{background:transparent;border:1px solid var(--line);color:var(--ink);border-radius:12px;padding:9px 12px;font-weight:600;text-align:left}.gear:hover,.gear.on{background:var(--navy2)}
-@media (max-width:900px){.set{grid-template-columns:1fr}.tabs{flex-direction:row;overflow-x:auto;position:static}.tab{flex:none}.two{grid-template-columns:1fr}}
+.tab{white-space:nowrap;min-width:0}.tab i{margin-left:auto}.lead code{word-break:break-all}
+@media (max-width:900px){.set{grid-template-columns:1fr;gap:14px}.two{grid-template-columns:1fr}
+ .tabs{display:grid;grid-template-columns:repeat(auto-fill,minmax(118px,1fr));position:static;gap:6px}
+ .tab{justify-content:space-between;padding:9px 11px;font-size:14px;background:var(--navy2);border-color:var(--line)}.tab.on{border-color:var(--lime)}
+ .tab i{font-size:0;width:9px;height:9px;padding:0;border:0;border-radius:50%;background:#4a4470}.tab i.t-ok{background:var(--lime)}.tab i.t-need{background:var(--amber)}}
 </style></head><body>
 <header><div class="logo"><i>C</i>Choony</div><div class="tag">Describe an app. Your model builds it. A checker tries to break its rules before anyone can use it.</div>
 <div class="chips" id="health"></div><div class="speed" id="speed" hidden></div></header>
@@ -284,7 +288,7 @@ const resBox=(id,r)=>{const el=$(id);if(!el)return;el.className="res "+(r.ok?"ok
 async function settings(t){cur=null;es?.close();clearInterval(timer);plist();tab=t||tab;document.querySelectorAll(".gear").forEach(g=>g.classList.add("on"));
  try{SV=await api("/api/settings")}catch(e){$("#main").innerHTML=`<p class="err">${esc(e.message)}</p>`;return}
  const s=SV.settings,st={model:!!(s.model.build.url),images:s.images.provider==="fal"&&s.images.falKey.set,apps:!!s.owner.email,deploy:!!(s.deploy.accountId&&s.deploy.apiToken.set),email:!!(s.email.resendKey.set&&s.email.from),payments:!!s.payments.stripeKey.set};
- const badge=k=>k==="keys"?"":k==="model"?(st.model?`<i class="ok">set</i>`:`<i class="need">needed</i>`):st[k]?`<i class="ok">set</i>`:`<i class="opt">optional</i>`;
+ const badge=k=>k==="keys"?"":k==="model"?(st.model?`<i class="t-ok">set</i>`:`<i class="t-need">needed</i>`):st[k]?`<i class="t-ok">set</i>`:`<i class="t-opt">optional</i>`;
  $("#main").innerHTML=`<h1>Settings &amp; keys</h1><p class="lead">Choose the model that builds your apps, and, if you want to put apps on the internet, the accounts they run on. Every key stays on this computer in <code>${esc(SV.file)}</code> (readable only by you) and goes only to the service it belongs to.${s.done?"":" Only the model is needed to start; the rest can wait until you deploy."}</p>
  <div class="set" style="margin-top:18px"><div class="tabs">${TABS.map(([k,n])=>`<button class="tab ${k===tab?"on":""}" data-t="${k}">${n}${badge(k)}</button>`).join("")}</div><div class="card" id="pane"></div></div>`;
  document.querySelectorAll(".tab").forEach(b=>b.onclick=()=>{history.replaceState(null,"","#settings/"+b.dataset.t);settings(b.dataset.t)});
