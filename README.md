@@ -106,8 +106,15 @@ over the wizard.
 - `engine/Dockerfile`: the sandbox image `choony-local-engine:dev`
 - `data/`: projects, builds and previews (not in git). `~/.choony/`: settings and per-app secrets.
 
-## Licences
+## Licence
 
-Alchemy (`alchemy`, `@alchemy.run/*`): Apache 2.0. Qwen4: Apache 2.0. Choony's own code
-(engine runner, template server, studio): webfaCeMEdia's; **no licence chosen yet. Choose one
-before anything is shared.**
+Choony is open source under the [Apache License 2.0](LICENSE). Use it, change it, build
+things with it, sell what you build with it.
+
+The name "Choony" and its logo are trademarks of webfaCeMEdia Inc. and are not covered by the
+licence ([NOTICE](NOTICE)): say your project is based on Choony, but give a fork or a hosted
+service its own name.
+
+Parts made by others keep their own licences: Alchemy (`alchemy`, `@alchemy.run/*`) Apache 2.0,
+Effect MIT, Qwen4 Apache 2.0, the bundled fonts SIL Open Font License 1.1
+([engine/template/server/fonts/LICENSE.md](engine/template/server/fonts/LICENSE.md)).

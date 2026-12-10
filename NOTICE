@@ -1,0 +1,13 @@
+Choony
+Copyright 2026 webfaCeMEdia Inc.
+
+This product is licensed under the Apache License, Version 2.0 (see LICENSE).
+
+The name "Choony" and the Choony logo are trademarks of webfaCeMEdia Inc. The Apache
+License does not grant permission to use them (section 6). You may say that your work is
+based on Choony, but please do not name a fork, a hosted service or a product "Choony",
+or use the logo, without asking first.
+
+Third-party components keep their own licences, including:
+- Alchemy (Apache-2.0), Effect (MIT), TypeScript (Apache-2.0)
+- Fonts in engine/template/server/fonts (SIL Open Font License 1.1, see LICENSE.md there)
