@@ -4,10 +4,22 @@
 <meta charset="utf-8" />
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
 <title>App</title>
-<link rel="preconnect" href="https://fonts.googleapis.com" />
-<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
-<link href="https://fonts.googleapis.com/css2?family=Inter+Tight:wght@400;500;600;700;800&display=swap" rel="stylesheet" />
 <style>
+/* Bundled open-licence fonts (served by the app itself at /fonts/). A face downloads only if a look uses it. */
+@font-face{font-family:"Inter Tight";src:url(/fonts/intertight-0.woff2) format("woff2");font-weight:400 800;font-display:swap}
+@font-face{font-family:"Fraunces";src:url(/fonts/fraunces-0.woff2) format("woff2");font-weight:400 800;font-display:swap}
+@font-face{font-family:"Playfair Display";src:url(/fonts/playfair-0.woff2) format("woff2");font-weight:400 800;font-display:swap}
+@font-face{font-family:"Mulish";src:url(/fonts/mulish-0.woff2) format("woff2");font-weight:400 800;font-display:swap}
+@font-face{font-family:"Barlow Condensed";src:url(/fonts/barlowcond-500.woff2) format("woff2");font-weight:400 600;font-display:swap}
+@font-face{font-family:"Barlow Condensed";src:url(/fonts/barlowcond-700.woff2) format("woff2");font-weight:700 900;font-display:swap}
+@font-face{font-family:"Barlow";src:url(/fonts/barlow-400.woff2) format("woff2");font-weight:400 500;font-display:swap}
+@font-face{font-family:"Barlow";src:url(/fonts/barlow-600.woff2) format("woff2");font-weight:600;font-display:swap}
+@font-face{font-family:"Barlow";src:url(/fonts/barlow-700.woff2) format("woff2");font-weight:700 900;font-display:swap}
+@font-face{font-family:"Nunito";src:url(/fonts/nunito-0.woff2) format("woff2");font-weight:400 800;font-display:swap}
+@font-face{font-family:"Jost";src:url(/fonts/jost-0.woff2) format("woff2");font-weight:400 700;font-display:swap}
+@font-face{font-family:"Cabin";src:url(/fonts/cabin-0.woff2) format("woff2");font-weight:400 700;font-display:swap}
+@font-face{font-family:"JetBrains Mono";src:url(/fonts/jbmono-0.woff2) format("woff2");font-weight:400 700;font-display:swap}
+
 :root { --i:13,17,23; --accent:#3499cc; --accent-ink:#fff; --bg:color-mix(in srgb, var(--accent) 5%, #f7f8fa); --card:#fff; --ink:#0d1117; --muted:#5b6472; --line:rgba(var(--i),.08); --line2:rgba(var(--i),.16); --ok:#1f8a4c; --ok-bg:#e8f5ee; --no:#c43d3d; --no-bg:#fdeeee; --ui:"Inter Tight",ui-sans-serif,system-ui,sans-serif; }
 * { box-sizing:border-box } html,body { margin:0; background:var(--bg); background-image:radial-gradient(900px 480px at 100% -5%, color-mix(in srgb, var(--accent) 10%, transparent), transparent 70%); background-repeat:no-repeat; color:var(--ink); font:15px/1.5 var(--ui); -webkit-font-smoothing:antialiased }
 button,input,select,textarea { font:inherit; font-size:16px; color:inherit } button { cursor:pointer } img { max-width:100% }
@@ -297,10 +309,12 @@ let M, UI, screen = 0, views = {}, poll, ME = null;
 let snap = "", stale = false, opener = null;
 const LS = {}; // per list: what is typed in its search box and how many rows are shown
 // Owner-only forms and actions are shown only to the person who runs the app (the server refuses them from anyone else anyway).
-const canSee = (x) => !x?.owner || !!ME?.owner;
+const roleList = (x) => (typeof x === "string" ? [x] : Array.isArray(x) ? x : []);
+// Owner-only and role-only parts are shown only to the people they name (the server refuses everyone else too).
+const canSee = (x) => (!x?.owner || !!ME?.owner) && (!roleList(x?.role).length || !!ME?.owner || roleList(x.role).some((r) => (ME?.roles || []).includes(r)));
 // A screen whose forms and lists are all the owner's is the owner's screen: nobody else gets its tab
 // (a leftover number on it is not a reason to show it).
-const shown = (s) => { const main = s.sections.filter((x) => x.type === "form" || x.type === "list"); return main.length === 0 || main.some(canSee); };
+const shown = (s) => { if (s.id === "__team") return !!ME?.owner; const main = s.sections.filter((x) => x.type === "form" || x.type === "list"); return main.length === 0 || main.some(canSee); };
 // Sheets are dialogs: Escape closes them, Tab stays inside, and focus goes back where it was.
 function openLayer(inner, label) {
   opener = document.activeElement;
@@ -366,11 +380,11 @@ async function refresh(force) {
   snap = now; stale = false; renderMain();
 }
 // ---------- Looks (brand.theme): a full design language per app, not just a colour ----------
-const SERIF = '"Iowan Old Style","Charter","Georgia",serif', DIDONE = '"Didot","Bodoni 72","Big Caslon","Georgia",serif';
-const GROT = '"Helvetica Neue","Arial",system-ui,sans-serif', AVENIR = '"Avenir Next","Avenir","Segoe UI",system-ui,sans-serif';
-const COND = '"Avenir Next Condensed","DIN Condensed","Arial Narrow","Helvetica Neue",sans-serif', DIN = '"DIN Alternate","DIN Condensed","Avenir Next","Segoe UI",system-ui,sans-serif';
-const ROUND = 'ui-rounded,"SF Pro Rounded","Nunito","Avenir Next",system-ui,sans-serif', GEO = '"Futura","Avenir Next","Century Gothic",system-ui,sans-serif';
-const HUMAN = '"Gill Sans","Gill Sans MT","Optima","Segoe UI",system-ui,sans-serif', MONO = 'ui-monospace,"SF Mono","Menlo","Consolas",monospace', SYS = 'system-ui,-apple-system,"Segoe UI",sans-serif';
+const SERIF = '"Fraunces","Iowan Old Style","Charter","Georgia",serif', DIDONE = '"Playfair Display","Didot","Bodoni 72","Big Caslon","Georgia",serif';
+const GROT = '"Inter Tight","Helvetica Neue","Arial",system-ui,sans-serif', AVENIR = '"Mulish","Avenir Next","Avenir","Segoe UI",system-ui,sans-serif';
+const COND = '"Barlow Condensed","Avenir Next Condensed","DIN Condensed","Arial Narrow","Helvetica Neue",sans-serif', DIN = '"Barlow","DIN Alternate","DIN Condensed","Avenir Next","Segoe UI",system-ui,sans-serif';
+const ROUND = '"Nunito",ui-rounded,"SF Pro Rounded","Nunito","Avenir Next",system-ui,sans-serif', GEO = '"Jost","Futura","Avenir Next","Century Gothic",system-ui,sans-serif';
+const HUMAN = '"Cabin","Gill Sans","Gill Sans MT","Optima","Segoe UI",system-ui,sans-serif', MONO = '"JetBrains Mono",ui-monospace,"SF Mono","Menlo","Consolas",monospace', SYS = 'system-ui,-apple-system,"Segoe UI",sans-serif';
 const LOOKS = {
   editorial: { fd: SERIF, fb: AVENIR, fn: SERIF, fk: AVENIR, hw: 600, ht: "-.015em", hcase: "none", hstyle: "normal", base: "light", bg: "#f3f1ec", card: "#fbfaf7", ink: "#17140f", r: 3, rh: 4, rb: 2, rc: 2, rav: "50%", cards: "outlined", hero: "frame", tex: "grain", top: "line" },
   bold: { fd: COND, fb: GROT, fn: COND, fk: GROT, hw: 800, ht: "-.01em", hcase: "uppercase", hstyle: "normal", base: "light", bg: "#fffef9", card: "#ffffff", ink: "#0a0a0a", r: 0, rh: 0, rb: 0, rc: 0, rav: "0", cards: "brutal", hero: "poster", tex: "none", top: "solid" },
@@ -419,10 +433,20 @@ function heroHTML(sec) {
   return `<section class="hero ${style === "photo" ? "" : style}">${img}<div class="in">${words2}</div></section>`;
 }
 // One row's pieces, shared by every layout.
+// Pictures made for a list at build time (assets "art<list><n>"): each row gets one, steady by its title.
+const LISTS = () => UI.screens.flatMap((s) => s.sections.filter((x) => x.type === "list"));
+function artFor(sec, title) {
+  const li = LISTS().indexOf(sec); if (li < 0 || li > 25) return "";
+  const pre = "art" + String.fromCharCode(97 + li), keys = Object.keys(M.assets || {}).filter((k) => k.length === pre.length + 1 && k.startsWith(pre)).sort();
+  if (!keys.length) return "";
+  let h = 0; for (const ch of String(title)) h = (h * 31 + ch.codePointAt(0)) >>> 0;
+  return M.assets[keys[h % keys.length]];
+}
 function rowParts(sec, si, x) {
   const { r, ri } = x, it = sec.item || {}, acts = (sec.actions || []).map((a, ai) => ({ a, ai })).filter((y) => canSee(y.a));
-  const col = it.image ? String(it.image).replace(/[{}]/g, "") : "", file = col && isFile(r[col]) ? r[col] : "";
+  const col = it.image ? String(it.image).replace(/[{}]/g, "") : "";
   const title = itemText(it.title, r), sub = it.subtitle ? itemText(it.subtitle, r) : "", price = money(acts[0]?.a, r);
+  const file = (col && isFile(r[col]) ? r[col] : "") || artFor(sec, title);
   const chips = (it.meta || []).filter((m) => /\{/.test(m) || !/(^id|Id|ID)$/.test(m)).map((m) => { const txt = /\{/.test(m) ? itemText(m, r) : `${words(m)}: ${fmt(m, r[m])}`; return `<span class="chip ${tone(txt)}">${esc(txt)}</span>`; }).join("");
   const buttons = (cls = "") => acts.map(({ a, ai }, n) => `<button class="btn${n ? " quiet" : ""} ${cls}" data-act="${si}:${ai}:${ri}">${esc(a.label)}${n === 0 && price && !/\d/.test(a.label) ? ` · ${esc(price)}` : ""}</button>`).join("");
   const initial = esc((title.match(/[\p{L}\p{N}]/u) || [""])[0].toUpperCase()), hue = `--h:${(ri * 37) % 60 - 30}deg`;
@@ -531,15 +555,21 @@ function formHTML(sec, prefill = {}) {
   // Fields marked "me" are filled by the server from the signed-in person: never typed.
   const mine = M.signIn ? c.fields.filter((f) => (sec.fields || {})[f.name]?.me).map((f) => f.name) : [];
   for (const n of mine) hidden.add(n);
-  const as = mine.length && ME?.signedIn ? `<p class="as">${icon("users", 15)}${esc(t.as)} ${esc(ME.handle)}</p>` : "";
+  // Fields marked "myRole" are filled by the server with a role the person holds: chosen only when they hold several.
+  const roleF = c.fields.filter((f) => (sec.fields || {})[f.name]?.myRole).map((f) => f.name);
+  const allowed = roleList(sec.role), usable = (ME?.owner ? roleList(M.roles) : ME?.roles || []).filter((r) => !allowed.length || allowed.includes(r));
+  for (const n of roleF) hidden.add(n);
+  const rolePick = roleF.length && usable.length > 1 ? roleF.map((n) => `<label class="fl">${esc(t.asRole || "Acting as")}<select name="${esc(n)}">${usable.map((r) => `<option>${esc(r)}</option>`).join("")}</select></label>`).join("") : "";
+  const as = (mine.length || roleF.length) && ME?.signedIn ? `<p class="as">${icon("users", 15)}${esc(t.as)} ${esc(ME.handle)}${roleF.length && usable.length === 1 ? ` · ${esc(usable[0])}` : ""}</p>` : "";
   const pr = (M.prices || {})[c.tag], cost = pr ? (sec.about?.price || (pr.amount ? (pr.amount / 100).toLocaleString(undefined, { style: "currency", currency: pr.currency.toUpperCase() }) : "")) : "";
   const about = sec.about ? `<div class="about">${sec.about.img ? `<img src="${esc(sec.about.img)}" alt="">` : ""}<div><b>${esc(sec.about.title)}</b>${sec.about.sub ? `<span>${esc(sec.about.sub)}</span>` : ""}</div>${cost ? `<strong>${esc(cost)}</strong>` : ""}</div>` : "";
   const payNote = pr ? `<p class="paynote">${icon("shield", 15)}${esc(t.payNote)}</p>` : "";
   const unit = pr ? (pr.amount || sec.about?.cents || 0) : 0;
-  return `<form class="f" data-cmd="${esc(c.tag)}" data-unit="${unit}" data-done="${esc(sec.done || "")}" data-mine="${esc(mine.join(","))}"><h3>${esc(sec.title || words(c.tag))}</h3>${sec.text ? `<p class="s">${esc(sec.text)}</p>` : ""}${about}${as}<div class="grid2">${c.fields.filter((f) => !hidden.has(f.name)).map((f) => fieldHTML(f, prefill, sec)).join("")}</div>${[...hidden].filter((h) => !mine.includes(h)).map((h) => `<input type="hidden" name="${esc(h)}" value="${esc(prefill[h] ?? "")}" data-t="${esc(c.fields.find((f) => f.name === h)?.type || "")}">`).join("")}${payNote}<div class="go"><button class="btn">${pr ? `${esc(sec.submit || t.pay)} ${esc(cost)}` : esc(sec.submit || t.send)}</button>${sec.sheet ? `<button type="button" class="btn ghost" data-close>${esc(t.cancel)}</button>` : ""}</div></form>`;
+  return `<form class="f" data-cmd="${esc(c.tag)}" data-unit="${unit}" data-done="${esc(sec.done || "")}" data-mine="${esc(mine.join(","))}"><h3>${esc(sec.title || words(c.tag))}</h3>${sec.text ? `<p class="s">${esc(sec.text)}</p>` : ""}${about}${as}${rolePick}<div class="grid2">${c.fields.filter((f) => !hidden.has(f.name)).map((f) => fieldHTML(f, prefill, sec)).join("")}</div>${[...hidden].filter((h) => !mine.includes(h)).map((h) => `<input type="hidden" name="${esc(h)}" value="${esc(prefill[h] ?? "")}" data-t="${esc(c.fields.find((f) => f.name === h)?.type || "")}">`).join("")}${payNote}<div class="go"><button class="btn">${pr ? `${esc(sec.submit || t.pay)} ${esc(cost)}` : esc(sec.submit || t.send)}</button>${sec.sheet ? `<button type="button" class="btn ghost" data-close>${esc(t.cancel)}</button>` : ""}</div></form>`;
 }
 function sectionHTML(sec, si) {
   if (sec.type === "hero") return heroHTML(sec);
+  if (sec.type === "team") return teamHTML();
   if (sec.type === "form") return `<section class="section">${formHTML(sec)}</section>`;
   if (sec.type === "stat") { const st = views[sec.view + "/" + viewKey(sec)], rows = st ? st[sec.list] || [] : []; const n = st == null ? "–" : sec.count ? rows.length : sec.sum ? rows.reduce((a, r) => a + (Number(r[sec.sum]) || 0), 0) : st[sec.field]; const nShown = sec.sum && typeof n === "number" && priceCols().has(sec.sum) ? cash(n) : n; return `<div class="stat"><b>${esc(nShown)}</b><span>${esc(sec.label || "")}</span></div>`; }
   if (sec.type === "list") {
@@ -557,8 +587,9 @@ function cardsHTML(sec, si) {
     if ((sec.mine || sec.private) && M.signIn && !ME?.signedIn) return `<div class="empty">${icon("users", 28)}<p>${esc(t.needSignIn)}</p><button class="btn" data-signin>${esc(t.signIn)}</button></div>`;
     const rows = found, acts = (sec.actions || []);
     const card = ({ r, ri }) => {
-      const col = it.image ? String(it.image).replace(/[{}]/g, "") : "", file = col && isFile(r[col]) ? r[col] : "";
+      const col = it.image ? String(it.image).replace(/[{}]/g, "") : "";
       const title = itemText(it.title, r), sub = it.subtitle ? itemText(it.subtitle, r) : "";
+      const file = (col && isFile(r[col]) ? r[col] : "") || artFor(sec, title);
       const mine = acts.map((a, ai) => ({ a, ai })).filter((x) => canSee(x.a));
       const price = money(mine[0]?.a, r);
       // "3 of 8" in the line under the title becomes a bar as well.
@@ -572,6 +603,20 @@ function cardsHTML(sec, si) {
     const cards = rows == null ? `<div class="empty">${t.loading}</div>` : rows.length === 0 ? `<div class="empty">${icon(UI.screens[screen].icon, 28)}<p>${esc(sec.empty || t.empty)}</p></div>` : (() => { const part = rows.slice(0, st.n); return sec.layout === "agenda" && sec.date ? agenda(part, sec.date, card) : sec.layout === "table" ? tableHTML(sec, si, part) : sec.layout === "board" && sec.group ? boardHTML(sec, si, part, card) : sec.layout === "tiles" ? tilesHTML(sec, si, part) : sec.layout === "feed" ? feedHTML(sec, si, part) : `<div class="cards">${part.map(card).join("")}</div>`; })() + `${rows.length > st.n ? `<button class="btn ghost more" data-more="${si}">${esc(t.more)} (${rows.length - st.n})</button>` : ""}`;
     return cards;
   }
+}
+// Team (only when the app has roles): the owner gives people roles by the email they sign in with.
+let TEAM = null;
+function teamHTML() {
+  const rs = UI.roles || [];
+  const rows = (TEAM?.team || []).map((m) => `<tr><td>${esc(m.email)}</td><td>${m.roles.map((r) => `<span class="chip good">${esc(r)}</span>`).join(" ")}</td><td class="a"><button class="btn quiet" data-unteam="${esc(m.email)}">${esc(t.remove || "Remove")}</button></td></tr>`).join("");
+  return `<section class="section"><h2>${esc(t.team || "Team")}</h2><form class="f" id="teamf"><h3>${esc(t.giveRole || "Give someone a role")}</h3><p class="s">${esc(t.teamNote || "They sign in with this email to act in that role.")}</p><div class="grid2"><label class="fl">Email<input name="email" type="email" required autocomplete="off"></label></div><div class="chips">${rs.map((r) => `<label class="chip" style="cursor:pointer"><input type="checkbox" name="role" value="${esc(r)}"> ${esc(r)}</label>`).join("")}</div><div class="go"><button class="btn" type="submit">${esc(t.save || "Save")}</button></div></form>${TEAM == null ? `<div class="empty">${t.loading}</div>` : rows ? `<div class="tbl" style="margin-top:16px"><table><thead><tr><th>Email</th><th>${esc(t.rolesWord || "Roles")}</th><th></th></tr></thead><tbody>${rows}</tbody></table></div>` : ""}</section>`;
+}
+async function loadTeam(post) { const r = await fetch("/api/team", post ? { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify(post) } : {}); if (r.ok) TEAM = await r.json(); }
+function bindTeam() {
+  const f = $("teamf"); if (!f) return;
+  if (TEAM == null) loadTeam().then(() => { if (UI.screens[screen].id === "__team") renderMain(); });
+  f.onsubmit = async (e) => { e.preventDefault(); const fd = new FormData(f); await loadTeam({ email: fd.get("email"), roles: fd.getAll("role") }); toast("ok", t.saved || "Saved"); renderMain(); };
+  for (const b of document.querySelectorAll("[data-unteam]")) b.onclick = async () => { await loadTeam({ email: b.dataset.unteam, roles: [] }); renderMain(); };
 }
 function renderMain() {
   const secs = UI.screens[screen].sections;
@@ -591,6 +636,7 @@ function renderMain() {
     const box = document.querySelector(`[data-cards="${si}"]`); box.innerHTML = cardsHTML(secs[si], si); bindCards(box);
   };
   bindCards($("main"));
+  bindTeam();
 }
 // Buttons inside the cards (bound again whenever a list is redrawn on its own).
 function bindCards(root) {
@@ -599,7 +645,7 @@ function bindCards(root) {
     const [si, ai, ri] = b.dataset.act.split(":").map(Number), sec = secs[si], a = sec.actions[ai], row = rowsOf(sec)[ri];
     const pre = Object.fromEntries(Object.entries(a.fill || {}).map(([k, col]) => [k, row[col]]));
     const it = sec.item || {}, col = it.image ? String(it.image).replace(/[{}]/g, "") : "";
-    openSheet({ type: "form", command: a.command, title: a.title || a.label, text: a.text, submit: a.submit, done: a.done, fields: a.fields, hide: Object.keys(a.fill || {}), sheet: true, about: { price: money(a, row), cents: (() => { const pr = (M.prices || {})[a.command]; return pr ? (pr.column ? Number(row?.[pr.column]) : pr.amount) : 0; })(), title: itemText(it.title, row), sub: it.subtitle ? itemText(it.subtitle, row) : "", img: col && isFile(row[col]) && !/\.pdf$/.test(row[col]) ? row[col] : "" } }, pre);
+    openSheet({ type: "form", command: a.command, role: a.role ?? sec.role, title: a.title || a.label, text: a.text, submit: a.submit, done: a.done, fields: a.fields, hide: Object.keys(a.fill || {}), sheet: true, about: { price: money(a, row), cents: (() => { const pr = (M.prices || {})[a.command]; return pr ? (pr.column ? Number(row?.[pr.column]) : pr.amount) : 0; })(), title: itemText(it.title, row), sub: it.subtitle ? itemText(it.subtitle, row) : "", img: col && isFile(row[col]) && !/\.pdf$/.test(row[col]) ? row[col] : "" } }, pre);
   };
   for (const b of root.querySelectorAll("[data-signin]")) b.onclick = openSignIn;
   for (const b of root.querySelectorAll("[data-more]")) b.onclick = () => {
@@ -650,23 +696,28 @@ async function send(e) {
     body[el.name] = ty === "isotime" ? new Date(el.value).toISOString() : ty === "time" ? new Date(el.value).getTime() : ty === "number" || ty === "integer" ? Number(el.value) : ty === "boolean" ? el.value === "true" : el.value;
   }
   if (M.signIn && !ME?.signedIn) { btn.disabled = false; openSignIn(); return; }
+  let payDone = null;
   if ((M.prices || {})[f.dataset.cmd]) {
     const pr = await fetch(`/api/pay/${f.dataset.cmd}`, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ ...body, lang }) }).then((x) => x.json()).catch(() => ({}));
     btn.disabled = false;
     if (pr.url) { location.href = pr.url; return; }
+    // The local preview charges in test mode: the command has already run (or been refused), so its answer is shown like any other.
+    if (pr.paid || pr.refused || pr.ok === false && pr.error !== "sign_in" && /role|owner/.test(pr.error || "")) { payDone = pr; }
+    else {
     if (pr.error === "sign_in") { ME = { signedIn: false }; renderChrome(); openSignIn(); return; }
     toast("no", t.invalid, pr.error === "payouts_not_set_up" || pr.error === "payouts_not_ready" ? t.noPay : pr.error === "owner_only" ? t.ownerOnly : pr.error === "too_many" ? t.tooMany : ""); return;
+    }
   }
-  let r; try { r = await (await fetch(`/api/cmd/${f.dataset.cmd}`, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ ...body, lang }) })).json(); } catch (err) { r = { ok: false, error: String(err) }; }
+  let r = payDone; if (!r) try { r = await (await fetch(`/api/cmd/${f.dataset.cmd}`, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ ...body, lang }) })).json(); } catch (err) { r = { ok: false, error: String(err) }; }
   btn.disabled = false;
   if (r.error === "sign_in") { ME = { signedIn: false }; renderChrome(); openSignIn(); return; }
-  if (r.ok) { toast("ok", f.dataset.done || t.done); delete f.dataset.dirty; if (f.closest(".sheet")) closeLayer(); else f.reset(); refresh(true); }
+  if (r.ok) { toast("ok", f.dataset.done || t.done, r.paid ? `${(r.paid.amount / 100).toLocaleString(undefined, { style: "currency", currency: r.paid.currency.toUpperCase() })} · ${r.paid.label} · test payment` : undefined); delete f.dataset.dirty; if (f.closest(".sheet")) closeLayer(); else f.reset(); refresh(true); }
   else {
     // A refusal is explained with the rule itself, in the words it was agreed in; anything else
     // gets a short message, never the library's own error text.
     const rule = r.refused ? ruleFor(r.refused) : null;
-    const title = r.refused ? t.refused : r.error === "owner_only" ? t.refused : r.error === "invalid" ? t.invalid : t.failed;
-    const text = r.refused ? (rule ? (rule.always || rule.story) : words(r.refused)) : r.error === "owner_only" ? t.ownerOnly : "";
+    const title = r.refused ? t.refused : (r.error === "owner_only" || r.error === "role_only" || r.error === "pick_role") ? t.refused : r.error === "invalid" ? t.invalid : t.failed;
+    const text = r.refused ? (rule ? (rule.always || rule.story) : words(r.refused)) : r.error === "owner_only" ? t.ownerOnly : r.error === "role_only" ? (t.roleOnly || "Your role does not allow that. The person who runs this app can give you a role.") : r.error === "pick_role" ? (t.pickRole || "Choose which of your roles you are acting in.") : "";
     if (f.closest(".sheet")) {
       // Inside a sheet the message sits in place, above the buttons, instead of over the fields.
       f.querySelector(".inline-no")?.remove();
@@ -678,6 +729,7 @@ async function send(e) {
 }
 fetch("/manifest.json").then((r) => r.json()).then(async (m) => {
   M = m; UI = m.ui && m.ui.screens?.length ? m.ui : defaultUI();
+  if ((UI.roles || []).length && M.signIn && !UI.screens.some((x) => x.id === "__team")) UI.screens.push({ id: "__team", title: t.team || "Team", icon: "users", sections: [{ type: "team" }] });
   await loadMe();
   renderChrome(); renderMain(); await refresh();
   if (location.pathname === "/rules") openRules();

@@ -116,13 +116,17 @@ async function startPreview(p) {
   fs.copyFileSync(path.join(ROOT, "engine/template/server/page.html"), path.join(app, "server/page.html"));
   // Fixed files (never written by the model): always today's rules, so a server fix reaches old builds.
   fs.copyFileSync(path.join(ROOT, "engine/template/server/auth.ts"), path.join(app, "server/auth.ts"));
+  fs.cpSync(path.join(ROOT, "engine/template/server/fonts"), path.join(app, "server/fonts"), { recursive: true });
+  fs.copyFileSync(path.join(ROOT, "engine/template/server/pack.mjs"), path.join(app, "server/pack.mjs"));
   const rules = { title: p.ui?.brand?.name ?? "App", brief: p.brief, rules: p.decisions.map((d) => ({ id: d.id, branch: d.branch, story: d.story, always: d.always, refusal: d.refusal })), ui: p.ui, assets: p.assets ?? {},
     proof: (p.report?.rules ?? []).map((r) => ({ name: r.name, kind: r.kind, standing: r.standing, seen: r.seen, depth: r.depth })) };
   fs.writeFileSync(path.join(app, "server/rules.json"), JSON.stringify(rules));
   execFileSync("node", [path.join(app, "server/pack.mjs")]);
   const port = p.preview?.port ?? freePort(), name = "choony-app-" + p.id;
   try { execFileSync("docker", ["rm", "-f", name], { stdio: "ignore" }); } catch {}
-  execFileSync("docker", ["run", "-d", "--name", name, "-p", `127.0.0.1:${port}:8899`, "-e", "PORT=8899", "-e", `PREVIEW_OWNER=${process.env.CHOONY_OWNER ?? "owner@local.test"}`,
+  // The team (who holds which role) outlives a restart: the one writable place the preview gets.
+  const keep = path.join(DATA, "keep", p.id); fs.mkdirSync(keep, { recursive: true }); fs.chmodSync(keep, 0o777);
+  execFileSync("docker", ["run", "-d", "--name", name, "-p", `127.0.0.1:${port}:8899`, "-e", "PORT=8899", "-e", "PREVIEW_DATA=/data", "-v", `${keep}:/data`, "-e", `PREVIEW_OWNER=${process.env.CHOONY_OWNER ?? "owner@local.test"}`,
     "--user", "65534", "--read-only", "--cap-drop", "ALL", "--security-opt", "no-new-privileges", "--memory", "512m", "--pids-limit", "128",
     "-v", `${app}/src:/app/template/src:ro`, "-v", `${app}/server:/app/template/server:ro`, "-v", `${app}/ui:/app/template/ui:ro`, "-w", "/app/template", IMAGE, "node", "server/preview.ts"]);
   for (let i = 0; i < 40; i++) { await new Promise((r) => setTimeout(r, 500)); try { if ((await fetch(`http://127.0.0.1:${port}/manifest.json`)).ok) break; } catch {} }
@@ -213,7 +217,7 @@ http.createServer(async (req, res) => {
       if (act === "imagery") {
         if (!imageryAvailable()) return send(res, 400, { error: "no fal key in ~/.config/fal/key" });
         if (!p.ui?.brand) return send(res, 400, { error: "this app has no brand in its screens" });
-        bg(p, async () => { emit(p, { type: "thinking", what: "making the logo and hero image (fal)" }); p.assets = await makeImagery(p.ui.brand, (e) => emit(p, e)); save(p); emit(p, { type: "thinking", what: "" }); await startPreview(p); });
+        bg(p, async () => { emit(p, { type: "thinking", what: "making the logo and hero image (fal)" }); p.assets = b.art ? { ...(p.assets ?? {}), ...(await makeImagery({ ...p.ui.brand, logo: undefined, hero: undefined }, (e) => emit(p, e), p.ui, p.brief)) } : await makeImagery(p.ui.brand, (e) => emit(p, e), p.ui, p.brief); save(p); emit(p, { type: "thinking", what: "" }); await startPreview(p); });
         return send(res, 200, { ok: true });
       }
     }

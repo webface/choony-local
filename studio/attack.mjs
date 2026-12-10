@@ -27,7 +27,12 @@ const call = async (who, cmd, body) => { body = await fill(body); const ck = awa
   const j = await r.json().catch(() => ({})); return { status: r.status, ok: j.ok === true, refused: j.refused ?? null, error: j.error ?? null }; };
 const verdict = (r, e) => e === "ok" ? r.ok : typeof e === "number" ? r.status === e : typeof e === "string" && e.startsWith("refused") ? (!r.ok && !!r.refused && (e === "refused" || r.refused === e.slice(8))) : false;
 const out = { id, app: p.ui?.brand?.name ?? p.brief, at: new Date().toISOString(), steps: [], races: [] };
+// A team step: { "team": { "as": "ben", "roles": ["Manager"] }, "by": "owner@local.test"|"ana", "expect": 200|403 } assigns roles through the app's own /api/team.
+const team = async (s) => { const who = s.team.as, email = who.includes("@") ? who : `${who.toLowerCase().replace(/[^a-z0-9]+/g, ".")}@local.test`; await as(who);
+  const r = await fetch(B + "/api/team", { method: "POST", headers: { cookie: await as(s.by ?? spec.owner ?? "owner@local.test") }, body: JSON.stringify({ email, roles: s.team.roles }) });
+  const want = s.expect ?? 200; return { pass: r.status === want, got: String(r.status) }; };
 for (const s of spec.steps ?? []) {
+  if (s.team) { const v = await team(s); out.steps.push({ label: s.label, expect: s.expect ?? 200, got: v.got, pass: v.pass }); console.log(`${v.pass ? "PASS" : "FAIL"}  ${s.label.padEnd(60)} ${v.got}`); continue; }
   if (s.view) { const v = await read(s); out.steps.push({ label: s.label, expect: s.expect ?? 200, got: v.got, pass: v.pass }); console.log(`${v.pass ? "PASS" : "FAIL"}  ${s.label.padEnd(60)} ${v.got}`); continue; }
   const r = await call(s.as, s.cmd, s.body); const pass = verdict(r, s.expect);
   out.steps.push({ label: s.label, expect: s.expect, got: r.ok ? "ok" : r.refused ? "refused:" + r.refused : r.status + " " + (r.error ?? ""), pass });

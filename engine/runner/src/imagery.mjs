@@ -23,7 +23,7 @@ async function fal(model, input, timeoutMs = 120_000) {
 
 // The look follows each app's own brand: no colour rules here.
 
-export async function makeImagery(brand, emit = () => {}) {
+export async function makeImagery(brand, emit = () => {}, ui = null, brief = "") {
   if (!key()) return {};
   const out = {}, jobs = [];
   if (brand?.logo) jobs.push((async () => {
@@ -39,6 +39,21 @@ export async function makeImagery(brand, emit = () => {}) {
     out.hero = `data:${type.startsWith("image/") ? type : "image/jpeg"};base64,${bytes.toString("base64")}`;
     emit({ type: "image", name: "hero", state: "done", kb: Math.round(bytes.length / 1024) });
   })().catch((e) => emit({ type: "image", name: "hero", state: "failed", error: String(e.message).slice(0, 200) })));
+  // Pictures for lists shown as cards or tiles without a photo column: four per list, small and square,
+  // so a row gets a real picture instead of a letter (assets "art<list letter><n>", picked by the page).
+  const lists = (ui?.screens ?? []).flatMap((s) => (s.sections ?? []).filter((x) => x.type === "list").map((x) => ({ x, screen: s })));
+  const SHOTS = ["close-up, shallow depth of field", "top-down flat lay on a plain surface", "in soft window light", "one object against a coloured backdrop"];
+  lists.forEach(({ x, screen }, li) => {
+    if (li > 25 || x.item?.image || !["cards", "tiles", undefined].includes(x.layout)) return;
+    if (Object.keys(out).filter((k) => k.startsWith("art")).length + jobs.length > 14) return;
+    const subject = `${x.title || screen.title} in ${brand?.name ?? "a small community app"}${brief ? ` (${brief.slice(0, 160)})` : ""}`;
+    for (let k = 0; k < 4; k++) jobs.push((async () => {
+      const name = "art" + String.fromCharCode(97 + li) + String.fromCharCode(97 + k);
+      const { bytes, type } = await fal("fal-ai/flux-pro/v1.1", { prompt: `A single everyday item that fits: ${subject}. ${SHOTS[k]}. Editorial product photograph${brand?.accent ? `, subtle ${brand.accent} accents` : ""}. No people, no text, no logos.`, image_size: { width: 512, height: 512 }, output_format: "jpeg", safety_tolerance: "2" });
+      out[name] = `data:${type.startsWith("image/") ? type : "image/jpeg"};base64,${bytes.toString("base64")}`;
+      emit({ type: "image", name, state: "done", kb: Math.round(bytes.length / 1024) });
+    })().catch((e) => emit({ type: "image", name: "list art", state: "failed", error: String(e.message).slice(0, 200) })));
+  });
   await Promise.all(jobs);
   return out;
 }

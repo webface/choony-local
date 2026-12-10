@@ -9,9 +9,9 @@ import * as Layer from "effect/Layer";
 import * as Schema from "effect/Schema";
 import { App } from "../src/App.model.ts";
 import { AppApi } from "./Api.ts";
-import { page, rules } from "./assets.ts";
+import { page, rules, fonts } from "./assets.ts";
 import { shapeOf } from "./shape.ts";
-import { makeAuth, meFieldsOf, mailOf, sendMail, pricesOf, unitsOf, sign, same, ownerCmdsOf, viewAccessOf, viewFor } from "./auth.ts";
+import { makeAuth, meFieldsOf, mailOf, sendMail, pricesOf, unitsOf, sign, same, ownerCmdsOf, viewAccessOf, viewFor, rolesOf, roleCmdsOf, myRoleFieldsOf, roleGate } from "./auth.ts";
 
 const AppLive = App.layer(Layer.empty).pipe(Layer.provide(DomainCloudflare.layerDurableObjects()));
 
@@ -33,6 +33,9 @@ const prices = pricesOf((rules as any).ui);
 const viewAccess = viewAccessOf((rules as any).ui);
 // The person who built the app runs it: owner-only commands are refused from anyone else.
 const ownerCmds = ownerCmdsOf((rules as any).ui);
+// Roles: this server has no store for who holds which role yet, so role-gated commands and views are
+// open to the owner only (fails closed). Choony Local's preview keeps the team the owner assigns.
+const ROLES = rolesOf((rules as any).ui), roleCmds = roleCmdsOf((rules as any).ui), myRoles = myRoleFieldsOf((rules as any).ui);
 const ownerEmail = String((rules as any).auth?.owner ?? "").trim().toLowerCase();
 const isOwner = (p: { email: string } | null) => !!p && !!ownerEmail && p.email.toLowerCase() === ownerEmail;
 const files = (rules as any).files as { project: string; key: string; base: string } | null | undefined;
@@ -71,6 +74,8 @@ export default class AppWorker extends Cloudflare.Worker<AppWorker>()(
         if ((url.pathname === "/" || url.pathname === "/rules") && request.method === "GET")
           return HttpServerResponse.text(page, { headers: { "content-type": "text/html; charset=utf-8" } });
         if (url.pathname === "/manifest.json") return json(manifest);
+        const fm = url.pathname.match(/^\/fonts\/([a-z0-9-]+\.woff2)$/);
+        if (fm && Object.hasOwn(fonts, fm[1]!)) return HttpServerResponse.uint8Array(Uint8Array.from(atob(fonts[fm[1]!]!), (c) => c.charCodeAt(0)), { headers: { "content-type": "font/woff2", "cache-control": "public, max-age=31536000, immutable" } });
         // Uploads go to Choony's file store under this app's own key; the page then sends the
         // returned address as the field's value.
         if (url.pathname === "/api/upload" && request.method === "POST") {
@@ -131,7 +136,9 @@ export default class AppWorker extends Cloudflare.Worker<AppWorker>()(
           if (signIn && !person) return json({ ok: false, error: "sign_in" }, 401);
           if (ownerCmds.has(pay[1]) && !isOwner(person)) return json({ ok: false, error: "owner_only" }, 403);
           const body: any = yield* Effect.orElseSucceed(request.json, () => ({}));
-          const mine = person ? Object.fromEntries((meFields.get(pay[1]) ?? []).map((f) => [f, person.handle])) : {};
+          const rg = roleGate(pay[1], body, roleCmds, myRoles, [], isOwner(person), ROLES);
+          if (!rg.ok) return json({ ok: false, error: rg.error }, 403);
+          const mine = { ...(person ? Object.fromEntries((meFields.get(pay[1]) ?? []).map((f) => [f, person.handle])) : {}), ...rg.fill };
           const ok = yield* Schema.decodeUnknownEffect(cmd)({ ...body, ...mine, _tag: pay[1] }).pipe(Effect.map(() => true), Effect.orElseSucceed(() => false));
           if (!ok) return json({ ok: false, error: "please check this" }, 400);
           const { _tag, lang: _l, ...input } = { ...body, ...mine } as any;
@@ -202,7 +209,9 @@ export default class AppWorker extends Cloudflare.Worker<AppWorker>()(
           if (ownerCmds.has(m[1]) && !isOwner(person)) return json({ ok: false, error: "owner_only" }, 403);
           return yield* Effect.gen(function* () {
             const body: any = yield* request.json;
-            const mine = person ? Object.fromEntries((meFields.get(m[1]) ?? []).map((f) => [f, person.handle])) : {};
+            const rg = roleGate(m[1], body, roleCmds, myRoles, [], isOwner(person), ROLES);
+          if (!rg.ok) return json({ ok: false, error: rg.error }, 403);
+          const mine = { ...(person ? Object.fromEntries((meFields.get(m[1]) ?? []).map((f) => [f, person.handle])) : {}), ...rg.fill };
             const input = yield* Schema.decodeUnknownEffect(cmd)({ ...body, ...mine, _tag: m[1] });
             const client: any = yield* AppApi.clientInProcess;
             const { _tag, ...fields } = input as any;

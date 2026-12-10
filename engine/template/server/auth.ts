@@ -81,7 +81,7 @@ export function ownerCmdsOf(ui: any): Set<string> {
   for (const sc of ui?.screens ?? []) for (const sec of sc?.sections ?? []) {
     if (sec?.type === "form" && sec.owner === true && typeof sec.command === "string") out.add(sec.command);
     if (sec?.type === "form") use(sec.command, sec.owner === true);
-    for (const a of sec?.actions ?? []) { if (a?.owner === true && typeof a.command === "string") out.add(a.command); use(a?.command, sec.owner === true || a?.owner === true); }
+    for (const a of sec?.actions ?? []) { if (a?.owner === true && typeof a.command === "string") out.add(a.command); use(a?.command, a?.owner === true || (sec.owner === true && !roleList(a?.role).length)); }
   }
   for (const [c, owned] of uses) if (owned.length && owned.every(Boolean)) out.add(c);
   return out;
@@ -144,32 +144,68 @@ export async function sign(secret: string, raw: string) {
 // Who may read each directory view. A view stays public if any section shows it to everyone.
 // "owner": true on every section that shows it -> only the owner; "private": true or "mine" on every one -> signed-in
 // people only; "mine": "<column>" on every list of it -> each person gets only the rows that name them.
-export type ViewAccess = { who: "public" | "signedIn" | "owner"; mine: Record<string, string[]> | null };
+// ---------- Roles ("roles": ["Manager", ...] in ui/app.json; the owner assigns them to people by email) ----------
+export const roleList = (x: unknown): string[] => (typeof x === "string" ? [x] : Array.isArray(x) ? x.filter((r): r is string => typeof r === "string") : []);
+export function rolesOf(ui: any): string[] { return roleList(ui?.roles); }
+// Commands only certain roles may use: a form or action with "role". Several places: any role named there.
+export function roleCmdsOf(ui: any): Map<string, Set<string>> {
+  const out = new Map<string, Set<string>>();
+  const add = (cmd: unknown, r: unknown) => { const rs = roleList(r); if (typeof cmd !== "string" || !rs.length) return; const set = out.get(cmd) ?? new Set<string>(); rs.forEach((x) => set.add(x)); out.set(cmd, set); };
+  for (const sc of ui?.screens ?? []) for (const sec of sc?.sections ?? []) {
+    if (sec?.type === "form") add(sec.command, sec.role);
+    for (const a of sec?.actions ?? []) add(a?.command, a?.role ?? (sec?.type === "list" ? sec.role : undefined));
+  }
+  return out;
+}
+// Fields the server fills with the person's role ("myRole": true), so nobody can claim a role they lack.
+export function myRoleFieldsOf(ui: any): Map<string, string[]> {
+  const out = new Map<string, Set<string>>();
+  const add = (cmd: unknown, fields: any) => { if (typeof cmd !== "string" || !fields) return; for (const [f, o] of Object.entries<any>(fields)) if (o?.myRole === true) out.set(cmd, (out.get(cmd) ?? new Set<string>()).add(f)); };
+  for (const sc of ui?.screens ?? []) for (const sec of sc?.sections ?? []) { if (sec?.type === "form") add(sec.command, sec.fields); for (const a of sec?.actions ?? []) add(a?.command, a?.fields); }
+  return new Map([...out].map(([k, v]) => [k, [...v]]));
+}
+// May this person run this command? Fills "myRole" fields. Returns the fields to merge, or a refusal.
+export function roleGate(cmd: string, body: any, roleCmds: Map<string, Set<string>>, myRole: Map<string, string[]>, held: string[], owner: boolean, all: string[]): { ok: true; fill: Record<string, string> } | { ok: false; error: string } {
+  const allowed = roleCmds.get(cmd), mine = owner ? all : held;
+  const usable = allowed ? mine.filter((r) => allowed.has(r)) : mine;
+  if (allowed && !owner && usable.length === 0) return { ok: false, error: "role_only" };
+  const fill: Record<string, string> = {};
+  for (const f of myRole.get(cmd) ?? []) {
+    const asked = typeof body?.[f] === "string" ? body[f] : "";
+    if (usable.includes(asked)) fill[f] = asked;
+    else if (usable.length === 1) fill[f] = usable[0]!;
+    else return { ok: false, error: usable.length ? "pick_role" : "role_only" };
+  }
+  return { ok: true, fill };
+}
+export type ViewAccess = { who: "public" | "signedIn" | "owner" | "role"; mine: Record<string, string[]> | null; roles: string[] };
 export function viewAccessOf(ui: any): Map<string, ViewAccess> {
   const uses = new Map<string, any[]>();
   for (const sc of ui?.screens ?? []) for (const sec of sc?.sections ?? []) if ((sec?.type === "list" || sec?.type === "stat") && typeof sec.view === "string") uses.set(sec.view, [...(uses.get(sec.view) ?? []), sec]);
   const out = new Map<string, ViewAccess>();
   for (const [view, secs] of uses) {
-    const owner = secs.every((s) => s.owner === true), signed = secs.every((s) => s.owner === true || s.private === true);
-    // "mine" alone only filters on screen; with "private": true on every list it is enforced per person.
-    // Owner-only sections do not count: the owner is shown every row anyway, so a treasurer's
-    // "all holds" screen must not lift the filter for members (wallet v2 leaked this way).
-    const people = secs.filter((s) => s.owner !== true);
-    const mineAll = signed && people.length > 0 && people.every((s) => s.type === "list" && typeof s.mine === "string");
-    // Several "mine" columns on one list (buyer on one screen, seller on another) mean a row is yours
-    // if any of them names you; they used to cancel each other and show every order to everyone.
+    // Owner and role sections are read in full by the people they name; everyone else gets what the
+    // remaining sections allow. "mine" with "private" on every remaining list means each person's own rows.
+    // Owner-only sections do not lift the filter (wallet v2 leaked that way); several "mine" columns on one
+    // list mean a row is yours if any names you (escrow buyer/seller).
+    const roles = [...new Set(secs.flatMap((s) => (s.owner === true ? [] : roleList(s.role))))];
+    const people = secs.filter((s) => s.owner !== true && roleList(s.role).length === 0);
+    if (!people.length) { out.set(view, { who: roles.length ? "role" : "owner", mine: null, roles }); continue; }
+    const signed = people.every((s) => s.private === true);
+    const mineAll = signed && people.every((s) => s.type === "list" && typeof s.mine === "string");
     const mine: Record<string, string[]> = {};
     if (mineAll) for (const s of people) mine[s.list] = [...new Set([...(mine[s.list] ?? []), s.mine])];
-    out.set(view, { who: owner ? "owner" : signed ? "signedIn" : "public", mine: mineAll ? mine : null });
+    out.set(view, { who: signed ? "signedIn" : "public", mine: mineAll ? mine : null, roles });
   }
   return out;
 }
-// Applies a view's access to what it returns: null means refuse (with the status to answer).
-export function viewFor(access: ViewAccess | undefined, state: any, person: { handle: string } | null, owner: boolean): { status: number; state?: any } {
-  const a = access ?? { who: "public", mine: null };
-  if (a.who === "owner" && !owner) return { status: person ? 403 : 401 };
+// Applies a view's access to what it returns: a status other than 200 means refuse.
+export function viewFor(access: ViewAccess | undefined, state: any, person: { handle: string } | null, owner: boolean, held: string[] = []): { status: number; state?: any } {
+  const a = access ?? { who: "public", mine: null, roles: [] };
+  if (owner || (person && held.some((r) => a.roles.includes(r)))) return { status: 200, state };
+  if (a.who === "owner" || a.who === "role") return { status: person ? 403 : 401 };
   if (a.who === "signedIn" && !person) return { status: 401 };
-  if (!a.mine || owner) return { status: 200, state };
+  if (!a.mine) return { status: 200, state };
   const out: any = {};
   for (const [list, cols] of Object.entries(a.mine)) out[list] = (state?.[list] ?? []).filter((r: any) => cols.some((c) => String(r?.[c]) === String(person!.handle)));
   return { status: 200, state: out };
