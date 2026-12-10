@@ -62,7 +62,7 @@ const manifest = {
   title: (rules as any).title ?? "App",
   signIn,
   ownerOnly: [...ownerCmds],
-  prices: Object.fromEntries([...prices].map(([k, v]) => [k, v.from ? { column: v.from.column, currency: v.currency, per: v.per } : { amount: v.amount, currency: v.currency, per: v.per }])),
+  prices: Object.fromEntries([...prices].map(([k, v]) => [k, { ...(v.from ? { column: v.from.column } : { amount: v.amount }), currency: v.currency, per: v.per, ...(v.cart && OWN ? { cart: true } : {}) }])),
   brief: (rules as any).brief ?? "",
   rules: (rules as any).rules ?? [],
   proof: (rules as any).proof ?? [],
@@ -111,7 +111,7 @@ export default class AppWorker extends Cloudflare.Worker<AppWorker>()(
     // The model's services exist here at init; request handlers are given them.
     const services = yield* Effect.context<never>();
     // Runs a paid action after the payment went through (hosted relay or Stripe webhook).
-    const runPaid = (job: { command: string; input: any; email?: string; lang?: string; extra?: Record<string, string> }): Effect.Effect<{ ok: boolean; refused?: string; error?: string }> => {
+    const runPaid = (job: { command: string; input: any; email?: string; lang?: string; extra?: Record<string, string>; quiet?: boolean }): Effect.Effect<{ ok: boolean; refused?: string; error?: string }> => {
       const cmd = byTag.get(job.command);
       if (!cmd || !prices.has(job.command)) return Effect.succeed({ ok: false, refused: "NoSuchCommand" });
       return Effect.gen(function* () {
@@ -124,10 +124,10 @@ export default class AppWorker extends Cloudflare.Worker<AppWorker>()(
         // payment is refunded.
         if (Array.isArray(receipt?.events) && receipt.events.length === 0) return { ok: false, refused: "NothingChanged" };
         // The same emails a free action sends: a confirmation to the person who paid, a note to the owner.
-        const how = mail.get(job.command);
+        const how = job.quiet ? undefined : mail.get(job.command);
         const lang = ["en", "fr", "es"].includes(String(job.lang)) ? String(job.lang) : "en";
         if (how?.me && typeof job.email === "string" && job.email) yield* Effect.promise(() => notifyMail({ to: "me", email: String(job.email), line: how.line, fields, lang }));
-        if (how?.owner || (OWN && job.extra && Object.keys(job.extra).length)) yield* Effect.promise(() => notifyMail({ to: "owner", line: how?.line ?? `New order: ${job.command}`, fields: { ...fields, ...(job.extra ?? {}) }, lang }));
+        if (!job.quiet && (how?.owner || (OWN && job.extra && Object.keys(job.extra).length))) yield* Effect.promise(() => notifyMail({ to: "owner", line: how?.line ?? `New order: ${job.command}`, fields: { ...fields, ...(job.extra ?? {}) }, lang }));
         return { ok: true };
       }).pipe(
         Effect.provide(services),
@@ -135,6 +135,43 @@ export default class AppWorker extends Cloudflare.Worker<AppWorker>()(
         Effect.scoped,
       ) as any;
     };
+    // Checks one priced request exactly as the free command would be checked (owner, role, the
+    // person's own fields, the command's schema) and works out what it costs. A per-item price is
+    // read from the row the request points at, never from the page. Used by a single payment and
+    // by each line of a basket.
+    const quote = (tag: string, body: any, person: any): Effect.Effect<{ ok: true; input: any; amount: number; label: string; price: any } | { ok: false; status: number; error: string }> => Effect.gen(function* () {
+      const price: any = prices.get(tag), cmd = byTag.get(tag);
+      if (!price || !cmd) return { ok: false as const, status: 404, error: "this action has no price" };
+      if (ownerCmds.has(tag) && !isOwner(person)) return { ok: false as const, status: 403, error: "owner_only" };
+      const rg = roleGate(tag, body ?? {}, roleCmds, myRoles, yield* heldBy(person?.email), isOwner(person), ROLES);
+      if (!rg.ok) return { ok: false as const, status: 403, error: rg.error as string };
+      const mine = { ...(person ? Object.fromEntries((meFields.get(tag) ?? []).map((f) => [f, person.handle])) : {}), ...rg.fill };
+      const ok = yield* Schema.decodeUnknownEffect(cmd)({ ...body, ...mine, _tag: tag }).pipe(Effect.map(() => true), Effect.orElseSucceed(() => false));
+      if (!ok) return { ok: false as const, status: 400, error: "please check this" };
+      const { _tag, lang: _l, ...input } = { ...body, ...mine } as any;
+      let amount = price.amount, label = price.label;
+      if (price.from) {
+        const from = price.from;
+        const read = Effect.gen(function* () { const client: any = yield* AppApi.clientInProcess; return yield* client[from.view].get(shape.views.find((v: any) => v.name === from.view)?.constKey ?? "all"); }).pipe(Effect.provide(services), Effect.catch(() => Effect.succeed(null)), Effect.scoped) as Effect.Effect<any>;
+        const find = (state: any) => (state?.[from.list] ?? []).find((r: any) => Object.entries(from.fill as Record<string, string>).every(([field, col]) => String(r?.[col]) === String(input[field])));
+        // The list is brought up to date a moment after each change: give a just-added item a few tries.
+        let row: any = find(yield* read);
+        for (let i = 0; i < 4 && !row; i++) { yield* Effect.sleep("450 millis"); row = find(yield* read); }
+        amount = Math.round(Number(row?.[from.column] ?? 0));
+        if (!row || !(amount >= 100 && amount <= 500000)) return { ok: false as const, status: 400, error: "this has no price" };
+        // The item's own name from its record (for the receipt, the order email and Stripe's page), never the page's word for it.
+        const nm = ["title", "name", "item", "product"].map((k) => row?.[k]).find((v) => typeof v === "string" && v.trim());
+        if (nm) label = String(nm).trim().slice(0, 80);
+      }
+      // Per day or per item: multiply by units read from the request's own fields (the same ones the command records).
+      if (price.per) {
+        const n = unitsOf(price.per, input);
+        if (!n) return { ok: false as const, status: 400, error: "please check this" };
+        amount = amount * n; label = `${label} × ${n}${price.per.days ? (n === 1 ? " day" : " days") : ""}`;
+        if (amount > 2_000_000) return { ok: false as const, status: 400, error: "please check this" };
+      }
+      return { ok: true as const, input, amount, label, price };
+    }) as any;
     return {
       fetch: Effect.gen(function* () {
         const request = yield* HttpServerRequest;
@@ -241,37 +278,14 @@ export default class AppWorker extends Cloudflare.Worker<AppWorker>()(
         }
         const pay = url.pathname.match(/^\/api\/pay\/([A-Za-z0-9_]+)$/);
         if (pay && request.method === "POST") {
-          const price = prices.get(pay[1]), cmd = byTag.get(pay[1]), a = (rules as any).auth;
-          if (!price || !cmd || !(OWN ? store : a?.secret)) return json({ error: "this action has no price" }, 404);
+          const a = (rules as any).auth;
+          if (!prices.get(pay[1]) || !byTag.get(pay[1]) || !(OWN ? store : a?.secret)) return json({ error: "this action has no price" }, 404);
           const person = signIn && auth ? yield* Effect.promise(() => auth.person(request.cookies)) : null;
           if (signIn && !person) return json({ ok: false, error: "sign_in" }, 401);
-          if (ownerCmds.has(pay[1]) && !isOwner(person)) return json({ ok: false, error: "owner_only" }, 403);
           const body: any = yield* Effect.orElseSucceed(request.json, () => ({}));
-          const rg = roleGate(pay[1], body, roleCmds, myRoles, yield* heldBy(person?.email), isOwner(person), ROLES);
-          if (!rg.ok) return json({ ok: false, error: rg.error }, 403);
-          const mine = { ...(person ? Object.fromEntries((meFields.get(pay[1]) ?? []).map((f) => [f, person.handle])) : {}), ...rg.fill };
-          const ok = yield* Schema.decodeUnknownEffect(cmd)({ ...body, ...mine, _tag: pay[1] }).pipe(Effect.map(() => true), Effect.orElseSucceed(() => false));
-          if (!ok) return json({ ok: false, error: "please check this" }, 400);
-          const { _tag, lang: _l, ...input } = { ...body, ...mine } as any;
-          // A per-item price is read here, from the row the request points at: never from the page.
-          let amount = price.amount, label = price.label;
-          if (price.from) {
-            const from = price.from;
-            const read = Effect.gen(function* () { const client: any = yield* AppApi.clientInProcess; return yield* client[from.view].get(shape.views.find((v: any) => v.name === from.view)?.constKey ?? "all"); }).pipe(Effect.provide(services), Effect.catch(() => Effect.succeed(null)), Effect.scoped) as Effect.Effect<any>;
-            const find = (state: any) => (state?.[from.list] ?? []).find((r: any) => Object.entries(from.fill).every(([field, col]) => String(r?.[col]) === String(input[field])));
-            // The list is brought up to date a moment after each change: give a just-added item a few tries.
-            let row: any = find(yield* read);
-            for (let i = 0; i < 4 && !row; i++) { yield* Effect.sleep("450 millis"); row = find(yield* read); }
-            amount = Math.round(Number(row?.[from.column] ?? 0));
-            if (!row || !(amount >= 100 && amount <= 500000)) return json({ ok: false, error: "this has no price" }, 400);
-          }
-          // Per day or per item: multiply by units read from the request's own fields (the same ones the command records).
-          if (price.per) {
-            const n = unitsOf(price.per, input);
-            if (!n) return json({ ok: false, error: "please check this" }, 400);
-            amount = amount * n; label = `${label} × ${n}${price.per.days ? (n === 1 ? " day" : " days") : ""}`;
-            if (amount > 2_000_000) return json({ ok: false, error: "please check this" }, 400);
-          }
+          const q = yield* quote(pay[1], body, person);
+          if (!q.ok) return json({ ok: false, error: q.error }, q.status);
+          const { input, amount, label } = q, price = q.price;
           if (OWN) {
             // Own keys: a Stripe Checkout on the owner's account. What is being bought is kept here
             // (KV) under a random id; Stripe only carries the id back in its "paid" message.
@@ -295,6 +309,42 @@ export default class AppWorker extends Cloudflare.Worker<AppWorker>()(
           const r = yield* Effect.promise(() => fetch(a.relay.replace(/\/app-mail$/, "/app-pay"), { method: "POST", headers: { "content-type": "application/json", "x-proof-sig": sig }, body: raw }).then(async (x) => ({ status: x.status, j: await x.json().catch(() => ({})) as any })));
           return json(r.j, r.status);
         }
+        if (url.pathname === "/api/checkout" && request.method === "POST") {
+          // A basket: several priced items in one Stripe Checkout (own keys only). Every line is
+          // checked and priced on the server exactly like a single payment; the page only says
+          // which items and how many.
+          if (!OWN || !store) return json({ ok: false, error: "payments_unavailable" }, 404);
+          const person = signIn && auth ? yield* Effect.promise(() => auth.person(request.cookies)) : null;
+          if (signIn && !person) return json({ ok: false, error: "sign_in" }, 401);
+          const body: any = yield* Effect.orElseSucceed(request.json, () => ({}));
+          const lines: any[] = Array.isArray(body?.lines) ? body.lines : [];
+          if (!lines.length || lines.length > 20) return json({ ok: false, error: "please check this" }, 400);
+          const priced: { command: string; input: any; amount: number; label: string; currency: string }[] = [];
+          for (let i = 0; i < lines.length; i++) {
+            const tag = String(lines[i]?.command ?? "");
+            if (!prices.get(tag)?.cart) return json({ ok: false, error: "please check this", line: i }, 400);
+            const q = yield* quote(tag, lines[i]?.body ?? {}, person);
+            if (!q.ok) return json({ ok: false, error: q.error, line: i }, q.status);
+            priced.push({ command: tag, input: q.input, amount: q.amount, label: q.label, currency: String(q.price.currency || "usd").toLowerCase() });
+          }
+          if (new Set(priced.map((x) => x.currency)).size > 1) return json({ ok: false, error: "please check this" }, 400);
+          const total = priced.reduce((n, x) => n + x.amount, 0);
+          if (total > 5_000_000) return json({ ok: false, error: "please check this" }, 400);
+          if (!(yield* within(`pay:app:${Math.floor(Date.now() / 3600000)}`, 120, 3600))) return json({ ok: false, error: "too_many" }, 429);
+          const id = crypto.randomUUID().replace(/-/g, ""), lang = ["en", "fr", "es"].includes(body?.lang) ? body.lang : "en";
+          yield* kvPut(`pay:${id}`, { lines: priced, amount: total, currency: priced[0]!.currency, email: person?.email ?? "", lang, status: "pending", at: Date.now() });
+          const s = yield* Effect.promise(() => stripe(sec, "POST", "/v1/checkout/sessions", {
+            mode: "payment", payment_method_types: ["card"],
+            line_items: priced.map((x) => ({ quantity: 1, price_data: { currency: x.currency, unit_amount: x.amount, product_data: { name: `${x.label || x.command}`.slice(0, 120) }, ...(shop.tax ? { tax_behavior: "exclusive" } : {}) } })),
+            ...(shop.tax ? { automatic_tax: { enabled: true } } : {}),
+            ...(shop.shipping?.length ? { shipping_address_collection: { allowed_countries: shop.shipping.slice(0, 50) } } : {}),
+            customer_email: person?.email || undefined,
+            metadata: { choony: "app-pay", pay: id }, payment_intent_data: { metadata: { choony: "app-pay", pay: id } },
+            success_url: `${origin}/?paid=${id}`, cancel_url: `${origin}/?basket=1`,
+          }, `checkout-${id}`).then((x) => ({ ok: true as const, url: String(x.url) }), (e) => ({ ok: false as const, error: String(e?.message ?? e) })));
+          if (!s.ok) console.error("checkout failed", s.error);
+          return s.ok ? json({ url: s.url, total }) : json({ ok: false, error: "payments_unavailable" }, 502);
+        }
         if (url.pathname === "/api/stripe/webhook" && request.method === "POST" && OWN && store) {
           // Stripe says a checkout was paid. Checked with the webhook's signing secret; each event
           // is handled once; the paid action runs here, and if the app's rules refuse it the
@@ -312,6 +362,29 @@ export default class AppWorker extends Cloudflare.Worker<AppWorker>()(
           yield* kvPut(`pay:${id}`, { ...row, status: "running", intent: o.payment_intent });
           const ship = o.shipping_details?.address ?? o.collected_information?.shipping_details?.address;
           const shipTo = ship ? [o.shipping_details?.name ?? o.collected_information?.shipping_details?.name, ship.line1, ship.line2, ship.city, ship.state, ship.postal_code, ship.country].filter(Boolean).join(", ") : "";
+          if (Array.isArray(row.lines)) {
+            // A basket: each line runs in order. A line the rules refuse (sold out, already taken)
+            // is refunded on its own; the rest stand. One order email to the owner, one receipt to the buyer.
+            const email = row.email || o.customer_details?.email || "";
+            const done: any[] = [], refused: any[] = [];
+            for (const line of row.lines) {
+              const r = yield* runPaid({ command: line.command, input: line.input, email, lang: row.lang, quiet: true });
+              // Anything unexpected on one line is refunded too: earlier lines already ran, so the basket is never run twice.
+              (r.ok ? done : refused).push({ ...line, why: r.refused ?? r.error });
+            }
+            const back = refused.reduce((n, x) => n + x.amount, 0);
+            let refundOk = true;
+            if (back > 0) refundOk = yield* Effect.promise(() => stripe(sec, "POST", "/v1/refunds", { payment_intent: o.payment_intent, amount: back, metadata: { choony: "app-pay", pay: id, reason: "lines refused" } }, `refund-${id}`).then(() => true, () => false));
+            const c = (n: number) => `${(n / 100).toFixed(2)} ${String(row.currency).toUpperCase()}`;
+            const list = (xs: any[]) => xs.map((x) => `${x.label} (${c(x.amount)})`).join("; ");
+            const fields: Record<string, unknown> = { order: id.slice(0, 8), items: list(done) || "none", paid: c(row.amount - (refundOk ? back : 0)), ...(email ? { buyer: email } : {}), ...(shipTo ? { "ship to": shipTo } : {}),
+              ...(refused.length ? { refunded: `${list(refused)}${refundOk ? "" : " — automatic refund FAILED, please refund by hand"}` } : {}) };
+            yield* Effect.promise(() => notifyMail({ to: "owner", line: done.length ? `New order: ${done.length} item${done.length > 1 ? "s" : ""}` : "An order was refunded in full", fields, lang: row.lang }));
+            if (email) yield* Effect.promise(() => notifyMail({ to: "me", email, line: done.length ? "Thanks for your order" : "Your order could not be filled and was refunded", fields, lang: row.lang }));
+            yield* kvPut(`pay:${id}`, { ...row, status: !refused.length ? "done" : !done.length ? (refundOk ? "refunded" : "refund_failed") : (refundOk ? "part_refunded" : "refund_failed"), intent: o.payment_intent, done: done.length, refused: refused.map((x) => x.why) });
+            yield* kvPut(`evt:${ev.id}`, 1, 30 * 86400);
+            return json({ ok: true, done: done.length, refunded: refused.length, refundOk });
+          }
           const out = yield* runPaid({ command: row.command, input: row.input, email: row.email || o.customer_details?.email || "", lang: row.lang, extra: shipTo ? { "ship to": shipTo } : {} });
           if (out.ok) { yield* kvPut(`pay:${id}`, { ...row, status: "done", intent: o.payment_intent }); yield* kvPut(`evt:${ev.id}`, 1, 30 * 86400); return json({ ok: true }); }
           if (out.refused) {
@@ -377,7 +450,8 @@ export default class AppWorker extends Cloudflare.Worker<AppWorker>()(
         // sign-in, "me" fields and prices are enforced. (The model's own RPC endpoint is not exposed.)
         if (url.pathname.startsWith("/api")) return json({ error: "no such route" }, 404);
         return HttpServerResponse.text("Not found", { status: 404 });
-      }),
+      // The command schemas are typed loosely (any), which used to leave this handler's requirements as any; said plainly here.
+      }) as Effect.Effect<HttpServerResponse.HttpServerResponse, never, any>,
     };
   }).pipe(Effect.provide(Layer.mergeAll(AppLive, Cloudflare.KV.ReadWriteNamespaceBinding, Cloudflare.R2.ReadWriteBucketBinding))),
 ) {}

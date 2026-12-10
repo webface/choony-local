@@ -39,7 +39,7 @@ const heldBy = (email?: string) => (email ? (team[email] ?? []).filter((r) => RO
 const assetFiles = new Map<string, { type: string; bytes: Buffer }>();
 for (const [name, uri] of Object.entries<string>(R.assets ?? {})) { const m = /^data:([\w/+.-]+);base64,(.*)$/.exec(uri ?? ""); if (m && /^[a-z]+$/.test(name)) assetFiles.set(name, { type: m[1], bytes: Buffer.from(m[2], "base64") }); }
 const manifest = {
-  shape, ui: R.ui ?? null, assets: Object.fromEntries([...assetFiles].map(([k, f]) => [k, `/assets/${k}?v=${f.bytes.length.toString(36)}${(f.bytes[f.bytes.length >> 1] ?? 0).toString(36)}${(f.bytes[f.bytes.length >> 2] ?? 0).toString(36)}`])), title: R.title ?? "App", signIn: R.ui?.signIn === true, ownerOnly: [...ownerCmds], roles: ROLES, roleOnly: Object.fromEntries([...roleCmds].map(([k, v]) => [k, [...v]])), prices: Object.fromEntries([...prices].map(([k, v]) => [k, v.from ? { column: v.from.column, currency: v.currency, per: v.per } : { amount: v.amount, currency: v.currency, per: v.per }])), testPay: true,
+  shape, ui: R.ui ?? null, assets: Object.fromEntries([...assetFiles].map(([k, f]) => [k, `/assets/${k}?v=${f.bytes.length.toString(36)}${(f.bytes[f.bytes.length >> 1] ?? 0).toString(36)}${(f.bytes[f.bytes.length >> 2] ?? 0).toString(36)}`])), title: R.title ?? "App", signIn: R.ui?.signIn === true, ownerOnly: [...ownerCmds], roles: ROLES, roleOnly: Object.fromEntries([...roleCmds].map(([k, v]) => [k, [...v]])), prices: Object.fromEntries([...prices].map(([k, v]) => [k, { ...(v.from ? { column: v.from.column } : { amount: v.amount }), currency: v.currency, per: v.per, ...(v.cart ? { cart: true } : {}) }])), testPay: true,
   brief: R.brief ?? "", rules: R.rules ?? [], proof: R.proof ?? [],
   commands: commands.map((c: any) => ({ tag: c.tag ?? c.identifier, schema: Schema.toJsonSchemaDocument(c), rejects: (c.rejects ?? []).map((r: any) => r.identifier ?? r.name), events: (c.events ?? []).map((e: any) => e.identifier ?? e.name) })),
 };
@@ -54,6 +54,42 @@ const send = (res: http.ServerResponse, code: number, body: unknown, headers: Re
   res.end(typeof body === "string" ? body : JSON.stringify(body)); };
 const bodyOf = async (req: http.IncomingMessage) => { let b = ""; for await (const c of req) b += c; try { return JSON.parse(b || "{}"); } catch { return {}; } };
 
+// One command, free or priced (test charge), as the app's own routes would run it. A basket runs each line through here.
+async function runOne(tag: string, paying: boolean, person: any, body: any): Promise<{ code: number; body: any }> {
+      const cmd = byTag.get(tag); if (!cmd) return { code: 404, body: { error: "no such command" } };
+      const price = prices.get(tag);
+      if (paying && !price) return { code: 404, body: { error: "this action has no price" } };
+      if (manifest.signIn && !person) return { code: 401, body: { ok: false, error: "sign_in" } };
+      if (ownerCmds.has(tag) && person?.email !== OWNER) return { code: 403, body: { ok: false, error: "owner_only" } };
+      if (!paying && price) return { code: 402, body: { ok: false, error: "pay first" } };
+      const rg = roleGate(tag, body, roleCmds, myRoles, heldBy(person?.email), person?.email === OWNER, ROLES);
+      if (!rg.ok) return { code: 403, body: { ok: false, error: rg.error } };
+      const mine = { ...(person ? Object.fromEntries((meFields.get(tag) ?? []).map((f: string) => [f, person.handle])) : {}), ...rg.fill };
+      let amount = 0, label = "";
+      if (price) {
+        const { _tag: _t, lang: _l, ...input } = { ...body, ...mine } as any;
+        amount = price.amount; label = price.label;
+        if (price.from) { const from = price.from;
+          const state: any = await rt.runPromise(Effect.gen(function* () { const c: any = yield* AppApi.clientInProcess; return yield* c[from.view].get(shape.views.find((v: any) => v.name === from.view)?.constKey ?? "all"); }).pipe(Effect.scoped, Effect.catch(() => Effect.succeed(null))) as any);
+          const row = (state?.[from.list] ?? []).find((r: any) => Object.entries(from.fill).every(([field, col]) => String(r?.[col]) === String(input[field])));
+          amount = Math.round(Number(row?.[from.column] ?? 0));
+          if (!row || !(amount >= 100 && amount <= 500000)) return { code: 400, body: { ok: false, error: "this has no price" } };
+          const nm = ["title", "name", "item", "product"].map((k) => row?.[k]).find((v: any) => typeof v === "string" && v.trim()); if (nm) label = String(nm).trim().slice(0, 80); }
+        if (price.per) { const n = unitsOf(price.per, input); if (!n) return { code: 400, body: { ok: false, error: "please check this" } };
+          amount *= n; label = `${label} × ${n}${price.per.days ? (n === 1 ? " day" : " days") : ""}`; if (amount > 2_000_000) return { code: 400, body: { ok: false, error: "please check this" } }; }
+      }
+      const out: any = await rt.runPromise(Effect.gen(function* () {
+        const input: any = yield* Schema.decodeUnknownEffect(cmd)({ ...body, ...mine, _tag: tag });
+        const c: any = yield* AppApi.clientInProcess; const { _tag, ...fields } = input;
+        const receipt: any = yield* c[tag](fields);
+        return { code: 200, body: { ok: true, reply: receipt?.reply ?? null } as any };
+      }).pipe(Effect.scoped, Effect.catch((e: any) => Effect.succeed(e && typeof e._tag === "string" && manifest.commands.some((c) => c.rejects.includes(e._tag))
+        ? { code: 200, body: { ok: false, refused: e._tag, fields: { ...e } } } : { code: 400, body: { ok: false, error: /Schema|Expected/.test(String(e?._tag ?? e?.message)) ? "invalid" : "failed" } }))) as any);
+      // A refused command charges nothing: the test charge is kept only when the command went through.
+      if (price && out.body.ok) { charges.push({ at: new Date().toISOString(), command: tag, who: person?.handle ?? "-", amount, currency: price.currency, label }); out.body.paid = { amount, currency: price.currency, label, test: true }; }
+      console.log(new Date().toISOString().slice(11, 19), tag, person?.handle ?? "-", out.body.ok ? (price ? `ok paid ${amount}` : "ok") : out.body.refused ?? out.body.error);
+      return out;
+}
 http.createServer(async (req, res) => {
   const url = new URL(req.url ?? "/", "http://localhost"), p = url.pathname;
   try {
@@ -101,40 +137,17 @@ http.createServer(async (req, res) => {
     if (p === "/api/charges") { const me = personOf(req); if (!me) return send(res, 401, { ok: false, error: "sign_in" }); if (me.email !== OWNER) return send(res, 403, { ok: false, error: "owner_only" });
       return send(res, 200, { ok: true, test: true, total: charges.reduce((n, c) => n + c.amount, 0), charges }); }
     const m = p.match(/^\/api\/(cmd|pay)\/([A-Za-z0-9_]+)$/);
-    if (m && req.method === "POST") { const tag = m[2]!, paying = m[1] === "pay", cmd = byTag.get(tag); if (!cmd) return send(res, 404, { error: "no such command" });
-      const price = prices.get(tag);
-      if (paying && !price) return send(res, 404, { error: "this action has no price" });
-      const person = personOf(req);
+    if (m && req.method === "POST") { const out = await runOne(m[2]!, m[1] === "pay", personOf(req), await bodyOf(req)); return send(res, out.code, out.body); }
+    if (p === "/api/checkout" && req.method === "POST") {
+      // A basket, in test mode: every line runs in order through the same checks as a single payment;
+      // a refused line is charged nothing (as it would be refunded on its own when paying for real).
+      const person = personOf(req), body: any = await bodyOf(req), lines: any[] = Array.isArray(body?.lines) ? body.lines : [];
       if (manifest.signIn && !person) return send(res, 401, { ok: false, error: "sign_in" });
-      if (ownerCmds.has(tag) && person?.email !== OWNER) return send(res, 403, { ok: false, error: "owner_only" });
-      if (!paying && price) return send(res, 402, { ok: false, error: "pay first" });
-      const body = await bodyOf(req);
-      const rg = roleGate(tag, body, roleCmds, myRoles, heldBy(person?.email), person?.email === OWNER, ROLES);
-      if (!rg.ok) return send(res, 403, { ok: false, error: rg.error });
-      const mine = { ...(person ? Object.fromEntries((meFields.get(tag) ?? []).map((f: string) => [f, person.handle])) : {}), ...rg.fill };
-      let amount = 0, label = "";
-      if (price) {
-        const { _tag: _t, lang: _l, ...input } = { ...body, ...mine } as any;
-        amount = price.amount; label = price.label;
-        if (price.from) { const from = price.from;
-          const state: any = await rt.runPromise(Effect.gen(function* () { const c: any = yield* AppApi.clientInProcess; return yield* c[from.view].get(shape.views.find((v: any) => v.name === from.view)?.constKey ?? "all"); }).pipe(Effect.scoped, Effect.catch(() => Effect.succeed(null))) as any);
-          const row = (state?.[from.list] ?? []).find((r: any) => Object.entries(from.fill).every(([field, col]) => String(r?.[col]) === String(input[field])));
-          amount = Math.round(Number(row?.[from.column] ?? 0));
-          if (!row || !(amount >= 100 && amount <= 500000)) return send(res, 400, { ok: false, error: "this has no price" }); }
-        if (price.per) { const n = unitsOf(price.per, input); if (!n) return send(res, 400, { ok: false, error: "please check this" });
-          amount *= n; label = `${label} × ${n}${price.per.days ? (n === 1 ? " day" : " days") : ""}`; if (amount > 2_000_000) return send(res, 400, { ok: false, error: "please check this" }); }
-      }
-      const out = await rt.runPromise(Effect.gen(function* () {
-        const input: any = yield* Schema.decodeUnknownEffect(cmd)({ ...body, ...mine, _tag: tag });
-        const c: any = yield* AppApi.clientInProcess; const { _tag, ...fields } = input;
-        const receipt: any = yield* c[tag](fields);
-        return { code: 200, body: { ok: true, reply: receipt?.reply ?? null } as any };
-      }).pipe(Effect.scoped, Effect.catch((e: any) => Effect.succeed(e && typeof e._tag === "string" && manifest.commands.some((c) => c.rejects.includes(e._tag))
-        ? { code: 200, body: { ok: false, refused: e._tag, fields: { ...e } } } : { code: 400, body: { ok: false, error: /Schema|Expected/.test(String(e?._tag ?? e?.message)) ? "invalid" : "failed" } }))) as any);
-      // A refused command charges nothing: the test charge is kept only when the command went through.
-      if (price && out.body.ok) { charges.push({ at: new Date().toISOString(), command: tag, who: person?.handle ?? "-", amount, currency: price.currency, label }); out.body.paid = { amount, currency: price.currency, label, test: true }; }
-      console.log(new Date().toISOString().slice(11, 19), tag, person?.handle ?? "-", out.body.ok ? (price ? `ok paid ${amount}` : "ok") : out.body.refused ?? out.body.error);
-      return send(res, out.code, out.body); }
+      if (!lines.length || lines.length > 20 || lines.some((l) => !prices.get(String(l?.command))?.cart)) return send(res, 400, { ok: false, error: "please check this" });
+      const results: any[] = [];
+      for (const l of lines) { const r = await runOne(String(l.command), true, person, { ...(l.body ?? {}), lang: body.lang }); results.push({ command: l.command, ok: !!r.body.ok, refused: r.body.refused, error: r.body.error, paid: r.body.paid }); }
+      const amount = results.reduce((n, r) => n + (r.paid?.amount ?? 0), 0);
+      return send(res, 200, { ok: results.some((r) => r.ok), lines: results, paid: { amount, currency: prices.get(String(lines[0].command))?.currency ?? "usd", test: true } }); }
     if (p.startsWith("/api")) return send(res, 404, { error: "no such route" });
     send(res, 404, "Not found");
   } catch (e: any) { console.error(e); send(res, 500, { ok: false, error: "failed" }); }

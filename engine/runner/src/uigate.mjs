@@ -148,6 +148,8 @@ export function uiCheck(spec, shape) {
         if (start && end && a.price?.perDay === undefined) p.push(`${a.command} records a date range (${start} to ${end}) but is not charged by it: use "perDay": ["${start}", "${end}"] on the price${a.price?.times ? ` instead of "times" (a separate count lets someone book 30 days and pay for 1; drop the ${a.price.times} field)` : " so a longer hire costs more"}`); }
       if (!cur || !(fixed || perItem)) p.push(`"price" needs "amount" in cents (100 to 500000), or on a list action "column" (the row's price in cents), and "currency" "cad" or "usd" (in ${a.command ?? x.type})`);
     }
+    // "cart": true puts a priced list action in a basket (several items, one checkout).
+    if (a.cart !== undefined && !(a.cart === true && a.price !== undefined && a !== x)) p.push(`"cart" can only be true, on a priced list action (in ${a.command ?? x.type})`);
     if (a.notify !== undefined && a.notify !== "owner") p.push(`"notify" can only be "owner" (in ${a.command ?? x.type})`);
     if (a.owner !== undefined && a.owner !== true) p.push(`"owner" can only be true (in ${a.command ?? x.type})`);
     if (a.owner === true && spec.signIn !== true) p.push(`"owner": true needs "signIn": true (the person who runs the app signs in to use it)`);
