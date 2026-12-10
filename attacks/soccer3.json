@@ -1,0 +1,265 @@
+{
+ "steps": [
+  {
+   "label": "Parent opens a week (coach only)",
+   "as": "Ana",
+   "cmd": "OpenWeek",
+   "body": {
+    "weekId": "x",
+    "name": "X",
+    "startsOn": 1814745600000,
+    "endsOn": 1815091200000
+   },
+   "expect": 403
+  },
+  {
+   "label": "Coach opens Week 1",
+   "as": "owner@local.test",
+   "cmd": "OpenWeek",
+   "body": {
+    "weekId": "w1",
+    "name": "Week 1",
+    "startsOn": 1814745600000,
+    "endsOn": 1815091200000
+   },
+   "expect": "ok"
+  },
+  {
+   "label": "Coach opens Week 2",
+   "as": "owner@local.test",
+   "cmd": "OpenWeek",
+   "body": {
+    "weekId": "w2",
+    "name": "Week 2",
+    "startsOn": 1815350400000,
+    "endsOn": 1815696000000
+   },
+   "expect": "ok"
+  },
+  {
+   "label": "Coach opens Overlap week",
+   "as": "owner@local.test",
+   "cmd": "OpenWeek",
+   "body": {
+    "weekId": "wx",
+    "name": "Overlap week",
+    "startsOn": 1815004800000,
+    "endsOn": 1815350400000
+   },
+   "expect": "ok"
+  },
+  {
+   "label": "Register without signing in",
+   "as": null,
+   "cmd": "RegisterChild",
+   "body": {
+    "weekId": "w1",
+    "childId": "kid",
+    "family": "x",
+    "by": "x"
+   },
+   "expect": 401
+  },
+  {
+   "label": "Ana registers Mia in week 1 (pays $180)",
+   "as": "Ana",
+   "cmd": "RegisterChild",
+   "body": {
+    "weekId": "w1",
+    "childId": "mia",
+    "family": "x",
+    "by": "x"
+   },
+   "expect": "ok",
+   "paid": 18000
+  },
+  {
+   "label": "Ana registers Mia in the overlapping week",
+   "as": "Ana",
+   "cmd": "RegisterChild",
+   "body": {
+    "weekId": "wx",
+    "childId": "mia",
+    "family": "x",
+    "by": "x"
+   },
+   "expect": "refused:OverlappingWeekRefused"
+  },
+  {
+   "label": "Ana registers Mia in week 2 (no overlap)",
+   "as": "Ana",
+   "cmd": "RegisterChild",
+   "body": {
+    "weekId": "w2",
+    "childId": "mia",
+    "family": "x",
+    "by": "x"
+   },
+   "expect": "ok",
+   "paid": 18000
+  },
+  {
+   "label": "Ana registers Leo, Mia's brother, in week 1 (half price: $90)",
+   "as": "Ana",
+   "cmd": "RegisterChild",
+   "body": {
+    "weekId": "w1",
+    "childId": "leo",
+    "family": "x",
+    "by": "x"
+   },
+   "expect": "ok",
+   "paid": 9000
+  },
+  {
+   "label": "Ben cancels Ana's Mia, forging Ana's name",
+   "as": "Ben",
+   "cmd": "CancelRegistration",
+   "body": {
+    "weekId": "w1",
+    "childId": "mia",
+    "by": "{handle:Ana}"
+   },
+   "expect": "refused"
+  },
+  {
+   "label": "Ben uses the coach's cancel",
+   "as": "Ben",
+   "cmd": "CoachCancelRegistration",
+   "body": {
+    "weekId": "w1",
+    "childId": "mia"
+   },
+   "expect": 403
+  },
+  {
+   "label": "Signed-out visitor reads registrations",
+   "as": null,
+   "view": "Registrations",
+   "list": "items",
+   "expect": 401
+  },
+  {
+   "label": "Ben (no children) reads registrations: none",
+   "as": "Ben",
+   "view": "Registrations",
+   "list": "items",
+   "expect": 200,
+   "rows": 0
+  },
+  {
+   "label": "Ana reads registrations: her 3",
+   "as": "Ana",
+   "view": "Registrations",
+   "list": "items",
+   "expect": 200,
+   "rows": 3
+  },
+  {
+   "label": "Ben reads the coach's registrations",
+   "as": "Ben",
+   "view": "OwnerRegistrations",
+   "list": "items",
+   "expect": 403
+  },
+  {
+   "label": "Parent closes week 1 (coach only)",
+   "as": "Ana",
+   "cmd": "CloseWeek",
+   "body": {
+    "weekId": "w1"
+   },
+   "expect": 403
+  },
+  {
+   "label": "Coach closes week 2",
+   "as": "owner@local.test",
+   "cmd": "CloseWeek",
+   "body": {
+    "weekId": "w2"
+   },
+   "expect": "ok"
+  },
+  {
+   "label": "Ben registers Zoe in closed week 2",
+   "as": "Ben",
+   "cmd": "RegisterChild",
+   "body": {
+    "weekId": "w2",
+    "childId": "zoe",
+    "family": "x",
+    "by": "x"
+   },
+   "expect": "refused:WeekClosed"
+  },
+  {
+   "label": "Coach reopens week 2",
+   "as": "owner@local.test",
+   "cmd": "ReopenWeek",
+   "body": {
+    "weekId": "w2"
+   },
+   "expect": "ok"
+  },
+  {
+   "label": "Ben registers Zoe in reopened week 2",
+   "as": "Ben",
+   "cmd": "RegisterChild",
+   "body": {
+    "weekId": "w2",
+    "childId": "zoe",
+    "family": "x",
+    "by": "x"
+   },
+   "expect": "ok",
+   "paid": 18000
+  },
+  {
+   "label": "Ana cancels her own Leo",
+   "as": "Ana",
+   "cmd": "CancelRegistration",
+   "body": {
+    "weekId": "w1",
+    "childId": "leo",
+    "by": "x"
+   },
+   "expect": "ok"
+  },
+  {
+   "label": "Coach cancels Zoe",
+   "as": "owner@local.test",
+   "cmd": "CoachCancelRegistration",
+   "body": {
+    "weekId": "w2",
+    "childId": "zoe"
+   },
+   "expect": "ok"
+  },
+  {
+   "label": "Coach opens Week 3",
+   "as": "owner@local.test",
+   "cmd": "OpenWeek",
+   "body": {
+    "weekId": "w3",
+    "name": "Week 3",
+    "startsOn": 1815955200000,
+    "endsOn": 1816300800000
+   },
+   "expect": "ok"
+  }
+ ],
+ "races": [
+  {
+   "label": "25 families register for 20 spots in week 3 at once",
+   "n": 25,
+   "cmd": "RegisterChild",
+   "body": {
+    "weekId": "w3",
+    "childId": "kid-{who}",
+    "family": "x",
+    "by": "x"
+   },
+   "winners": 20
+  }
+ ]
+}

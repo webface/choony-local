@@ -192,9 +192,12 @@ export function viewAccessOf(ui: any): Map<string, ViewAccess> {
     const people = secs.filter((s) => s.owner !== true && roleList(s.role).length === 0);
     if (!people.length) { out.set(view, { who: roles.length ? "role" : "owner", mine: null, roles }); continue; }
     const signed = people.every((s) => s.private === true);
-    const mineAll = signed && people.every((s) => s.type === "list" && typeof s.mine === "string");
+    // A private stat next to "mine" lists counts the person's own rows: it must not lift the filter (approvals v4
+    // leaked every request through a private "My requests" count).
+    const lists = people.filter((s) => s.type === "list");
+    const mineAll = signed && lists.length > 0 && lists.every((s) => typeof s.mine === "string");
     const mine: Record<string, string[]> = {};
-    if (mineAll) for (const s of people) mine[s.list] = [...new Set([...(mine[s.list] ?? []), s.mine])];
+    if (mineAll) for (const s of lists) { const l = typeof s.list === "string" ? s.list : "items"; mine[l] = [...new Set([...(mine[l] ?? []), s.mine])]; }
     out.set(view, { who: signed ? "signedIn" : "public", mine: mineAll ? mine : null, roles });
   }
   return out;

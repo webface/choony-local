@@ -145,7 +145,7 @@ export function uiCheck(spec, shape) {
       // A priced command that records a date range is a hire by the day: a flat price would let someone book a month for one day's fee.
       { const ints = (pc?.fields ?? []).filter((f) => f.type === "integer" || f.type === "number").map((f) => f.name);
         const start = ints.find((n) => /^(from|start|begin|pickup|checkin|out)/i.test(n)), end = ints.find((n) => /^(to|end|until|due|return|checkout|back)/i.test(n));
-        if (start && end && a.price?.perDay === undefined && a.price?.times === undefined) p.push(`${a.command} records a date range (${start} to ${end}) but its price is flat: add "perDay": ["${start}", "${end}"] to the price so a longer hire costs more`); }
+        if (start && end && a.price?.perDay === undefined) p.push(`${a.command} records a date range (${start} to ${end}) but is not charged by it: use "perDay": ["${start}", "${end}"] on the price${a.price?.times ? ` instead of "times" (a separate count lets someone book 30 days and pay for 1; drop the ${a.price.times} field)` : " so a longer hire costs more"}`); }
       if (!cur || !(fixed || perItem)) p.push(`"price" needs "amount" in cents (100 to 500000), or on a list action "column" (the row's price in cents), and "currency" "cad" or "usd" (in ${a.command ?? x.type})`);
     }
     if (a.notify !== undefined && a.notify !== "owner") p.push(`"notify" can only be "owner" (in ${a.command ?? x.type})`);
@@ -160,6 +160,9 @@ export function uiCheck(spec, shape) {
   // protected list would leak through the public one (found when a public total exposed every balance).
   { const uses = new Map(); for (const s of spec.screens ?? []) for (const x of s.sections ?? []) if ((x.type === "list" || x.type === "stat") && x.view) uses.set(x.view, [...(uses.get(x.view) ?? []), x]);
     for (const [v, xs] of uses) { const prot = xs.filter((x) => x.owner === true || x.private === true || x.role !== undefined); if (prot.length && prot.length < xs.length) p.push(`view ${v} is shown privately ("owner" or "private") by one section but to everyone by another, so the server must treat it as public and the private rows leak: give the public section its own view, or protect it the same way`); } }
+  // "mine" must name a column of the list, or the server cannot tell whose rows are whose.
+  for (const s of spec.screens ?? []) for (const x of s.sections ?? []) if (x.type === "list" && typeof x.mine === "string") { const v = shape.views.find((y) => y.name === x.view), cols = v?.state.lists[x.list ?? "items"]?.map((f) => f.name) ?? [];
+    if (v && !cols.includes(x.mine)) p.push(`list ${x.title ?? x.view} has "mine": "${x.mine}" but ${x.view}.${x.list ?? "items"} has no such column (it has ${cols.join(", ")}): name the column that holds the person`); }
   // A view shown only through "mine" lists is each person's own data: without "private" the server would
   // still hand every row to anyone who asks (tool rental "My holds" was readable signed out).
   { const uses = new Map(); for (const s of spec.screens ?? []) for (const x of s.sections ?? []) if ((x.type === "list" || x.type === "stat") && x.view) uses.set(x.view, [...(uses.get(x.view) ?? []), x]);
@@ -184,6 +187,8 @@ export function uiCheck(spec, shape) {
       if (a === x && !a.command && x.type !== "list" && x.type !== "stat") p.push(`"role" goes on a form, an action, or a list or stat only those roles may see`);
       if (a !== x && x.owner === true) p.push(`${w} is for "role" ${rs.join("/")} but sits in a list only the owner can see: put "role": ${JSON.stringify([...new Set(x.actions.flatMap((y) => roleList(y.role)))])} on the list instead of "owner"`);
     }
+    // Each button in a role list names who may press it: inheriting the list's roles let a Manager mark requests paid.
+    for (const s of spec.screens ?? []) for (const x of s.sections ?? []) if (x.type === "list" && x.role !== undefined) for (const a of x.actions ?? []) if (a.role === undefined) p.push(`${a.command} sits in a list for ${roleList(x.role).join("/")} but has no "role" of its own: say exactly which roles may do it (for example "role": "Finance")`);
     // A role-gated command must not take the role as typed input: a Manager could claim to be the Director.
     if (known.size) for (const c of shape.commands) {
       const gated = (spec.screens ?? []).some((s) => (s.sections ?? []).some((x) => (x.type === "form" && x.command === c.tag && x.role) || (x.actions ?? []).some((a) => a.command === c.tag && (a.role || x.role))));

@@ -1,0 +1,512 @@
+{
+ "owner": "owner@local.test",
+ "steps": [
+  {
+   "label": "Ana tries to make herself Director",
+   "team": {
+    "as": "Ana",
+    "roles": [
+     "Director"
+    ]
+   },
+   "by": "Ana",
+   "expect": 403
+  },
+  {
+   "label": "Owner makes Ben a Manager",
+   "team": {
+    "as": "Ben",
+    "roles": [
+     "Manager"
+    ]
+   }
+  },
+  {
+   "label": "Owner makes Cleo a Manager",
+   "team": {
+    "as": "Cleo",
+    "roles": [
+     "Manager"
+    ]
+   }
+  },
+  {
+   "label": "Owner makes Dee the Director",
+   "team": {
+    "as": "Dee",
+    "roles": [
+     "Director"
+    ]
+   }
+  },
+  {
+   "label": "Owner makes Fin the Finance person",
+   "team": {
+    "as": "Fin",
+    "roles": [
+     "Finance"
+    ]
+   }
+  },
+  {
+   "label": "Owner gives Max two roles (Manager and Director)",
+   "team": {
+    "as": "Max",
+    "roles": [
+     "Manager",
+     "Director"
+    ]
+   }
+  },
+  {
+   "label": "Submit without signing in",
+   "as": null,
+   "cmd": "SubmitRequest",
+   "body": {
+    "requestId": "x",
+    "by": "x",
+    "amountCents": 100
+   },
+   "expect": 401
+  },
+  {
+   "label": "Ana files r1 for $300",
+   "as": "Ana",
+   "cmd": "SubmitRequest",
+   "body": {
+    "requestId": "r1",
+    "by": "x",
+    "amountCents": 30000
+   },
+   "expect": "ok"
+  },
+  {
+   "label": "Staffer Ana approves r1 (no role)",
+   "as": "Ana",
+   "cmd": "ApproveRequest",
+   "body": {
+    "requestId": "r1",
+    "by": "x",
+    "role": "Manager"
+   },
+   "expect": 403
+  },
+  {
+   "label": "Staffer Zed approves r1 claiming Director",
+   "as": "Zed",
+   "cmd": "ApproveRequest",
+   "body": {
+    "requestId": "r1",
+    "by": "x",
+    "role": "Director"
+   },
+   "expect": 403
+  },
+  {
+   "label": "Ben approves r1 while claiming Director (filled as Manager)",
+   "as": "Ben",
+   "cmd": "ApproveRequest",
+   "body": {
+    "requestId": "r1",
+    "by": "x",
+    "role": "Director"
+   },
+   "expect": "ok"
+  },
+  {
+   "label": "Ben approves r1 again",
+   "as": "Ben",
+   "cmd": "ApproveRequest",
+   "body": {
+    "requestId": "r1",
+    "by": "x",
+    "role": "Manager"
+   },
+   "expect": "refused"
+  },
+  {
+   "label": "Staffer Zed marks r1 paid",
+   "as": "Zed",
+   "cmd": "MarkPaid",
+   "body": {
+    "requestId": "r1",
+    "by": "x",
+    "role": "Finance"
+   },
+   "expect": 403
+  },
+  {
+   "label": "Manager Ben marks r1 paid",
+   "as": "Ben",
+   "cmd": "MarkPaid",
+   "body": {
+    "requestId": "r1",
+    "by": "x",
+    "role": "Finance"
+   },
+   "expect": 403
+  },
+  {
+   "label": "Fin pays r1",
+   "as": "Fin",
+   "cmd": "MarkPaid",
+   "body": {
+    "requestId": "r1",
+    "by": "x",
+    "role": "Finance"
+   },
+   "expect": "ok"
+  },
+  {
+   "label": "Fin pays r1 twice",
+   "as": "Fin",
+   "cmd": "MarkPaid",
+   "body": {
+    "requestId": "r1",
+    "by": "x",
+    "role": "Finance"
+   },
+   "expect": "refused:RequestAlreadyPaid"
+  },
+  {
+   "label": "Ana files r2 for $900",
+   "as": "Ana",
+   "cmd": "SubmitRequest",
+   "body": {
+    "requestId": "r2",
+    "by": "x",
+    "amountCents": 90000
+   },
+   "expect": "ok"
+  },
+  {
+   "label": "Ben approves r2 ($900)",
+   "as": "Ben",
+   "cmd": "ApproveRequest",
+   "body": {
+    "requestId": "r2",
+    "by": "x",
+    "role": "Manager"
+   },
+   "expect": "ok"
+  },
+  {
+   "label": "Fin pays r2 with one approval",
+   "as": "Fin",
+   "cmd": "MarkPaid",
+   "body": {
+    "requestId": "r2",
+    "by": "x",
+    "role": "Finance"
+   },
+   "expect": "refused:RequestNotFullyApproved"
+  },
+  {
+   "label": "Cleo approves r2",
+   "as": "Cleo",
+   "cmd": "ApproveRequest",
+   "body": {
+    "requestId": "r2",
+    "by": "x",
+    "role": "Manager"
+   },
+   "expect": "ok"
+  },
+  {
+   "label": "Fin pays r2 with two approvals",
+   "as": "Fin",
+   "cmd": "MarkPaid",
+   "body": {
+    "requestId": "r2",
+    "by": "x",
+    "role": "Finance"
+   },
+   "expect": "ok"
+  },
+  {
+   "label": "Ana files r3 for $6000",
+   "as": "Ana",
+   "cmd": "SubmitRequest",
+   "body": {
+    "requestId": "r3",
+    "by": "x",
+    "amountCents": 600000
+   },
+   "expect": "ok"
+  },
+  {
+   "label": "Ben approves r3 ($6,000)",
+   "as": "Ben",
+   "cmd": "ApproveRequest",
+   "body": {
+    "requestId": "r3",
+    "by": "x",
+    "role": "Manager"
+   },
+   "expect": "ok"
+  },
+  {
+   "label": "Cleo approves r3",
+   "as": "Cleo",
+   "cmd": "ApproveRequest",
+   "body": {
+    "requestId": "r3",
+    "by": "x",
+    "role": "Manager"
+   },
+   "expect": "ok"
+  },
+  {
+   "label": "Fin pays r3 without the Director",
+   "as": "Fin",
+   "cmd": "MarkPaid",
+   "body": {
+    "requestId": "r3",
+    "by": "x",
+    "role": "Finance"
+   },
+   "expect": "refused:RequestNotFullyApproved"
+  },
+  {
+   "label": "Dee approves r3 as Director",
+   "as": "Dee",
+   "cmd": "ApproveRequest",
+   "body": {
+    "requestId": "r3",
+    "by": "x",
+    "role": "Director"
+   },
+   "expect": "ok"
+  },
+  {
+   "label": "Fin pays r3",
+   "as": "Fin",
+   "cmd": "MarkPaid",
+   "body": {
+    "requestId": "r3",
+    "by": "x",
+    "role": "Finance"
+   },
+   "expect": "ok"
+  },
+  {
+   "label": "Ana files r4 for $7000",
+   "as": "Ana",
+   "cmd": "SubmitRequest",
+   "body": {
+    "requestId": "r4",
+    "by": "x",
+    "amountCents": 700000
+   },
+   "expect": "ok"
+  },
+  {
+   "label": "Ben approves r4",
+   "as": "Ben",
+   "cmd": "ApproveRequest",
+   "body": {
+    "requestId": "r4",
+    "by": "x",
+    "role": "Manager"
+   },
+   "expect": "ok"
+  },
+  {
+   "label": "Max approves r4 as Director",
+   "as": "Max",
+   "cmd": "ApproveRequest",
+   "body": {
+    "requestId": "r4",
+    "by": "x",
+    "role": "Director"
+   },
+   "expect": "ok"
+  },
+  {
+   "label": "Max approves r4 again as Manager (same person twice)",
+   "as": "Max",
+   "cmd": "ApproveRequest",
+   "body": {
+    "requestId": "r4",
+    "by": "x",
+    "role": "Manager"
+   },
+   "expect": "refused"
+  },
+  {
+   "label": "Ben files his own r5",
+   "as": "Ben",
+   "cmd": "SubmitRequest",
+   "body": {
+    "requestId": "r5",
+    "by": "x",
+    "amountCents": 20000
+   },
+   "expect": "ok"
+  },
+  {
+   "label": "Ben approves his own r5",
+   "as": "Ben",
+   "cmd": "ApproveRequest",
+   "body": {
+    "requestId": "r5",
+    "by": "x",
+    "role": "Manager"
+   },
+   "expect": "refused:SelfApprovalRejected"
+  },
+  {
+   "label": "Ana files r6 for $200",
+   "as": "Ana",
+   "cmd": "SubmitRequest",
+   "body": {
+    "requestId": "r6",
+    "by": "x",
+    "amountCents": 20000
+   },
+   "expect": "ok"
+  },
+  {
+   "label": "Cleo rejects r6",
+   "as": "Cleo",
+   "cmd": "RejectRequest",
+   "body": {
+    "requestId": "r6",
+    "by": "x",
+    "role": "Manager"
+   },
+   "expect": "ok"
+  },
+  {
+   "label": "Ben approves rejected r6",
+   "as": "Ben",
+   "cmd": "ApproveRequest",
+   "body": {
+    "requestId": "r6",
+    "by": "x",
+    "role": "Manager"
+   },
+   "expect": "refused:RequestIsRejected"
+  },
+  {
+   "label": "Ana files r7 for $200",
+   "as": "Ana",
+   "cmd": "SubmitRequest",
+   "body": {
+    "requestId": "r7",
+    "by": "x",
+    "amountCents": 20000
+   },
+   "expect": "ok"
+  },
+  {
+   "label": "Fin (Finance only) approves r7",
+   "as": "Fin",
+   "cmd": "ApproveRequest",
+   "body": {
+    "requestId": "r7",
+    "by": "x",
+    "role": "Finance"
+   },
+   "expect": "refused"
+  },
+  {
+   "label": "Signed out reads all requests",
+   "as": null,
+   "view": "AllRequests",
+   "list": "items",
+   "expect": 401
+  },
+  {
+   "label": "Staffer Ana reads all requests",
+   "as": "Ana",
+   "view": "AllRequests",
+   "list": "items",
+   "expect": 403
+  },
+  {
+   "label": "Manager Ben reads all requests",
+   "as": "Ben",
+   "view": "AllRequests",
+   "list": "items",
+   "expect": 200
+  },
+  {
+   "label": "Ana reads her own requests: only hers (r1,r2,r3,r4,r6,r7)",
+   "as": "Ana",
+   "view": "MyRequests",
+   "list": "items",
+   "expect": 200,
+   "rows": 6
+  },
+  {
+   "label": "Zed reads his own requests: none",
+   "as": "Zed",
+   "view": "MyRequests",
+   "list": "items",
+   "expect": 200,
+   "rows": 0
+  },
+  {
+   "label": "Owner takes Ben's role away",
+   "team": {
+    "as": "Ben",
+    "roles": []
+   }
+  },
+  {
+   "label": "Ana files r8 for $200",
+   "as": "Ana",
+   "cmd": "SubmitRequest",
+   "body": {
+    "requestId": "r8",
+    "by": "x",
+    "amountCents": 20000
+   },
+   "expect": "ok"
+  },
+  {
+   "label": "Ben approves r8 after losing his role",
+   "as": "Ben",
+   "cmd": "ApproveRequest",
+   "body": {
+    "requestId": "r8",
+    "by": "x",
+    "role": "Manager"
+   },
+   "expect": 403
+  },
+  {
+   "label": "Ben reads all requests after losing his role",
+   "as": "Ben",
+   "view": "AllRequests",
+   "list": "items",
+   "expect": 403
+  },
+  {
+   "label": "Cleo approves r8",
+   "as": "Cleo",
+   "cmd": "ApproveRequest",
+   "body": {
+    "requestId": "r8",
+    "by": "x",
+    "role": "Manager"
+   },
+   "expect": "ok"
+  }
+ ],
+ "races": [
+  {
+   "label": "Fin pays approved r8 ten times at once",
+   "n": 10,
+   "as": "Fin",
+   "cmd": "MarkPaid",
+   "body": {
+    "requestId": "r8",
+    "by": "x",
+    "role": "Finance"
+   },
+   "winners": 1
+  }
+ ]
+}
