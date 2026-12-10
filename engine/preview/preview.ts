@@ -78,9 +78,10 @@ async function runOne(tag: string, paying: boolean, person: any, body: any): Pro
         if (price.from) { const from = price.from;
           const state: any = await rt.runPromise(Effect.gen(function* () { const c: any = yield* AppApi.clientInProcess; return yield* c[from.view].get(shape.views.find((v: any) => v.name === from.view)?.constKey ?? "all"); }).pipe(Effect.scoped, Effect.catch(() => Effect.succeed(null))) as any);
           const row = (state?.[from.list] ?? []).find((r: any) => Object.entries(from.fill).every(([field, col]) => String(r?.[col]) === String(input[field])));
-          amount = Math.round(Number(row?.[from.column] ?? 0));
-          if (!row || !(amount >= 100 && amount <= 500000)) return { code: 400, body: { ok: false, error: "this has no price" } };
-          const nm = ["title", "name", "item", "product"].map((k) => row?.[k]).find((v: any) => typeof v === "string" && v.trim()); if (nm) label = String(nm).trim().slice(0, 80); }
+          if (from.lookup && !row) amount = price.amount; // no matching row: the ordinary price
+          else { amount = Math.round(Number(row?.[from.column] ?? 0));
+            if (!row || !(amount >= 100 && amount <= 500000)) return { code: 400, body: { ok: false, error: "this has no price" } }; }
+          const nm = from.lookup ? null : ["title", "name", "item", "product"].map((k) => row?.[k]).find((v: any) => typeof v === "string" && v.trim()); if (nm) label = String(nm).trim().slice(0, 80); }
         if (price.per) { const n = unitsOf(price.per, input); if (!n) return { code: 400, body: { ok: false, error: "please check this" } };
           amount *= n; label = `${label} × ${n}${price.per.days ? (n === 1 ? " day" : " days") : ""}`; if (amount > 2_000_000) return { code: 400, body: { ok: false, error: "please check this" } }; }
       }

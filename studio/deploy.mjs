@@ -171,6 +171,11 @@ export async function attachDomain(p, s, hostname) {
   const zone = (await zones(s)).filter((z) => hostname === z.name || hostname.endsWith("." + z.name)).sort((a, b) => b.name.length - a.name.length)[0];
   if (!zone) throw new Error(`${hostname} is not on your Cloudflare account. Add the domain to Cloudflare first (its nameservers must point there).`);
   if (zone.status !== "active") throw new Error(`${zone.name} is on Cloudflare but not active yet (${zone.status}): its nameservers must point to Cloudflare first.`);
+  if (sec.domain?.hostname === hostname) return { hostname, live: true, already: true };
+  // Never take over an address another Worker already answers on (another app, or a hosted one).
+  const taken = (await cf(s, "GET", `/accounts/${s.deploy.accountId}/workers/domains?hostname=${encodeURIComponent(hostname)}`)).filter((x) => x.hostname === hostname && x.service !== sec.script);
+  if (taken.length) throw new Error(`${hostname} is already used by another Worker (${taken[0].service}). Pick another name.`);
+  if ((await cf(s, "GET", `/zones/${zone.id}/dns_records?name=${encodeURIComponent(hostname)}`)).length) throw new Error(`${hostname} already has DNS records. Pick another name, or remove them in Cloudflare first.`);
   if (sec.domain && sec.domain.hostname !== hostname) await detachDomain(p, s);
   const d = await cf(s, "PUT", `/accounts/${s.deploy.accountId}/workers/domains`, { environment: "production", hostname, service: sec.script, zone_id: zone.id });
   const next = { ...appSecrets(p.id), domain: { hostname, id: d.id, zone: zone.name, at: Date.now() } };

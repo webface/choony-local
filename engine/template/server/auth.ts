@@ -119,7 +119,7 @@ export async function sendMail(cfg: { project: string; secret: string | (() => s
 // from the row being bought { "column": "priceCents" } (with the view, list and how the command's
 // fields point at the row, so the server can look the price up itself).
 export type Per = { days?: [string, string]; times?: string };
-export type Price = { amount: number; currency: string; label: string; per?: Per | undefined; cart?: boolean; from?: { view: string; list: string; column: string; fill: Record<string, string> } };
+export type Price = { amount: number; currency: string; label: string; per?: Per | undefined; cart?: boolean; from?: { view: string; list: string; column: string; fill: Record<string, string>; lookup?: boolean } };
 // How many units a request buys: whole days between two of its date fields (1 to 366), or a count field (1 to 100).
 // Read from the same fields the command records, so the person cannot pay for fewer than they get.
 export function unitsOf(per: Per | undefined, input: any): number {
@@ -134,6 +134,13 @@ export function pricesOf(ui: any): Map<string, Price> {
     if (!s || typeof s.command !== "string" || !s.price) return;
     const currency = String(s.price.currency ?? "cad").toLowerCase(), label = String(s.label ?? s.title ?? s.submit ?? s.command).slice(0, 80);
     const per: Per | undefined = Array.isArray(s.price.perDay) && s.price.perDay.length === 2 ? { days: [String(s.price.perDay[0]), String(s.price.perDay[1])] } : typeof s.price.times === "string" ? { times: s.price.times } : undefined;
+    // A price read from another list, matched on the request's own fields (and the signed-in person),
+    // with "amount" when no row matches: a sibling or member price, a tier the person has reached.
+    const lk = s.price.lookup;
+    if (Number(s.price.amount) >= 100 && lk && typeof lk.view === "string" && typeof lk.list === "string" && typeof lk.column === "string" && lk.match && Object.keys(lk.match).length) {
+      out.set(s.command, { amount: Math.round(Number(s.price.amount)), currency, label, per, ...(s.cart === true ? { cart: true } : {}), from: { view: lk.view, list: lk.list, column: lk.column, fill: Object.fromEntries(Object.entries<any>(lk.match).map(([k, v]) => [k, String(v)])), lookup: true } });
+      return;
+    }
     if (Number(s.price.amount) >= 100) out.set(s.command, { amount: Math.round(Number(s.price.amount)), currency, label, per, ...(s.cart === true ? { cart: true } : {}) });
     else if (typeof s.price.column === "string" && sec?.view && sec?.list && s.fill && Object.keys(s.fill).length) out.set(s.command, { amount: 0, currency, label, per, from: { view: String(sec.view), list: String(sec.list), column: s.price.column, fill: Object.fromEntries(Object.entries<any>(s.fill).map(([k, v]) => [k, String(v)])) } , ...(s.cart === true ? { cart: true } : {}) });
   };

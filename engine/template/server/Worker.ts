@@ -62,7 +62,7 @@ const manifest = {
   title: (rules as any).title ?? "App",
   signIn,
   ownerOnly: [...ownerCmds],
-  prices: Object.fromEntries([...prices].map(([k, v]) => [k, { ...(v.from ? { column: v.from.column } : { amount: v.amount }), currency: v.currency, per: v.per, ...(v.cart && OWN ? { cart: true } : {}) }])),
+  prices: Object.fromEntries([...prices].map(([k, v]) => [k, { ...(v.from && !v.from.lookup ? { column: v.from.column } : { amount: v.amount }), currency: v.currency, per: v.per, ...(v.cart && OWN ? { cart: true } : {}) }])),
   brief: (rules as any).brief ?? "",
   rules: (rules as any).rules ?? [],
   proof: (rules as any).proof ?? [],
@@ -161,11 +161,14 @@ export default class AppWorker extends Cloudflare.Worker<AppWorker>()(
         const find = (state: any) => (state?.[from.list] ?? []).find((r: any) => Object.entries(from.fill as Record<string, string>).every(([field, col]) => String(r?.[col]) === String(input[field])));
         // The list is brought up to date a moment after each change: give a just-added item a few tries.
         let row: any = find(yield* read);
-        for (let i = 0; i < 4 && !row; i++) { yield* Effect.sleep("450 millis"); row = find(yield* read); }
-        amount = Math.round(Number(row?.[from.column] ?? 0));
-        if (!row || !(amount >= 100 && amount <= 500000)) return { ok: false as const, status: 400, error: "this has no price" };
+        for (let i = 0; i < 4 && !row && !from.lookup; i++) { yield* Effect.sleep("450 millis"); row = find(yield* read); }
+        if (from.lookup && !row) amount = price.amount; // no matching row: the ordinary price
+        else {
+          amount = Math.round(Number(row?.[from.column] ?? 0));
+          if (!row || !(amount >= 100 && amount <= 500000)) return { ok: false as const, status: 400, error: "this has no price" };
+        }
         // The item's own name from its record (for the receipt, the order email and Stripe's page), never the page's word for it.
-        const nm = ["title", "name", "item", "product"].map((k) => row?.[k]).find((v) => typeof v === "string" && v.trim());
+        const nm = from.lookup ? null : ["title", "name", "item", "product"].map((k) => row?.[k]).find((v) => typeof v === "string" && v.trim());
         if (nm) label = String(nm).trim().slice(0, 80);
       }
       // Per day or per item: multiply by units read from the request's own fields (the same ones the command records).

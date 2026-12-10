@@ -146,6 +146,31 @@ export function uiCheck(spec, shape) {
       { const ints = (pc?.fields ?? []).filter((f) => f.type === "integer" || f.type === "number").map((f) => f.name);
         const start = ints.find((n) => /^(from|start|begin|pickup|checkin|out)/i.test(n)), end = ints.find((n) => /^(to|end|until|due|return|checkout|back)/i.test(n));
         if (start && end && a.price?.perDay === undefined) p.push(`${a.command} records a date range (${start} to ${end}) but is not charged by it: use "perDay": ["${start}", "${end}"] on the price${a.price?.times ? ` instead of "times" (a separate count lets someone book 30 days and pay for 1; drop the ${a.price.times} field)` : " so a longer hire costs more"}`); }
+      // A label must not promise a price the action does not charge (a discount written only in words).
+      if (fixed && a.price.lookup === undefined && typeof a.label === "string") {
+        const said = [...a.label.matchAll(/\$\s?(\d{1,5}(?:[.,]\d{2})?)/g)].map((m) => Math.round(Number(m[1].replace(",", ".")) * 100));
+        const other = said.find((c) => c !== a.price.amount);
+        if (other !== undefined) p.push(`the label of ${a.command} says $${(other / 100).toFixed(2).replace(/\.00$/, "")} but the price is always $${(a.price.amount / 100).toFixed(2).replace(/\.00$/, "")}: charge it with "lookup" (a price that depends on the person) or take it out of the label`);
+      }
+      if (a.price?.lookup !== undefined) {
+        const lk = a.price.lookup, at = `price.lookup (in ${a.command ?? x.type})`;
+        const lv = shape.views.find((v) => v.name === lk?.view), lcols = lv?.state?.lists?.[lk?.list];
+        if (!lk || typeof lk !== "object") p.push(`${at} must be {"view","list","match":{"commandField":"listColumn"},"column"}`);
+        else if (!lv) p.push(`${at}: "${lk.view}" is not a view (${shape.views.map((v) => v.name).join(", ")})`);
+        else if (!lcols) p.push(`${at}: "${lk.list}" is not a list of ${lk.view} (${Object.keys(lv.state?.lists ?? {}).join(", ")})`);
+        else {
+          const lc = lcols.find((f) => f.name === lk.column);
+          if (!lc) p.push(`${at}: "column" "${lk.column}" is not a column of ${lk.view}.${lk.list} (${lcols.map((f) => f.name).join(", ")})`);
+          else if (lc.type !== "integer" && lc.type !== "number") p.push(`${at}: "column" "${lk.column}" must be a whole number of cents`);
+          if (!lk.match || !Object.keys(lk.match).length) p.push(`${at}: "match" pairs the command's fields with the list's columns, so the server finds the person's row`);
+          for (const [f, col] of Object.entries(lk.match ?? {})) {
+            if (!pc?.fields.some((x2) => x2.name === f)) p.push(`${at}: ${a.command} has no field "${f}"`);
+            if (!lcols.some((x2) => x2.name === col)) p.push(`${at}: "${col}" is not a column of ${lk.view}.${lk.list}`);
+          }
+        }
+        if (!fixed) p.push(`${at}: also give "amount", the price when no row matches (for example the first child's price)`);
+        if (a.price.column !== undefined) p.push(`${at}: use "lookup" or "column", not both`);
+      }
       if (!cur || !(fixed || perItem)) p.push(`"price" needs "amount" in cents (100 to 500000), or on a list action "column" (the row's price in cents), and "currency" "cad" or "usd" (in ${a.command ?? x.type})`);
     }
     // "cart": true puts a priced list action in a basket (several items, one checkout).
