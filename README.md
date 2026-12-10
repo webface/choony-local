@@ -52,7 +52,7 @@ From an app's page, **Deploy** puts it on your Cloudflare account as a Worker wi
 | The app has | Needs | Runs on |
 |---|---|---|
 | anything | Cloudflare account ID + API token | Workers, Durable Objects, a workflow, KV |
-| sign-in or emails | Resend key + sender address | Resend (links point at the app; fixed wording) |
+| sign-in or emails | a sender address on your Cloudflare domain (or a Resend key) | Cloudflare Email Sending from the app's own Worker, no key (needs Workers Paid); or Resend. Links point at the app; fixed wording |
 | a shop, paid bookings, rentals | Stripe key (start with a test key) | Stripe Checkout on your account; webhook registered per app; refused actions refunded |
 | photo or file uploads | R2 turned on in Cloudflare | an R2 bucket per app |
 | roles | (nothing more) | KV |
@@ -70,6 +70,8 @@ is kept away from them: **[SECURITY.md](SECURITY.md)**.
 - **Back office.** Every app with sign-in gets a Back office screen for its owner: orders and payments, refunds, and every record as a table you can download as CSV.
 - **Shops.** A priced list action with `"cart": true` gets **Add to basket**, a basket with quantities, and one Stripe Checkout for everything. An item that can't be filled at payment time is refunded on its own; the owner gets one order email with the shipping address.
 - **Look and brand.** Change the name, tagline, colour and look; upload a logo or top picture, or make one from a prompt (✨ improves a rough idea into a good prompt). No rebuild needed.
+- **An address for every app.** Set "Domain for new apps" in Settings → Domains and each deploy gets `its-name.yourdomain.com` automatically (names already used by another Worker or DNS record are skipped). Without it, apps live at `…workers.dev`.
+- **Prices that depend on the person.** A price can be read from another list (a sibling or member price), and the screen check refuses a label that promises a price the app never charges.
 - **Your own domain.** Settings → Domains is a wizard for putting apps on your own domain, using your own Cloudflare account:
   - **Token:** a Cloudflare token with Registrar · Edit, Zone · Read and Zone · Edit, or the deploy token if you add those to it. The Test button checks a made-up name, which is free.
   - **Two dashboard steps only you can do, once:** a card on the account, and a default registrant contact plus the Domain Registration Agreement under Domains › Registrations.
