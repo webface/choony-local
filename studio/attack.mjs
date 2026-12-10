@@ -11,7 +11,7 @@ const B = p.preview?.url; if (!B) throw new Error("no preview running for " + id
 const spec = JSON.parse(fs.readFileSync(specFile, "utf8"));
 const people = {};
 const as = async (who) => { if (!who) return null; if (people[who]) return people[who];
-  const email = who.includes("@") ? who : `${who}@local.test`, name = who.split("@")[0].replace(/^./, (c) => c.toUpperCase());
+  const email = who.includes("@") ? who : `${who.toLowerCase().replace(/[^a-z0-9]+/g, ".")}@local.test`, name = who.split("@")[0].replace(/^./, (c) => c.toUpperCase());
   const r = await fetch(B + "/auth/start", { method: "POST", body: JSON.stringify({ email, name }) }); return (people[who] = r.headers.get("set-cookie").split(";")[0]); };
 const handles = {};
 const handle = async (who) => handles[who] ?? (handles[who] = (await (await fetch(B + "/auth/me", { headers: { cookie: await as(who) } })).json()).handle);
