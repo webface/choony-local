@@ -74,10 +74,16 @@ export function meFieldsOf(ui: any): Map<string, string[]> {
 // Marked anywhere, it is owner-only everywhere.
 export function ownerCmdsOf(ui: any): Set<string> {
   const out = new Set<string>();
+  // A command offered only inside owner-only sections is the owner's too: hiding the button is not
+  // enough, the server must refuse it (escrow "RefundBuyer" and tool rental "RecordReturn" were open).
+  const uses = new Map<string, boolean[]>();
+  const use = (c: unknown, owned: boolean) => { if (typeof c === "string") uses.set(c, [...(uses.get(c) ?? []), owned]); };
   for (const sc of ui?.screens ?? []) for (const sec of sc?.sections ?? []) {
     if (sec?.type === "form" && sec.owner === true && typeof sec.command === "string") out.add(sec.command);
-    for (const a of sec?.actions ?? []) if (a?.owner === true && typeof a.command === "string") out.add(a.command);
+    if (sec?.type === "form") use(sec.command, sec.owner === true);
+    for (const a of sec?.actions ?? []) { if (a?.owner === true && typeof a.command === "string") out.add(a.command); use(a?.command, sec.owner === true || a?.owner === true); }
   }
+  for (const [c, owned] of uses) if (owned.length && owned.every(Boolean)) out.add(c);
   return out;
 }
 
@@ -138,7 +144,7 @@ export async function sign(secret: string, raw: string) {
 // Who may read each directory view. A view stays public if any section shows it to everyone.
 // "owner": true on every section that shows it -> only the owner; "private": true or "mine" on every one -> signed-in
 // people only; "mine": "<column>" on every list of it -> each person gets only the rows that name them.
-export type ViewAccess = { who: "public" | "signedIn" | "owner"; mine: Record<string, string> | null };
+export type ViewAccess = { who: "public" | "signedIn" | "owner"; mine: Record<string, string[]> | null };
 export function viewAccessOf(ui: any): Map<string, ViewAccess> {
   const uses = new Map<string, any[]>();
   for (const sc of ui?.screens ?? []) for (const sec of sc?.sections ?? []) if ((sec?.type === "list" || sec?.type === "stat") && typeof sec.view === "string") uses.set(sec.view, [...(uses.get(sec.view) ?? []), sec]);
@@ -146,10 +152,15 @@ export function viewAccessOf(ui: any): Map<string, ViewAccess> {
   for (const [view, secs] of uses) {
     const owner = secs.every((s) => s.owner === true), signed = secs.every((s) => s.owner === true || s.private === true);
     // "mine" alone only filters on screen; with "private": true on every list it is enforced per person.
-    const mineAll = signed && secs.every((s) => s.type === "list" && typeof s.mine === "string");
-    const mine: Record<string, string> = {};
-    if (mineAll) for (const s of secs) { if (mine[s.list] && mine[s.list] !== s.mine) { mine[s.list] = ""; } else mine[s.list] = s.mine; }
-    out.set(view, { who: owner ? "owner" : signed ? "signedIn" : "public", mine: mineAll && Object.values(mine).every(Boolean) ? mine : null });
+    // Owner-only sections do not count: the owner is shown every row anyway, so a treasurer's
+    // "all holds" screen must not lift the filter for members (wallet v2 leaked this way).
+    const people = secs.filter((s) => s.owner !== true);
+    const mineAll = signed && people.length > 0 && people.every((s) => s.type === "list" && typeof s.mine === "string");
+    // Several "mine" columns on one list (buyer on one screen, seller on another) mean a row is yours
+    // if any of them names you; they used to cancel each other and show every order to everyone.
+    const mine: Record<string, string[]> = {};
+    if (mineAll) for (const s of people) mine[s.list] = [...new Set([...(mine[s.list] ?? []), s.mine])];
+    out.set(view, { who: owner ? "owner" : signed ? "signedIn" : "public", mine: mineAll ? mine : null });
   }
   return out;
 }
@@ -160,6 +171,6 @@ export function viewFor(access: ViewAccess | undefined, state: any, person: { ha
   if (a.who === "signedIn" && !person) return { status: 401 };
   if (!a.mine || owner) return { status: 200, state };
   const out: any = {};
-  for (const [list, col] of Object.entries(a.mine)) out[list] = (state?.[list] ?? []).filter((r: any) => String(r?.[col]) === String(person!.handle));
+  for (const [list, cols] of Object.entries(a.mine)) out[list] = (state?.[list] ?? []).filter((r: any) => cols.some((c) => String(r?.[c]) === String(person!.handle)));
   return { status: 200, state: out };
 }

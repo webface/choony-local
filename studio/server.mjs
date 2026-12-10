@@ -13,11 +13,16 @@ const MODEL = process.env.CHOONY_MODEL ?? "local/qwen4-35b";
 const PORT = Number(process.env.CHOONY_PORT ?? 7788);
 const IMAGE = process.env.CHOONY_IMAGE ?? "choony-local-engine:dev";
 const LLM = process.env.PROOFBOX_LOCAL_URL ?? "http://127.0.0.1:8114/v1/chat/completions";
+// The engine itself (for /health and /slots): the chat URL's host unless a gateway sits in front of it.
+const ENGINE = (process.env.CHOONY_ENGINE ?? LLM).replace(/\/v1\/.*$/, "").replace(/\/$/, "");
+const ENGINE_NAME = process.env.CHOONY_ENGINE_NAME ?? "this Mac · llama.cpp";
 fs.mkdirSync(path.join(DATA, "projects"), { recursive: true });
 fs.mkdirSync(path.join(DATA, "jobs"), { recursive: true });
 fs.mkdirSync(path.join(DATA, "apps"), { recursive: true });
 // The engine reads these when it is first imported.
 Object.assign(process.env, { PROOFBOX_MODEL: MODEL, PROOFBOX_BUILD_MODEL: MODEL, PROOFBOX_JOBS: path.join(DATA, "jobs"), PROOFBOX_TEMPLATE: path.join(ROOT, "engine/template"), PROOFBOX_SANDBOX_IMAGE: IMAGE, PROOFBOX_LOCAL_URL: LLM });
+// CHOONY_LLM_KEYFILE: a file holding the gateway's key (read here, never logged).
+if (process.env.CHOONY_LLM_KEYFILE) process.env.PROOFBOX_LOCAL_KEY = fs.readFileSync(process.env.CHOONY_LLM_KEYFILE.replace(/^~/, process.env.HOME), "utf8").trim();
 const E = (f) => import(path.join(ROOT, "engine/runner/src", f));
 const { grillStep, questionFromBreak } = await E("grill.mjs");
 const { build } = await E("build.mjs");
@@ -109,6 +114,8 @@ async function startPreview(p) {
   fs.copyFileSync(path.join(ROOT, "engine/preview/preview.ts"), path.join(app, "server/preview.ts"));
   // The page is ours, not the model's: always serve the current one.
   fs.copyFileSync(path.join(ROOT, "engine/template/server/page.html"), path.join(app, "server/page.html"));
+  // Fixed files (never written by the model): always today's rules, so a server fix reaches old builds.
+  fs.copyFileSync(path.join(ROOT, "engine/template/server/auth.ts"), path.join(app, "server/auth.ts"));
   const rules = { title: p.ui?.brand?.name ?? "App", brief: p.brief, rules: p.decisions.map((d) => ({ id: d.id, branch: d.branch, story: d.story, always: d.always, refusal: d.refusal })), ui: p.ui, assets: p.assets ?? {},
     proof: (p.report?.rules ?? []).map((r) => ({ name: r.name, kind: r.kind, standing: r.standing, seen: r.seen, depth: r.depth })) };
   fs.writeFileSync(path.join(app, "server/rules.json"), JSON.stringify(rules));
@@ -126,7 +133,8 @@ async function startPreview(p) {
 // ---------- health ----------
 async function health() {
   const out = { model: MODEL, llm: LLM };
-  try { const r = await fetch(LLM.replace(/\/v1\/chat\/completions$/, "/health"), { signal: AbortSignal.timeout(3000) }); out.modelServer = r.ok; } catch { out.modelServer = false; }
+  out.engine = ENGINE_NAME;
+  try { const r = await fetch(ENGINE + "/health", { signal: AbortSignal.timeout(3000) }); out.modelServer = r.ok; } catch { out.modelServer = false; }
   try { execFileSync("docker", ["info"], { stdio: "ignore", timeout: 8000 }); out.docker = true; } catch { out.docker = false; }
   try { execFileSync("docker", ["image", "inspect", IMAGE], { stdio: "ignore" }); out.image = true; } catch { out.image = false; }
   out.template = fs.existsSync(path.join(ROOT, "engine/template/node_modules/@alchemy.run/domain"));
@@ -142,19 +150,24 @@ const bg = (p, fn) => { if (busy.has(p.id)) throw new Error("this project is bus
   fn().catch((e) => { console.error(e); emit(p, { type: "error", msg: String(e.message ?? e).slice(0, 400) }); status(p, p.status === "building" ? "stopped" : p.status); }).finally(() => busy.delete(p.id)); };
 
 // Live progress: a turn waits for Qwen's whole reply (the first one writes the app, 10-20 minutes),
-// so read llama.cpp's /slots every 4 s and tell open pages how far the writing has got. Not saved.
-const SLOTS = (process.env.PROOFBOX_LOCAL_URL ?? "http://127.0.0.1:8114/v1/chat/completions").replace(/\/v1\/.*$/, "/slots");
-let lastTok = 0, lastAt = Date.now(), lastWriting = null;
+// so read the engine's /slots every 4 s and tell open pages how far the writing has got. Not saved.
+// llama.cpp gives n_decoded per slot; some builds also give each slot's live tok_s and `generated`.
+const SLOTS = ENGINE + "/slots";
+let lastTok = 0, lastAt = Date.now(), lastWriting = null, speed = null;
 setInterval(async () => {
-  if (!busy.size) return;
   try {
     const slots = await (await fetch(SLOTS, { signal: AbortSignal.timeout(3000) })).json();
-    const on = slots.filter((x) => x.is_processing), tokens = on.reduce((n, x) => n + (x.next_token?.[0]?.n_decoded ?? 0), 0);
-    const now = Date.now(), tps = tokens >= lastTok ? Math.round(((tokens - lastTok) * 1000) / (now - lastAt)) : null; lastTok = tokens; lastAt = now;
-    const ev = { type: "writing", tokens, replies: on.length, jobs: busy.size, tps, t: now };
+    const on = slots.filter((x) => x.is_processing), tokens = on.reduce((n, x) => n + (x.generated ?? x.next_token?.[0]?.n_decoded ?? 0), 0);
+    const now = Date.now(), live = on.some((x) => typeof x.tok_s === "number");
+    const tps = live ? Math.round(on.reduce((n, x) => n + (x.tok_s ?? 0), 0)) : tokens >= lastTok ? Math.round(((tokens - lastTok) * 1000) / (now - lastAt)) : null;
+    lastTok = tokens; lastAt = now;
+    const best = Math.max(speed?.best ?? 0, tps ?? 0);
+    speed = { engine: ENGINE_NAME, slots: slots.length, writing: on.length, tps, best, t: now };
+    if (!busy.size) return;
+    const ev = { type: "writing", tokens, replies: on.length, jobs: busy.size, tps, engine: ENGINE_NAME, t: now };
     lastWriting = ev;
     for (const id of busy) for (const r of streams.get(id) ?? []) r.write(`data: ${JSON.stringify(ev)}\n\n`);
-  } catch {}
+  } catch { speed = speed && { ...speed, writing: 0, tps: null, down: true }; }
 }, 4000);
 
 http.createServer(async (req, res) => {
@@ -162,6 +175,7 @@ http.createServer(async (req, res) => {
   try {
     if (url.pathname === "/" ) return send(res, 200, fs.readFileSync(path.join(ROOT, "studio/ui.html")), "text/html; charset=utf-8");
     if (url.pathname === "/api/health") return send(res, 200, await health());
+    if (url.pathname === "/api/speed") return send(res, 200, speed ?? { engine: ENGINE_NAME, tps: null });
     if (url.pathname === "/report") return send(res, 200, fs.readFileSync(path.join(ROOT, "studio/report.html")), "text/html; charset=utf-8");
     if (url.pathname === "/api/report") {
       const atk = (id) => { const f = path.join(DATA, "attacks", id + ".json"); return fs.existsSync(f) ? JSON.parse(fs.readFileSync(f, "utf8")) : null; };

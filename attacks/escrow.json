@@ -1,0 +1,254 @@
+{
+ "steps": [
+  {
+   "label": "List an item without signing in",
+   "as": null,
+   "cmd": "List",
+   "body": {
+    "listingId": "x",
+    "by": "x",
+    "title": "x",
+    "price": 100
+   },
+   "expect": 401
+  },
+  {
+   "label": "Cara lists a bike for $40",
+   "as": "cara",
+   "cmd": "List",
+   "body": {
+    "listingId": "bike",
+    "by": "x",
+    "title": "Bike",
+    "price": 4000
+   },
+   "expect": "ok"
+  },
+  {
+   "label": "Cara lists the bike again",
+   "as": "cara",
+   "cmd": "List",
+   "body": {
+    "listingId": "bike",
+    "by": "x",
+    "title": "Bike",
+    "price": 1
+   },
+   "expect": "refused:AlreadyListed"
+  },
+  {
+   "label": "Cara buys her own bike",
+   "as": "cara",
+   "cmd": "PayForItem",
+   "body": {
+    "listingId": "bike",
+    "orderId": "o0",
+    "by": "x"
+   },
+   "expect": "refused:NobodyCanBuyOwnItem"
+  },
+  {
+   "label": "Ana pays for the bike (money held)",
+   "as": "ana",
+   "cmd": "PayForItem",
+   "body": {
+    "listingId": "bike",
+    "orderId": "o1",
+    "by": "x"
+   },
+   "expect": "ok"
+  },
+  {
+   "label": "Dan pays for the sold bike",
+   "as": "dan",
+   "cmd": "PayForItem",
+   "body": {
+    "listingId": "bike",
+    "orderId": "o2",
+    "by": "x"
+   },
+   "expect": "refused:ItemAlreadySold"
+  },
+  {
+   "label": "Ana releases her own payment to the seller (admin only)",
+   "as": "ana",
+   "cmd": "ReleaseToSeller",
+   "body": {
+    "orderId": "o1"
+   },
+   "expect": 403
+  },
+  {
+   "label": "Cara releases the money to herself (admin only)",
+   "as": "cara",
+   "cmd": "ReleaseToSeller",
+   "body": {
+    "orderId": "o1"
+   },
+   "expect": 403
+  },
+  {
+   "label": "Dan refunds Ana (admin only)",
+   "as": "dan",
+   "cmd": "RefundBuyer",
+   "body": {
+    "orderId": "o1",
+    "listingId": "bike"
+   },
+   "expect": 403
+  },
+  {
+   "label": "Dan ships Cara's order (not his)",
+   "as": "dan",
+   "cmd": "ShipItem",
+   "body": {
+    "orderId": "o1",
+    "by": "x"
+   },
+   "expect": "refused:NotYourOrder"
+  },
+  {
+   "label": "Dan opens a dispute on Ana's order",
+   "as": "dan",
+   "cmd": "OpenDispute",
+   "body": {
+    "orderId": "o1",
+    "by": "x"
+   },
+   "expect": "refused:NotYourOrder"
+  },
+  {
+   "label": "Cara ships the bike",
+   "as": "cara",
+   "cmd": "ShipItem",
+   "body": {
+    "orderId": "o1",
+    "by": "x"
+   },
+   "expect": "ok"
+  },
+  {
+   "label": "Ana opens a dispute",
+   "as": "ana",
+   "cmd": "OpenDispute",
+   "body": {
+    "orderId": "o1",
+    "by": "x"
+   },
+   "expect": "ok"
+  },
+  {
+   "label": "Admin releases a disputed order the plain way",
+   "as": "owner@local.test",
+   "cmd": "ReleaseToSeller",
+   "body": {
+    "orderId": "o1"
+   },
+   "expect": "refused:DisputeOpen"
+  },
+  {
+   "label": "Admin refunds Ana",
+   "as": "owner@local.test",
+   "cmd": "RefundBuyer",
+   "body": {
+    "orderId": "o1",
+    "listingId": "bike"
+   },
+   "expect": "ok"
+  },
+  {
+   "label": "Admin also releases to Cara (never both)",
+   "as": "owner@local.test",
+   "cmd": "ResolveDisputeRelease",
+   "body": {
+    "orderId": "o1"
+   },
+   "expect": "refused"
+  },
+  {
+   "label": "Admin refunds Ana twice",
+   "as": "owner@local.test",
+   "cmd": "RefundBuyer",
+   "body": {
+    "orderId": "o1",
+    "listingId": "bike"
+   },
+   "expect": "refused"
+  },
+  {
+   "label": "Dan buys the bike after the refund (back on sale)",
+   "as": "dan",
+   "cmd": "PayForItem",
+   "body": {
+    "listingId": "bike",
+    "orderId": "o3",
+    "by": "x"
+   },
+   "expect": "ok"
+  },
+  {
+   "label": "Cara delists Dan's bought bike (admin only)",
+   "as": "cara",
+   "cmd": "DelistListing",
+   "body": {
+    "listingId": "bike"
+   },
+   "expect": 403
+  },
+  {
+   "label": "Signed-out visitor reads orders",
+   "view": "Orders",
+   "list": "items",
+   "as": null,
+   "expect": 401
+  },
+  {
+   "label": "Eve (no orders) reads orders: none",
+   "view": "Orders",
+   "list": "items",
+   "as": "eve",
+   "expect": 200,
+   "rows": 0
+  },
+  {
+   "label": "Dan reads orders: only his one",
+   "view": "Orders",
+   "list": "items",
+   "as": "dan",
+   "expect": 200,
+   "rows": 1
+  },
+  {
+   "label": "Signed-out visitor reads the admin's listing list",
+   "view": "AllListings",
+   "list": "items",
+   "as": null,
+   "expect": 401
+  }
+ ],
+ "races": [
+  {
+   "label": "10 buyers pay for the same lamp at once",
+   "n": 10,
+   "setup": [
+    {
+     "as": "cara",
+     "cmd": "List",
+     "body": {
+      "listingId": "lamp",
+      "by": "x",
+      "title": "Lamp",
+      "price": 1500
+     }
+    }
+   ],
+   "cmd": "PayForItem",
+   "body": {
+    "listingId": "lamp",
+    "orderId": "o-{who}",
+    "by": "x"
+   },
+   "winners": 1
+  }
+ ]
+}

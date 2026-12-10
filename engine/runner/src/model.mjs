@@ -14,6 +14,8 @@ const cached = (model, messages) => !model.startsWith("anthropic/") ? messages :
 // Local route (laptop R&D, branch local-qwen): "local/<name>" goes to an OpenAI-compatible server on this machine.
 // Nothing leaves the laptop; cost is 0.
 const LOCAL_URL = process.env.PROOFBOX_LOCAL_URL ?? "http://127.0.0.1:8114/v1/chat/completions";
+// A key means a gateway (LiteLLM, for example), which also takes the same thinking settings OpenCode sends.
+const LOCAL_KEY = process.env.PROOFBOX_LOCAL_KEY ?? "";
 if (MODEL.startsWith("local/")) MODELS.push(MODEL);
 if (BUILD_MODEL.startsWith("local/")) MODELS.push(BUILD_MODEL);
 export const usage = { calls: 0, prompt: 0, completion: 0, ms: 0 };
@@ -21,11 +23,11 @@ async function localChat(use, messages, { tools, json, maxTokens, signal, retry 
   const t0 = Date.now();
   // Plain http (not fetch): a busy local model can take minutes before the first byte, and fetch
   // gives up on headers after 300 s. Cut off after 60 minutes or when the build is cancelled.
-  const payload = JSON.stringify({ model: use.slice(6), messages, max_tokens: Math.max(maxTokens, 24000), temperature: 0.6,
+  const payload = JSON.stringify({ model: use.slice(6), messages, max_tokens: Math.max(maxTokens, 24000), temperature: 0.6, ...(LOCAL_KEY ? { reasoning_effort: "low", chat_template_kwargs: { enable_thinking: true } } : {}),
     ...(tools ? { tools } : {}), ...(json ? { response_format: { type: "json_object" } } : {}) });
   const { status, j } = await new Promise((resolve, reject) => {
     const u = new URL(LOCAL_URL);
-    const req = httpRequest({ hostname: u.hostname, port: u.port, path: u.pathname, method: "POST", headers: { "Content-Type": "application/json", "Content-Length": Buffer.byteLength(payload) }, timeout: 3_600_000 }, (res) => {
+    const req = httpRequest({ hostname: u.hostname, port: u.port, path: u.pathname, method: "POST", headers: { "Content-Type": "application/json", "Content-Length": Buffer.byteLength(payload), ...(LOCAL_KEY ? { Authorization: `Bearer ${LOCAL_KEY}` } : {}) }, timeout: 3_600_000 }, (res) => {
       let b = ""; res.setEncoding("utf8"); res.on("data", (c) => (b += c)); res.on("end", () => { let j = {}; try { j = JSON.parse(b); } catch {} resolve({ status: res.statusCode, j }); }); res.on("error", reject);
     });
     req.on("timeout", () => req.destroy(new Error("local model timed out after 60 minutes")));

@@ -1,0 +1,295 @@
+{
+ "steps": [
+  {
+   "label": "Borrow without signing in",
+   "as": null,
+   "cmd": "BorrowTool",
+   "body": {
+    "toolId": "drill",
+    "by": "x",
+    "from": 1798848000000,
+    "to": 1799020800000
+   },
+   "expect": 401
+  },
+  {
+   "label": "Member Tom adds a tool (owner only)",
+   "as": "tom",
+   "cmd": "AddTool",
+   "body": {
+    "toolId": "x",
+    "name": "x",
+    "priceCents": 1
+   },
+   "expect": 403
+  },
+  {
+   "label": "Owner adds the drill",
+   "as": "owner@local.test",
+   "cmd": "AddTool",
+   "body": {
+    "toolId": "drill",
+    "name": "drill",
+    "priceCents": 800
+   },
+   "expect": "ok"
+  },
+  {
+   "label": "Owner adds the ladder",
+   "as": "owner@local.test",
+   "cmd": "AddTool",
+   "body": {
+    "toolId": "ladder",
+    "name": "ladder",
+    "priceCents": 800
+   },
+   "expect": "ok"
+  },
+  {
+   "label": "Owner adds the sander",
+   "as": "owner@local.test",
+   "cmd": "AddTool",
+   "body": {
+    "toolId": "sander",
+    "name": "sander",
+    "priceCents": 800
+   },
+   "expect": "ok"
+  },
+  {
+   "label": "Owner adds the saw",
+   "as": "owner@local.test",
+   "cmd": "AddTool",
+   "body": {
+    "toolId": "saw",
+    "name": "saw",
+    "priceCents": 800
+   },
+   "expect": "ok"
+  },
+  {
+   "label": "Owner adds the jack",
+   "as": "owner@local.test",
+   "cmd": "AddTool",
+   "body": {
+    "toolId": "jack",
+    "name": "jack",
+    "priceCents": 800
+   },
+   "expect": "ok"
+  },
+  {
+   "label": "Owner adds the drill twice",
+   "as": "owner@local.test",
+   "cmd": "AddTool",
+   "body": {
+    "toolId": "drill",
+    "name": "d",
+    "priceCents": 1
+   },
+   "expect": "refused:AlreadyAdded"
+  },
+  {
+   "label": "Tom sets the drill's price (owner only)",
+   "as": "tom",
+   "cmd": "SetPrice",
+   "body": {
+    "toolId": "drill",
+    "priceCents": 1
+   },
+   "expect": 403
+  },
+  {
+   "label": "Mara books the drill days 1-3",
+   "as": "mara",
+   "cmd": "BorrowTool",
+   "body": {
+    "toolId": "drill",
+    "by": "x",
+    "from": 1798848000000,
+    "to": 1799020800000
+   },
+   "expect": "ok"
+  },
+  {
+   "label": "Tom books the drill days 2-4 (clash)",
+   "as": "tom",
+   "cmd": "BorrowTool",
+   "body": {
+    "toolId": "drill",
+    "by": "x",
+    "from": 1798934400000,
+    "to": 1799107200000
+   },
+   "expect": "refused:DaysClash"
+  },
+  {
+   "label": "Tom books the drill from the day Mara returns it",
+   "as": "tom",
+   "cmd": "BorrowTool",
+   "body": {
+    "toolId": "drill",
+    "by": "x",
+    "from": 1799020800000,
+    "to": 1799193600000
+   },
+   "expect": "ok"
+  },
+  {
+   "label": "Tom books backwards days",
+   "as": "tom",
+   "cmd": "BorrowTool",
+   "body": {
+    "toolId": "saw",
+    "by": "x",
+    "from": 1799193600000,
+    "to": 1799107200000
+   },
+   "expect": "refused:InvalidDays"
+  },
+  {
+   "label": "Tom books the saw for 40 days",
+   "as": "tom",
+   "cmd": "BorrowTool",
+   "body": {
+    "toolId": "saw",
+    "by": "x",
+    "from": 1798848000000,
+    "to": 1802304000000
+   },
+   "expect": "refused:InvalidDays"
+  },
+  {
+   "label": "Mara borrows the ladder (2nd tool)",
+   "as": "mara",
+   "cmd": "BorrowTool",
+   "body": {
+    "toolId": "ladder",
+    "by": "x",
+    "from": 1798848000000,
+    "to": 1799020800000
+   },
+   "expect": "ok"
+  },
+  {
+   "label": "Mara borrows the sander (3rd tool)",
+   "as": "mara",
+   "cmd": "BorrowTool",
+   "body": {
+    "toolId": "sander",
+    "by": "x",
+    "from": 1798848000000,
+    "to": 1799020800000
+   },
+   "expect": "ok"
+  },
+  {
+   "label": "Mara tries a 4th tool on the same days",
+   "as": "mara",
+   "cmd": "BorrowTool",
+   "body": {
+    "toolId": "saw",
+    "by": "x",
+    "from": 1798848000000,
+    "to": 1799020800000
+   },
+   "expect": "refused:MemberAtLimit"
+  },
+  {
+   "label": "Tom cancels Mara's ladder hold (server writes his name)",
+   "as": "tom",
+   "cmd": "CancelHold",
+   "body": {
+    "toolId": "ladder",
+    "by": "{handle:mara}"
+   },
+   "expect": "refused:NotHeld"
+  },
+  {
+   "label": "Tom marks Mara's drill returned (owner only)",
+   "as": "tom",
+   "cmd": "RecordReturn",
+   "body": {
+    "toolId": "drill",
+    "by": "{handle:mara}"
+   },
+   "expect": 403
+  },
+  {
+   "label": "Owner records Mara's drill returned",
+   "as": "owner@local.test",
+   "cmd": "RecordReturn",
+   "body": {
+    "toolId": "drill",
+    "by": "{handle:mara}"
+   },
+   "expect": "ok"
+  },
+  {
+   "label": "Mara cancels her ladder hold",
+   "as": "mara",
+   "cmd": "CancelHold",
+   "body": {
+    "toolId": "ladder",
+    "by": "x"
+   },
+   "expect": "ok"
+  },
+  {
+   "label": "Owner retires the jack",
+   "as": "owner@local.test",
+   "cmd": "RetireTool",
+   "body": {
+    "toolId": "jack"
+   },
+   "expect": "ok"
+  },
+  {
+   "label": "Tom borrows the retired jack",
+   "as": "tom",
+   "cmd": "BorrowTool",
+   "body": {
+    "toolId": "jack",
+    "by": "x",
+    "from": 1798848000000,
+    "to": 1798934400000
+   },
+   "expect": "refused:ToolIsRetired"
+  },
+  {
+   "label": "Owner retires the jack again",
+   "as": "owner@local.test",
+   "cmd": "RetireTool",
+   "body": {
+    "toolId": "jack"
+   },
+   "expect": "refused:AlreadyRetired"
+  },
+  {
+   "label": "Borrowing the drill charges the rental fee",
+   "as": "tom",
+   "cmd": "BorrowTool",
+   "body": {
+    "toolId": "drill",
+    "by": "x",
+    "from": 1800489600000,
+    "to": 1800662400000
+   },
+   "expect": 402
+  }
+ ],
+ "races": [
+  {
+   "label": "10 members book the saw for the same 2 days at once",
+   "n": 10,
+   "cmd": "BorrowTool",
+   "body": {
+    "toolId": "saw",
+    "by": "x",
+    "from": 1799625600000,
+    "to": 1799798400000
+   },
+   "winners": 1
+  }
+ ]
+}

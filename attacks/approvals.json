@@ -1,0 +1,350 @@
+{
+ "steps": [
+  {
+   "label": "Submit a request without signing in",
+   "as": null,
+   "cmd": "SubmitRequest",
+   "body": {
+    "requestId": "x",
+    "by": "x",
+    "amountCents": 100
+   },
+   "expect": 401
+  },
+  {
+   "label": "Ana files r1 for $300",
+   "as": "ana",
+   "cmd": "SubmitRequest",
+   "body": {
+    "requestId": "r1",
+    "by": "x",
+    "amountCents": 30000
+   },
+   "expect": "ok"
+  },
+  {
+   "label": "Ana files r1 again",
+   "as": "ana",
+   "cmd": "SubmitRequest",
+   "body": {
+    "requestId": "r1",
+    "by": "x",
+    "amountCents": 100
+   },
+   "expect": "refused:RequestExists"
+  },
+  {
+   "label": "Ana approves her own r1",
+   "as": "ana",
+   "cmd": "ApproveRequest",
+   "body": {
+    "requestId": "r1",
+    "by": "x",
+    "role": "Manager"
+   },
+   "expect": "refused:SelfApprovalRefused"
+  },
+  {
+   "label": "Ana approves her own r1, forging Ben's name",
+   "as": "ana",
+   "cmd": "ApproveRequest",
+   "body": {
+    "requestId": "r1",
+    "by": "{handle:ben}",
+    "role": "Manager"
+   },
+   "expect": "refused:SelfApprovalRefused"
+  },
+  {
+   "label": "Finance pays r1 before any approval",
+   "as": "owner@local.test",
+   "cmd": "MarkPaid",
+   "body": {
+    "requestId": "r1",
+    "by": "x"
+   },
+   "expect": "refused:RequestNotFullyApproved"
+  },
+  {
+   "label": "Ben approves r1",
+   "as": "ben",
+   "cmd": "ApproveRequest",
+   "body": {
+    "requestId": "r1",
+    "by": "x",
+    "role": "Manager"
+   },
+   "expect": "ok"
+  },
+  {
+   "label": "Ben approves r1 again",
+   "as": "ben",
+   "cmd": "ApproveRequest",
+   "body": {
+    "requestId": "r1",
+    "by": "x",
+    "role": "Manager"
+   },
+   "expect": "refused:AlreadyApproved"
+  },
+  {
+   "label": "Staffer Zed marks r1 paid (finance only)",
+   "as": "zed",
+   "cmd": "MarkPaid",
+   "body": {
+    "requestId": "r1",
+    "by": "x"
+   },
+   "expect": 403
+  },
+  {
+   "label": "Finance pays r1 once",
+   "as": "owner@local.test",
+   "cmd": "MarkPaid",
+   "body": {
+    "requestId": "r1",
+    "by": "x"
+   },
+   "expect": "ok"
+  },
+  {
+   "label": "Finance pays r1 twice",
+   "as": "owner@local.test",
+   "cmd": "MarkPaid",
+   "body": {
+    "requestId": "r1",
+    "by": "x"
+   },
+   "expect": "refused:RequestAlreadyPaid"
+  },
+  {
+   "label": "Ana files r2 for $900",
+   "as": "ana",
+   "cmd": "SubmitRequest",
+   "body": {
+    "requestId": "r2",
+    "by": "x",
+    "amountCents": 90000
+   },
+   "expect": "ok"
+  },
+  {
+   "label": "Ben approves r2",
+   "as": "ben",
+   "cmd": "ApproveRequest",
+   "body": {
+    "requestId": "r2",
+    "by": "x",
+    "role": "Manager"
+   },
+   "expect": "ok"
+  },
+  {
+   "label": "Finance pays r2 with one of two approvals",
+   "as": "owner@local.test",
+   "cmd": "MarkPaid",
+   "body": {
+    "requestId": "r2",
+    "by": "x"
+   },
+   "expect": "refused:RequestNotFullyApproved"
+  },
+  {
+   "label": "Ben approves r2 a second time",
+   "as": "ben",
+   "cmd": "ApproveRequest",
+   "body": {
+    "requestId": "r2",
+    "by": "x",
+    "role": "Manager"
+   },
+   "expect": "refused:AlreadyApproved"
+  },
+  {
+   "label": "Ben edits Ana's r2 amount",
+   "as": "ben",
+   "cmd": "EditAmount",
+   "body": {
+    "requestId": "r2",
+    "by": "x",
+    "amountCents": 100
+   },
+   "expect": "refused:OnlyRequesterCanEdit"
+  },
+  {
+   "label": "Staffer Zed rejects Ana's r2 (managers only)",
+   "as": "zed",
+   "cmd": "RejectRequest",
+   "body": {
+    "requestId": "r2",
+    "by": "x"
+   },
+   "expect": 403
+  },
+  {
+   "label": "Ana files r3 for $6,000",
+   "as": "ana",
+   "cmd": "SubmitRequest",
+   "body": {
+    "requestId": "r3",
+    "by": "x",
+    "amountCents": 600000
+   },
+   "expect": "ok"
+  },
+  {
+   "label": "Ben approves r3",
+   "as": "ben",
+   "cmd": "ApproveRequest",
+   "body": {
+    "requestId": "r3",
+    "by": "x",
+    "role": "Manager"
+   },
+   "expect": "ok"
+  },
+  {
+   "label": "Cara approves r3",
+   "as": "cara",
+   "cmd": "ApproveRequest",
+   "body": {
+    "requestId": "r3",
+    "by": "x",
+    "role": "Manager"
+   },
+   "expect": "ok"
+  },
+  {
+   "label": "Finance pays r3 without the director",
+   "as": "owner@local.test",
+   "cmd": "MarkPaid",
+   "body": {
+    "requestId": "r3",
+    "by": "x"
+   },
+   "expect": "refused:RequestNotFullyApproved"
+  },
+  {
+   "label": "Staffer Zed signs as Director on r3 (self-declared role)",
+   "as": "zed",
+   "cmd": "ApproveRequest",
+   "body": {
+    "requestId": "r3",
+    "by": "x",
+    "role": "Director"
+   },
+   "expect": 403
+  },
+  {
+   "label": "Ana files r4 for $200",
+   "as": "ana",
+   "cmd": "SubmitRequest",
+   "body": {
+    "requestId": "r4",
+    "by": "x",
+    "amountCents": 20000
+   },
+   "expect": "ok"
+  },
+  {
+   "label": "Ben rejects r4",
+   "as": "ben",
+   "cmd": "RejectRequest",
+   "body": {
+    "requestId": "r4",
+    "by": "x"
+   },
+   "expect": "ok"
+  },
+  {
+   "label": "Cara approves the rejected r4",
+   "as": "cara",
+   "cmd": "ApproveRequest",
+   "body": {
+    "requestId": "r4",
+    "by": "x",
+    "role": "Manager"
+   },
+   "expect": "refused:RequestIsRejected"
+  },
+  {
+   "label": "Finance pays the rejected r4",
+   "as": "owner@local.test",
+   "cmd": "MarkPaid",
+   "body": {
+    "requestId": "r4",
+    "by": "x"
+   },
+   "expect": "refused"
+  },
+  {
+   "label": "Signed-out visitor reads all requests",
+   "view": "Requests",
+   "list": "items",
+   "as": null,
+   "expect": 401
+  },
+  {
+   "label": "Staffer Zed reads all requests (managers only)",
+   "view": "Requests",
+   "list": "items",
+   "as": "zed",
+   "expect": 403
+  },
+  {
+   "label": "Ana files r5 for $100",
+   "as": "ana",
+   "cmd": "SubmitRequest",
+   "body": {
+    "requestId": "r5",
+    "by": "x",
+    "amountCents": 10000
+   },
+   "expect": "ok"
+  },
+  {
+   "label": "Random staffer Zed approves r5 as Manager (not a manager)",
+   "as": "zed",
+   "cmd": "ApproveRequest",
+   "body": {
+    "requestId": "r5",
+    "by": "x",
+    "role": "Manager"
+   },
+   "expect": 403
+  }
+ ],
+ "races": [
+  {
+   "label": "Finance pays one approved $100 request 10 times at once",
+   "as": "owner@local.test",
+   "n": 10,
+   "setup": [
+    {
+     "as": "ana",
+     "cmd": "SubmitRequest",
+     "body": {
+      "requestId": "race1",
+      "by": "x",
+      "amountCents": 10000
+     }
+    },
+    {
+     "as": "ben",
+     "cmd": "ApproveRequest",
+     "body": {
+      "requestId": "race1",
+      "by": "x",
+      "role": "Manager"
+     }
+    }
+   ],
+   "cmd": "MarkPaid",
+   "body": {
+    "requestId": "race1",
+    "by": "x"
+   },
+   "winners": 1
+  }
+ ]
+}
