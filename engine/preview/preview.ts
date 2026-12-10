@@ -6,7 +6,7 @@ import * as Layer from "effect/Layer";
 import * as Schema from "effect/Schema";
 import * as ManagedRuntime from "effect/ManagedRuntime";
 import http from "node:http";
-import { createHash } from "node:crypto";
+import { createHash, randomUUID } from "node:crypto";
 import { App } from "../src/App.model.ts";
 import { AppApi } from "./Api.ts";
 import { page, rules, fonts } from "./assets.ts";
@@ -30,6 +30,8 @@ const prices = pricesOf(R.ui);
 const charges: { at: string; command: string; who: string; amount: number; currency: string; label: string }[] = [];
 // Roles: the owner assigns them by email on the Team screen; kept in /data when it is mounted.
 const ROLES = rolesOf(R.ui), roleCmds = roleCmdsOf(R.ui), myRoles = myRoleFieldsOf(R.ui);
+const FILES_DIR = process.env.PREVIEW_DATA ? process.env.PREVIEW_DATA + "/files" : "";
+const UPLOAD_TYPES: Record<string, string> = { "image/jpeg": "jpg", "image/png": "png", "image/webp": "webp", "image/gif": "gif", "application/pdf": "pdf" };
 const TEAM_FILE = process.env.PREVIEW_DATA ? process.env.PREVIEW_DATA + "/team.json" : "";
 const team: Record<string, string[]> = (() => { try { return TEAM_FILE ? JSON.parse(fs.readFileSync(TEAM_FILE, "utf8")) : {}; } catch { return {}; } })();
 const heldBy = (email?: string) => (email ? (team[email] ?? []).filter((r) => ROLES.includes(r)) : []);
@@ -61,6 +63,26 @@ http.createServer(async (req, res) => {
     if (fm && Object.hasOwn(fonts, fm[1])) { res.writeHead(200, { "content-type": "font/woff2", "cache-control": "public, max-age=31536000, immutable" }); return res.end(Buffer.from(fonts[fm[1]]!, "base64")); }
     const a = p.match(/^\/assets\/([a-z]+)$/);
     if (a && assetFiles.has(a[1])) { const f = assetFiles.get(a[1])!; res.writeHead(200, { "content-type": f.type, "cache-control": "public, max-age=86400" }); return res.end(f.bytes); }
+    // Uploads (photos and documents on forms): kept in the preview's writable /data, served at /files/.
+    // The cloud app sends them to Choony's file store instead.
+    if (p === "/api/upload" && req.method === "POST") {
+      if (!FILES_DIR) return send(res, 404, { error: "uploads are off" });
+      if (manifest.signIn && !personOf(req)) return send(res, 401, { ok: false, error: "sign_in" });
+      const type = String(req.headers["content-type"] ?? "").split(";")[0].trim().toLowerCase();
+      const ext = UPLOAD_TYPES[type];
+      if (!ext) return send(res, 415, { error: "photos (JPEG, PNG, WebP, GIF) or PDF only" });
+      const chunks: Buffer[] = []; let size = 0;
+      for await (const c of req) { size += c.length; if (size > 10 * 1024 * 1024) return send(res, 413, { error: "files up to 10 MB" }); chunks.push(c as Buffer); }
+      if (!size) return send(res, 400, { error: "empty file" });
+      const name = `${randomUUID().replace(/-/g, "")}.${ext}`;
+      fs.mkdirSync(FILES_DIR, { recursive: true }); fs.writeFileSync(`${FILES_DIR}/${name}`, Buffer.concat(chunks));
+      return send(res, 200, { ok: true, url: `/files/${name}` });
+    }
+    const fl = p.match(/^\/files\/([a-f0-9]{32}\.(jpg|png|webp|gif|pdf))$/);
+    if (fl && req.method === "GET" && FILES_DIR && fs.existsSync(`${FILES_DIR}/${fl[1]}`)) {
+      res.writeHead(200, { "content-type": Object.entries(UPLOAD_TYPES).find(([, e]) => e === fl[2])![0], "cache-control": "public, max-age=86400", "x-content-type-options": "nosniff", "content-security-policy": "sandbox" });
+      return res.end(fs.readFileSync(`${FILES_DIR}/${fl[1]}`));
+    }
     if (p === "/auth/me") { const me = personOf(req); return send(res, 200, me ? { signedIn: true, name: me.name, handle: me.handle, owner: me.email === OWNER, roles: heldBy(me.email) } : { signedIn: false }); }
     if (p === "/api/team") { const me = personOf(req); if (!me) return send(res, 401, { ok: false, error: "sign_in" }); if (me.email !== OWNER) return send(res, 403, { ok: false, error: "owner_only" });
       if (req.method === "POST") { const b = await bodyOf(req); const e = String(b.email ?? "").trim().toLowerCase(); if (!/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(e)) return send(res, 400, { ok: false, error: "bad_email" });

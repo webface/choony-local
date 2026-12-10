@@ -86,8 +86,10 @@ async function runBuild(p, followUp, opts = {}) {
   const t0 = Date.now(), u0 = { ...usage };
   emit(p, { type: "build-start", dir: path.basename(dir), followUp: !!followUp });
   const ac = new AbortController(); ctl.set(p.id, ac);
-  const res = await build({ dir, brief: p.brief, decisions: p.decisions, followUp, lock: followUp && !opts.noLock ? p.lock : undefined, imagery: opts.imagery ?? true, signal: ac.signal,
-    emit: (e) => emit(p, e.type === "file" ? { type: "file", path: e.path, content: String(e.content ?? "").slice(0, 20000) } : e) });
+  // A reprove that throws (a cancel, a dropped model call) also leaves the working app as it was.
+  const res = await build({ dir, brief: p.brief, decisions: p.decisions, followUp, lock: followUp && !opts.noLock ? p.lock : undefined, imagery: opts.imagery ?? true, maxTurns: opts.maxTurns, signal: ac.signal,
+    emit: (e) => emit(p, e.type === "file" ? { type: "file", path: e.path, content: String(e.content ?? "").slice(0, 20000) } : e) })
+    .catch((e) => { if (opts.keepOnFail) return { status: "cancelled", turns: 0, error: String(e?.message ?? e) }; throw e; });
   const ms = Date.now() - t0;
   const stats = { ...(p.stats ?? {}), builds: (p.stats?.builds ?? 0) + 1, turns: (p.stats?.turns ?? 0) + res.turns, buildMs: (p.stats?.buildMs ?? 0) + ms,
     tokensOut: (p.stats?.tokensOut ?? 0) + usage.completion - u0.completion, tokensIn: (p.stats?.tokensIn ?? 0) + usage.prompt - u0.prompt, cost: 0 };
@@ -287,7 +289,7 @@ http.createServer(async (req, res) => {
       if (act === "cancel") { ctl.get(p.id)?.abort(); return send(res, 200, { ok: true }); }
       if (act === "build") { bg(p, () => runBuild(p)); return send(res, 200, { ok: true }); }
       // Same app, same rules, same screens: reshape the model so its rules are proved, not only checked.
-      if (act === "reprove") { if (!p.files) return send(res, 400, { error: "build it first" }); bg(p, () => runBuild(p, REPROVE, { imagery: false, noLock: true, keepOnFail: true })); return send(res, 200, { ok: true }); }
+      if (act === "reprove") { if (!p.files) return send(res, 400, { error: "build it first" }); bg(p, () => runBuild(p, REPROVE, { imagery: false, noLock: true, keepOnFail: true, maxTurns: 24 })); return send(res, 200, { ok: true }); }
       if (act === "preview") { bg(p, () => startPreview(p)); return send(res, 200, { ok: true }); }
       if (act === "imagery") {
         if (!imageryAvailable()) return send(res, 400, { error: "no fal key in ~/.config/fal/key" });

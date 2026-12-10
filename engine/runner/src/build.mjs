@@ -118,7 +118,7 @@ export function spec(brief, decisions) {
 
 // lock: the rules as they stood when the checker raised its question. A follow-up build must
 // keep every one of them at least as strong (only the rule the question was about may change).
-export async function build({ dir, brief, decisions, emit, signal, followUp, lock, model, imagery = true }) {
+export async function build({ dir, brief, decisions, emit, signal, followUp, lock, model, imagery = true, maxTurns }) {
   // Stories are owed for business rules; setup answers (who signs in, who runs it, what a card shows) are met by ui/app.json.
   const ids = decisions.filter((d) => d.kind !== "setup").map((d) => d.id);
   const state = { pure: null, types: null, stories: null, ui: null, proof: null };
@@ -163,7 +163,7 @@ export async function build({ dir, brief, decisions, emit, signal, followUp, loc
     return "unknown tool";
   }
 
-  for (; turns < MAX_TURNS; turns++) {
+  for (; turns < (maxTurns ?? MAX_TURNS); turns++) {
     if (signal?.aborted) return { status: "cancelled", cost, turns };
     if (cost > MAX_COST) return { status: "over-budget", cost, turns };
     const { message, cost: c } = await chat(messages, { tools: TOOLS, signal, model: model ?? BUILD_MODEL });

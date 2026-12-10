@@ -13,12 +13,14 @@ async function waitPreview(id) {
   throw new Error("preview did not come up");
 }
 async function one([id, spec]) {
-  const before = await get(`/api/p/${id}`); const b0 = standings(before);
-  log(id, before.ui?.brand?.name, "start; before:", JSON.stringify(b0), "attacks", BASE[id]);
-  await post(`/api/p/${id}/reprove`);
-  await sleep(5000);
+  // The pre-reprove copy is the "before"; an app already started (or done) is not started again.
+  const old = JSON.parse(fs.readFileSync(`data/archive/pre-reprove/${id}.json`));
+  const before = { ...old, files: old.files }; const b0 = standings(before);
+  const started = fs.existsSync("data/reprove.log") && fs.readFileSync("data/reprove.log", "utf8").includes(`${id} `) ;
+  if (!started) { log(id, before.ui?.brand?.name, "start; before:", JSON.stringify(b0), "attacks", BASE[id]); await post(`/api/p/${id}/reprove`); await sleep(5000); }
+  else log(id, "already started; waiting for it");
   for (;;) { const p = await get(`/api/p/${id}`); if (p.status !== "building") break; await sleep(15000); }
-  const after = await get(`/api/p/${id}`); const a0 = standings(after);
+  const after = { ...(await get(`/api/p/${id}`)), files: await get(`/api/p/${id}/files`) }; const a0 = standings(after);
   const changed = JSON.stringify(after.files) !== JSON.stringify(before.files);
   log(id, "build done; after:", JSON.stringify(a0), changed ? "(model changed)" : "(unchanged)");
   if (!changed) return;
