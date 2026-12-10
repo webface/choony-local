@@ -1,4 +1,5 @@
-# Proofbox runner: the grill, the builder, the gates and Alchemy deploys.
+# The Choony sandbox image: the gates and Alchemy deploys run in here (user nobody, no network
+# unless the deploy broker is attached, no keys). The studio starts each container with its own command.
 FROM node:24-bookworm-slim
 ENV NODE_ENV=production NPM_CONFIG_UPDATE_NOTIFIER=false NPM_CONFIG_FUND=false
 WORKDIR /app
@@ -16,7 +17,5 @@ COPY engine/runner/package.json engine/runner/package-lock.json /app/runner/
 RUN cd /app/runner && npm ci --no-audit
 COPY engine/runner/src /app/runner/src
 
-ENV PROOFBOX_TEMPLATE=/app/template PROOFBOX_JOBS=/tmp/jobs PORT=8080
-EXPOSE 8080
-# The runner starts as root only so each gate can drop to nobody; gates never see the runner's secrets.
-CMD ["node", "/app/runner/src/server.mjs"]
+ENV PROOFBOX_TEMPLATE=/app/template PROOFBOX_JOBS=/tmp/jobs
+CMD ["node", "/app/runner/src/sandbox.mjs"]

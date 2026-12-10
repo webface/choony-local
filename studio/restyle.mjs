@@ -1,15 +1,13 @@
-// Restyle an app: Qwen picks its look and list layouts. Only design keys are taken from the reply,
+// Restyle an app: the model picks its look and list layouts. Only design keys are taken from the reply,
 // so rules, permissions, prices and commands cannot change. Usage: node studio/restyle.mjs <projectId>...
 import fs from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
-const KEYFILE = (process.env.CHOONY_LLM_KEYFILE ?? "~/.config/opencode/spark.key").replace(/^~/, process.env.HOME);
-process.env.PROOFBOX_MODEL ??= process.env.CHOONY_MODEL ?? "local/qwen38";
-process.env.PROOFBOX_LOCAL_URL ??= "http://127.0.0.1:4000/v1/chat/completions";
-process.env.PROOFBOX_LOCAL_KEY ??= fs.readFileSync(KEYFILE, "utf8").trim();
-const { chat, parseJson } = await import(path.join(ROOT, "engine/runner/src/model.mjs"));
+const S = await import(path.join(ROOT, "studio/settings.mjs"));
+const { chat, parseJson, useEndpoints } = await import(path.join(ROOT, "engine/runner/src/model.mjs"));
+useEndpoints(S.endpoints()); // the model chosen in Settings (or the environment), like the studio
 const { uiCheck } = await import(path.join(ROOT, "engine/runner/src/uigate.mjs"));
 const prompt = fs.readFileSync(path.join(ROOT, "engine/runner/src/build.mjs"), "utf8");
 const DESIGN = prompt.slice(prompt.indexOf("- Design:"), prompt.indexOf("- Never show an id"));

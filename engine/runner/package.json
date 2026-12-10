@@ -2,6 +2,6 @@
   "name": "proofbox-runner",
   "private": true,
   "type": "module",
-  "scripts": { "start": "node src/server.mjs" },
+  "scripts": { "test": "node src/selftest.mjs" },
   "dependencies": { "oxc-parser": "0.141.0" }
 }

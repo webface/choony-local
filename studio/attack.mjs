@@ -40,7 +40,7 @@ for (const s of spec.steps ?? []) {
   if (s.charges) { const r = await fetch(B + "/api/charges", { headers: { cookie: await as(s.as ?? spec.owner ?? "owner@local.test") } }); const j = await r.json().catch(() => ({}));
     const pass = s.expect !== undefined ? r.status === s.expect : r.status === 200 && j.total === s.total; out.steps.push({ label: s.label, expect: s.total, got: `${r.status} total ${j.total}`, pass }); console.log(`${pass ? "PASS" : "FAIL"}  ${s.label.padEnd(60)} ${r.status} total ${j.total}`); continue; }
   const r = await call(s.as, s.cmd, s.body); const pass = verdict(r, s.expect) && (s.paid === undefined || r.paid === s.paid);
-  out.steps.push({ label: s.label, expect: s.expect, got: r.ok ? "ok" : r.refused ? "refused:" + r.refused : r.status + " " + (r.error ?? ""), pass });
+  out.steps.push({ label: s.label, expect: s.expect, got: (r.ok ? "ok" : r.refused ? "refused:" + r.refused : r.status + " " + (r.error ?? "")) + (s.paid !== undefined ? ` paid ${r.paid ?? "nothing"} (want ${s.paid})` : ""), pass });
   console.log(`${pass ? "PASS" : "FAIL"}  ${s.label.padEnd(60)} ${r.ok ? "ok" + (r.paid != null ? ` paid ${r.paid}` : "") : r.refused ?? r.status + " " + r.error}`); }
 for (const race of spec.races ?? []) {
   for (const s of race.setup ?? []) await call(s.as, s.cmd, s.body);
