@@ -1,5 +1,5 @@
-// Logo SVG clean-up helper.
-// Logo SVG clean-up, without a DOM. Logo makers (vectorizers such as Recraft's) bake an opaque, near-white canvas into the file:
+// Logo SVG clean-up, without a DOM. Logo makers (vectorizers such as Recraft's)
+// bake an opaque, near-white canvas into the file:
 // a full-viewBox <path> or <rect>, often after a <metadata> block and in a
 // colour like rgb(254,255,254). Left in, it prints as a white slab, and a
 // one-colour (white) copy of the logo turns it into a solid white box.
