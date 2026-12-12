@@ -292,6 +292,15 @@ setInterval(async () => {
 // must be JSON from the studio's own page (another site cannot send JSON without asking first,
 // and the studio never says yes).
 const HOSTS = new Set([`127.0.0.1:${PORT}`, `localhost:${PORT}`, `[::1]:${PORT}`]);
+// Your own devices on Tailscale (private to your tailnet, never the internet): `tailscale serve`
+// passes https://<this-mac>.ts.net to the studio, and each app preview gets its own port there.
+const TAILNET = (process.env.CHOONY_TAILNET_HOST ?? "").trim().toLowerCase().replace(/\.$/, "");
+if (TAILNET) HOSTS.add(TAILNET);
+const TS_BIN = ["/Applications/Tailscale.app/Contents/MacOS/Tailscale", "tailscale"].find((b) => { try { execFileSync(b, ["version"], { stdio: "ignore" }); return true; } catch { return false; } });
+function tailnetServe(port) {
+  if (!TAILNET || !TS_BIN) return null;
+  try { execFileSync(TS_BIN, ["serve", "--bg", `--https=${port}`, `http://127.0.0.1:${port}`], { stdio: "ignore" }); return `https://${TAILNET}:${port}`; } catch { return null; }
+}
 function refused(req) {
   if (!HOSTS.has(String(req.headers.host ?? ""))) return "wrong host";
   if (req.method === "GET" || req.method === "HEAD") return null;
@@ -384,7 +393,8 @@ http.createServer(async (req, res) => {
       if (req.headers["sec-fetch-site"] === "cross-site") return send(res, 403, { error: "open it from the studio" });
       const p = load(parts[1]); if (!p || p.status !== "green") return send(res, 404, { error: "no such app" });
       if (!p.preview || !isUp(p.id)) await startPreview(p);
-      res.writeHead(302, { location: p.preview.url }); return res.end();
+      const remote = TAILNET && String(req.headers.host ?? "") === TAILNET ? tailnetServe(p.preview.port) : null;
+      res.writeHead(302, { location: remote ?? p.preview.url }); return res.end();
     }
     if (url.pathname === "/api/projects" && req.method === "POST") {
       const b = await bodyOf(req); const brief = String(b.brief ?? "").trim().slice(0, 1000);
