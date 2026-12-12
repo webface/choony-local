@@ -59,8 +59,24 @@ async function brokerOf(s) {
   brokerFor = sig; return broker;
 }
 
+// Choony Local only ever changes its own test Workers (named proofbox-appworker-c<id>-…), even though
+// a Cloudflare token can't be limited to some Workers: a live app on the same account is never touched.
+export const OWN_WORKER = /^proofbox-appworker-c[0-9a-f]{8}-/;
+export async function guardWorker(s, method, p, body) {
+  if (method === "GET" || method === "HEAD") return;
+  const m = p.match(/\/workers\/scripts\/([^/?]+)/);
+  if (m && !OWN_WORKER.test(decodeURIComponent(m[1]))) throw new Error(`refused: ${decodeURIComponent(m[1])} is not a Choony Local app, so Choony Local will not change it`);
+  if (/\/workers\/domains(\?|$)/.test(p) && method === "PUT" && !OWN_WORKER.test(String(body?.service ?? ""))) throw new Error(`refused: ${body?.service} is not a Choony Local app`);
+  const d = p.match(/\/workers\/domains\/([^/?]+)$/);
+  if (d) {
+    const r = await fetch(CF + p, { headers: { authorization: `Bearer ${s.deploy.apiToken}` }, signal: AbortSignal.timeout(15000) }).then((x) => x.json()).catch(() => ({}));
+    if (r.success && !OWN_WORKER.test(String(r.result?.service ?? ""))) throw new Error(`refused: that address belongs to ${r.result?.service}, not a Choony Local app`);
+  }
+}
 async function cf(s, method, p, body) {
+  await guardWorker(s, method, p, body);
   const r = await fetch(CF + p, { method, headers: { authorization: `Bearer ${s.deploy.apiToken}`, "content-type": "application/json" }, body: body ? JSON.stringify(body) : undefined, signal: AbortSignal.timeout(20000) });
+  if (r.status === 204) return null; // a delete that worked has no body
   const j = await r.json().catch(() => ({}));
   if (!j.success) throw new Error(`Cloudflare ${method} ${p.replace(s.deploy.accountId, "{account}")}: ${j.errors?.[0]?.message ?? r.status}`);
   return j.result;
