@@ -25,5 +25,9 @@
   "cantLoad": "The app could not be loaded. Try again.",
   "offline": "Can’t reach the app. Check your connection, then try again.",
   "notForYouTitle": "Not Available",
-  "notForYou": "This part is for the people who run the app, or for a role you don’t have."
+  "notForYou": "This part is for the people who run the app, or for a role you don’t have.",
+  "getStarted": "Get Started",
+  "signInWhy": "Sign in to book, buy and see what’s yours. We email you a code.",
+  "signInToUse": "Sign in to do this.",
+  "signedIn": "You’re signed in."
 }

@@ -46,6 +46,7 @@ shape Form
   submit: string
   done: string
   paid: bool
+  needSignIn: bool
   note: string
   asLine: string
   blocked: string
@@ -102,12 +103,20 @@ shape Screen
   title: string
   icon: string
   visible: bool
+  needsSignIn: bool
   sections: Section[]
+
+shape Cover
+  image: string
+  headline: string
+  kicker: string
+  text: string
 
 shape AppData
   title: string
   tagline: string
   signIn: bool
+  cover: Cover
   me: Me
   screens: Screen[]
 
@@ -126,6 +135,7 @@ fn draftOf(ds: Draft[], k: string): string = match first(ds.filter(d => d.key ==
 fn screensOf(app: AppData, route: string): Screen[] = app.screens.filter(s => s.route == route)
 fn tabShown(app: AppData, route: string): bool = app.screens.length == 0 or app.screens.filter(s => s.route == route and s.visible).length > 0
 fn titleOf(app: AppData, route: string): string = match first(app.screens.filter(s => s.route == route)) { case some(s) => s.title, case none => app.title }
+fn firstRoute(app: AppData): string = match first(app.screens) { case some(s) => s.route, case none => "" }
 fn actionForms(app: AppData, key: string): Form[] = app.screens.map(s => s.sections).flat().map(x => x.rows).flat().map(r => r.actions).flat().filter(a => a.key == key).map(a => a.forms).flat()
 
 component App
@@ -138,6 +148,8 @@ component App
   state code = ""
   state codeSent = false
   state signInError = ""
+  // The cover shows at first launch until Get Started or Sign In; remembered on the device.
+  state seenCover = false persist
   resource app = loadApp(t("lang")) as shape AppData else empty()
   mutation sent as shape Reply refreshes app then afterSend
   mutation codeAsked as shape Reply then afterAsk
@@ -151,11 +163,27 @@ component App
 
   task poll mount
     every(5000, pull)
+  // A notice or a refusal says its piece, then gets out of the way.
+  task noticeShown when notice != "" key=notice
+    after(4000, clearNotice)
+  task errorShown when formError != "" key=formError
+    after(7000, clearError)
 
   action pull
     refresh app
+  action clearNotice
+    notice = ""
+  action clearError
+    formError = ""
+  action startApp
+    seenCover = true
+  action coverSignIn
+    seenCover = true
+    signInError = ""
+    nav = go(nav, "/signin")
   action pick(tab: string)
     notice = ""
+    formError = ""
     nav = select(nav, tab)
   action follow(url: string)
     nav = go(nav, url)
@@ -216,6 +244,8 @@ component App
     if signReply == ""
       code = ""
       codeSent = false
+      notice = t("signedIn")
+      refresh app
       if top(nav).name == "signin"
         nav = back(nav)
   action restartSignIn
@@ -279,11 +309,28 @@ component App
                         image "symbol:close"
                       text form.title role="heading"
                       button press=submit(form.key) buttonStyle="bordered-prominent" aria-label=form.submit testId="sheet-go"
-                        disabled=(pending(sent) or form.blocked != "")
+                        disabled=(pending(sent) or form.blocked != "" or form.needSignIn)
                         image "symbol:checkmark"
                     list id=`sheet-${e.id}` appearance="auto" listStyle="inset-grouped" flex=1 min-height=0
 #FIELDS 22
-              if e.name != "signin" and not e.name.startsWith("do_")
+              // The cover: the app's photo and headline, full screen, at first launch (first-launch recipe).
+              if e.name != "signin" and not e.name.startsWith("do_") and not seenCover and tb.name == firstRoute(app) and app.cover.image != ""
+                column navigationKey=`${e.id}` navigationBar="none" position="absolute" inset=0 testId="cover"
+                  image app.cover.image alt="" position="absolute" inset=0 width="100%" height="100%" object-fit="cover"
+                  column position="absolute" inset=0 background-color="#00000073"
+                  column position="absolute" inset=0 justify-content="flex-end" padding=24 padding-bottom=40 gap=10
+                    if app.cover.kicker != ""
+                      text app.cover.kicker font="-exact-subheadline" color="#ffffffd9"
+                    text app.cover.headline role="heading" aria-level=1 font="-exact-large-title" color="#ffffff" testId="cover-headline"
+                    if app.cover.text != ""
+                      text app.cover.text color="#ffffffd9"
+                    column gap=10 padding-top=12
+                      button press=startApp buttonStyle="filled" testId="cover-start"
+                        text t("getStarted")
+                      if app.signIn
+                        button press=coverSignIn buttonStyle="bordered" color="#ffffff" testId="cover-signin"
+                          text t("signIn")
+              if e.name != "signin" and not e.name.startsWith("do_") and (seenCover or tb.name != firstRoute(app) or app.cover.image == "")
                 column navigationKey=`${e.id}` navigationScroll=`content-${e.id}` position="absolute" inset=0
                   display="flex" flex-direction="column"
                   header display="flex" align-items="center" gap=8 padding="8px 16px"
@@ -293,10 +340,10 @@ component App
                         image "symbol:settings"
                     if app.signIn and app.me.signedIn
                       button press=askSignOut aria-label=t("signedInAs", name=app.me.name) testId=`signout-${tb.name}`
-                        text app.me.name
+                        image "symbol:person-fill"
                     else if app.signIn
-                      button press=openSignIn testId=`signin-${tb.name}`
-                        text t("signIn")
+                      button press=openSignIn aria-label=t("signIn") testId=`signin-${tb.name}`
+                        image "symbol:person"
                   if loadError != "" and app.screens.length == 0
                     EmptyState(symbol="symbol:alert", title=t("cantLoadTitle"), message=loadError)
                       button press=pull testId="retry"
@@ -325,6 +372,13 @@ component App
                             image "symbol:alert" color="-exact-system-red" aria-hidden=true
                             text formError color="-exact-system-red" flex=1 min-width=0 testId="form-error"
                       for sc in screensOf(app, tb.name) key=sc.id
+                        // One place to sign in, at the top of a screen that needs it.
+                        if app.signIn and not app.me.signedIn and sc.needsSignIn
+                          section
+                            row gap=12 padding-top=8 padding-bottom=8
+                              text t("signInWhy") flex=1 min-width=0 font="-exact-subheadline" testId=`signin-why-${sc.id}`
+                              button press=openSignIn buttonStyle="filled" testId=`signin-card-${sc.id}`
+                                text t("signIn")
                         for sec in sc.sections.filter(x => x.visible) key=sec.key
                           if sec.type == "hero"
                             section
@@ -355,8 +409,6 @@ component App
                                 text sec.title
                               row
                                 text t("needSignIn") flex=1 min-width=0 color="-exact-secondary-label" testId=`needsignin-${sec.key}`
-                                button press=openSignIn buttonStyle="bordered" testId=`signin-list-${sec.key}`
-                                  text t("signIn")
                           if sec.type == "list" and not sec.needSignIn and (sec.layout == "board" or sec.layout == "agenda") and sec.groups.length > 0
                             for g, gi in sec.groups key=g.name
                               section

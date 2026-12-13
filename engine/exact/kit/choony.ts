@@ -131,8 +131,8 @@ export function makeAnswer(API: string) {
     const roleNote = roleField && usable.length === 1 ? ` · ${usable[0]}` : '';
     FORMS.set(key, { command: c.tag, fields: c.fields, spec, prefill, dayFields, done: sec.done || '', role: roleField && usable.length === 1 ? { name: roleField.name, value: usable[0] } : null });
     return {
-      key, command: c.tag, title: sec.title || sec.label || words(c.tag), text: sec.text || '', submit: pr ? `${sec.submit || sec.label || t.pay}${cost ? ` · ${cost}` : ''}` : (sec.submit || sec.label || words(c.tag)),
-      done: sec.done || '', paid: !!pr,
+      key, command: c.tag, title: sec.title || sec.label || words(c.tag), text: sec.text || '', submit: pr ? `${sec.submit || sec.label || t.pay}${cost && !/\d/.test(sec.submit || sec.label || '') ? ` · ${cost}` : ''}` : (sec.submit || sec.label || words(c.tag)),
+      done: sec.done || '', paid: !!pr, needSignIn: !!M.signIn && !ME?.signedIn && (mine || !!roleField || !!sec.owner || roleList(sec.role).length > 0),
       note: [sec.text, ...fields.map((f) => f.hint).filter(Boolean), (mine || roleField) && ME?.signedIn ? `${t.as} ${ME.handle}${roleNote}` : '', pr ? t.payNote : ''].filter(Boolean).join(' · '),
       asLine: (mine || roleField) && ME?.signedIn ? `${t.as} ${ME.handle}${roleNote}` : '',
       blocked: fields.some((f) => f.kind === 'file' && f.required) ? t.fileWeb : '', fields,
@@ -222,9 +222,13 @@ export function makeAnswer(API: string) {
         return { ...base, visible: false };
       });
       const main = sections.filter((x: Any) => x.type === 'form' || x.type === 'list');
-      return { id: sc.id, route: routeOf(sc.id), title: sc.title || words(sc.id), icon: `symbol:${ICONS[sc.icon] || 'list'}`, visible: main.length === 0 || main.some((x: Any) => x.visible), sections };
+      const needsSignIn = !!M.signIn && !ME?.signedIn && sections.some((x: Any) => x.visible && (x.needSignIn || x.forms.some((f: Any) => f.needSignIn) || x.rows.some((r: Any) => r.actions.length > 0)));
+      return { id: sc.id, route: routeOf(sc.id), title: sc.title || words(sc.id), icon: `symbol:${ICONS[sc.icon] || 'list'}`, visible: main.length === 0 || main.some((x: Any) => x.visible), needsSignIn, sections };
     });
-    return { title: M.title || UI.brand?.name || 'App', tagline: UI.brand?.tagline || '', signIn: !!M.signIn,
+    // The cover: the first screen's hero, shown full screen at first launch.
+    const hero = (UI.screens?.[0]?.sections || []).find((x: Any) => x.type === 'hero');
+    const cover = { image: M.assets?.hero ? abs(M.assets.hero) : '', headline: hero?.headline || UI.brand?.name || M.title || '', kicker: UI.brand?.tagline || '', text: hero?.text || '' };
+    return { title: M.title || UI.brand?.name || 'App', tagline: UI.brand?.tagline || '', signIn: !!M.signIn, cover,
       me: { signedIn: !!ME?.signedIn, name: String(ME?.handle ?? ''), owner: !!ME?.owner, roles: roleList(ME?.roles) }, screens };
   }
 

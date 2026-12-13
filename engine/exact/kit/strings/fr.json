@@ -25,5 +25,9 @@
   "cantLoad": "L’app n’a pas pu se charger. Réessayez.",
   "offline": "Impossible de joindre l’app. Vérifiez votre connexion, puis réessayez.",
   "notForYouTitle": "Non disponible",
-  "notForYou": "Cette partie est réservée aux personnes qui gèrent l’app, ou à un rôle que vous n’avez pas."
+  "notForYou": "Cette partie est réservée aux personnes qui gèrent l’app, ou à un rôle que vous n’avez pas.",
+  "getStarted": "Commencer",
+  "signInWhy": "Connectez-vous pour réserver, acheter et voir ce qui est à vous. Nous vous envoyons un code.",
+  "signInToUse": "Connectez-vous pour faire ceci.",
+  "signedIn": "Vous êtes connecté."
 }

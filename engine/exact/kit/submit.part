@@ -1,3 +1,4 @@
-section
-  button press=submit(form.key) disabled=(pending(sent) or form.blocked != "") testId=`submit-${form.key}`
-    text form.submit
+if not form.needSignIn
+  section
+    button press=submit(form.key) disabled=(pending(sent) or form.blocked != "") testId=`submit-${form.key}`
+      text form.submit

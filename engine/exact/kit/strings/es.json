@@ -25,5 +25,9 @@
   "cantLoad": "La app no se pudo cargar. Vuelve a intentarlo.",
   "offline": "No se puede conectar con la app. Revisa tu conexión y vuelve a intentarlo.",
   "notForYouTitle": "No disponible",
-  "notForYou": "Esta parte es para quienes llevan la app, o para un rol que no tienes."
+  "notForYou": "Esta parte es para quienes llevan la app, o para un rol que no tienes.",
+  "getStarted": "Empezar",
+  "signInWhy": "Entra para reservar, comprar y ver lo tuyo. Te enviamos un código.",
+  "signInToUse": "Entra para hacer esto.",
+  "signedIn": "Has entrado."
 }

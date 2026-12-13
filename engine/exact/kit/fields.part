@@ -34,4 +34,4 @@ section
         input value=draftOf(drafts, f.key) input=edit(f.key) placeholder=(f.placeholder != "" ? f.placeholder : f.label)
           aria-label=f.label testId=`field-${f.key}` flex=1 min-width=0
   footer
-    text (formError != "" and lastKey == form.key and not pending(sent) ? formError : form.note) testId=`note-${form.key}`
+    text (formError != "" and lastKey == form.key and not pending(sent) ? formError : form.needSignIn ? t("signInToUse") : form.note) testId=`note-${form.key}`

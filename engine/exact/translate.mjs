@@ -85,18 +85,22 @@ export const answer: Answer = (source, args, store) => run(source, args as any, 
 export function testsFor(app) {
   const { ui } = app, screens = ui.screens, first = routeOf(screens[0].id);
   const hero = (screens[0].sections || []).findIndex((x) => x.type === "hero");
+  // A fresh store sees the cover first (when the app has a cover photo): the tests step past it.
+  const past = app.rules.assets?.hero ? [`  expect tree has "cover-headline"`, `  tap "cover-start"`, `  clock settle`] : [];
   const out = [`// Generated smoke tests. They run against the app's local preview (choony studio), where sign-in`,
     `// accepts any eight-character code; the live server emails a real one.`, ``,
-    `test "the app loads its first screen"`, `  clock data`, `  expect tree missing "retry"`,
+    `test "the app loads its first screen"`, `  clock data`, ...past, `  expect tree missing "retry"`,
     ...(hero >= 0 ? [`  expect tree has ${q(`headline-${screens[0].id}.s${hero}`)}`] : []), ``];
-  out.push(`test "every tab opens"`, `  clock data`);
+  if (past.length) out.push(`test "the cover shows once"`, `  clock data`, `  expect tree has "cover-headline"`, `  tap "cover-start"`, `  clock settle`,
+    `  expect tree missing "cover-headline"`, `  reload`, `  clock data`, `  expect tree missing "cover-headline"`, ``);
+  out.push(`test "every tab opens"`, `  clock data`, ...past);
   for (const s of screens) { const r = routeOf(s.id); out.push(`  tap ${q(`tab-${r}`)}`, `  clock data`, `  expect tree missing "retry"`); }
   out.push(``);
   if (ui.signIn) {
-    out.push(`test "sign in with an emailed code"`, `  clock data`, `  tap ${q(`signin-${first}`)}`, `  clock settle`,
+    out.push(`test "sign in with an emailed code"`, `  clock data`, ...past, `  tap ${q(`signin-${first}`)}`, `  clock settle`,
       `  type "signin-email" "tester@example.test"`, `  type "signin-name" "Tester"`, `  tap "signin-ask"`, `  clock data`,
       `  type "signin-code" "TEST-CODE"`, `  tap "signin-go"`, `  clock data`, `  clock settle`,
-      `  expect text ${q(`signout-${first}`)} == ${q(handleOf("tester@example.test", "Tester"))}`, ``);
+      `  expect tree has ${q(`signout-${first}`)}`, `  expect state app.me.name == ${q(handleOf("tester@example.test", "Tester"))}`, ``);
   }
   return out.join("\n");
 }
@@ -140,9 +144,10 @@ function iconFrom(out, app) {
   fs.mkdirSync(path.join(out, "assets"), { recursive: true });
   const svg = path.join(out, "assets/logo.svg"), png = path.join(out, "assets/icon-1024.png");
   fs.writeFileSync(svg, Buffer.from(m[1], "base64"));
-  const bg = hex(app.ui.brand?.accent) ? app.ui.brand.accent : "#ffffff";
-  // The mark in white on the brand colour: a logo drawn in the accent itself would vanish otherwise.
-  const r = spawnSync("magick", ["-background", "none", "-density", "600", svg, "-resize", "640x640", "-fill", "white", "-colorize", "100", "-gravity", "center", "-background", bg, "-extent", "1024x1024", "-flatten", png], { encoding: "utf8" });
+  // The mark in its own colours on a pale tint of the brand colour. (A white silhouette on the accent
+  // turned round marks, a pot or a wheel, into a plain disc.)
+  const bg = hex(app.ui.brand?.accent) ? mix(app.ui.brand.accent, "#ffffff", 0.86) : "#ffffff";
+  const r = spawnSync("magick", ["-background", "none", "-density", "600", svg, "-resize", "680x680", "-gravity", "center", "-background", bg, "-extent", "1024x1024", "-flatten", png], { encoding: "utf8" });
   return r.status === 0 && fs.existsSync(png);
 }
 
@@ -179,7 +184,7 @@ The first native build takes several minutes; later ones a minute or two.
 
 The files for this (\`eas.json\`, \`.eas/build/\`, \`.ci/\`) were copied from the Exact docs this app was
 built with.${missing.length ? ` Not found there, so not written: ${missing.join(", ")}.` : ""}
-${icon ? "The icon (`assets/icon-1024.png`) is the app's logo in white on its brand colour; replace it if you like." : "Add a square icon of at least 1024 px as `assets/icon-1024.png` (the App Store requires one)."}
+${icon ? "The icon (`assets/icon-1024.png`) is the app's logo on a pale tint of its brand colour; replace it if you like." : "Add a square icon of at least 1024 px as `assets/icon-1024.png` (the App Store requires one)."}
 
 ## Payments on iPhone
 
