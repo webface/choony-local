@@ -35,7 +35,8 @@ No other outside systems (no SMS, maps, calendars or third-party accounts): do n
 Only offer what the finished app can do:
 - Money comes back in one case only: a paid action the app refuses is refunded automatically. There is no refund on cancellation, no partial refund, no credit or voucher. If cancelling comes up, the choice is whether the spot is freed and until when, and the recommended answer says plainly that the payment is not returned by the app (the owner refunds by hand if they wish).
 - The app has no clock and does nothing by itself later: no reminders, no automatic closing at a time, no "24 hours before". A cutoff is an action someone takes ("the owner starts the class, and bookings close"). Ask about cutoffs in that form.
-- No waitlists that fill automatically, no recurring schedules, no memberships or class packs.`;
+- No waitlists that fill automatically, no recurring schedules, no memberships or class packs.
+- Anyone with an email address can sign in: there is no invite list or approval to join. Who may do what is decided by roles the owner gives people ("only managers approve") or by owner-only actions, so ask about it in that form.`;
 
 export async function grillStep({ brief, decisions = [], lastAnswer, lang = "en" }) {
   const history = decisions.map((d) => `${d.id} [${d.branch}] Q: ${d.question}\nA: ${d.answer}${d.story ? `\nRule: ${d.story}` : ""}`).join("\n\n");
