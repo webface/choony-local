@@ -265,8 +265,9 @@ export function makeAnswer(API: string, purchases?: Purchases) {
     upload: async ([key, path, type, name], store, storage) => {
       const form = String(key).split('/')[0];
       try {
-        // An iPhone converts HEIC to JPEG in the picker; a Mac hands it over as it is, which the store refuses.
-        if (/^image\/hei[cf]$/i.test(String(type)) || /\.hei[cf]$/i.test(String(name))) return { key, form, url: '', name: '', error: t.jpegOnly };
+        // An iPhone converts HEIC to JPEG in the picker (the file keeps its .HEIC name, so only the type
+        // counts); a Mac hands HEIC over as it is, which the store refuses.
+        if (/^image\/hei[cf]$/i.test(String(type))) return { key, form, url: '', name: '', error: t.jpegOnly };
         const kind = UPLOAD_TYPES.includes(String(type)) ? String(type) : /\.pdf$/i.test(String(name)) ? 'application/pdf' : /\.png$/i.test(String(name)) ? 'image/png' : 'image/jpeg';
         const bytes = new Uint8Array(await storage.fs.readFile(path));
         if (bytes.byteLength > 10 * 1024 * 1024) return { key, form, url: '', name: '', error: t.tooBig };
@@ -275,7 +276,8 @@ export function makeAnswer(API: string, purchases?: Purchases) {
         const b = (await res.json().catch(() => ({}))) as Any;
         // Choony's hosted file store answers { url, type, size }; the local preview adds ok. A url is success.
         if (res.status >= 400 || typeof b.url !== 'string' || !b.url) return { key, form, url: '', name: '', error: b.error === 'sign_in' ? t.signIn : res.status === 413 ? t.tooBig : t.uploadFailed };
-        return { key, form, url: b.url, name: String(name || 'photo'), error: '' };
+        const shown = String(name || 'photo'), sent = kind === 'image/jpeg' ? shown.replace(/\.hei[cf]$/i, '.jpg') : shown;
+        return { key, form, url: b.url, name: sent, error: '' };
       } catch (e) { if ((e as { code?: string })?.code === 'bake') throw e; return { key, form, url: '', name: '', error: t.offline }; }
     },
     loadApp: (args, store) => loadApp(args, store),
