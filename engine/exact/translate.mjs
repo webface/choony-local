@@ -231,9 +231,10 @@ Paid actions open Stripe Checkout in Safari's sheet, where Apple Pay is offered 
 switched on. Apple's App Review Guideline 3.1.3(e) requires exactly this for physical goods and for
 services used outside the app (bookings, rentals, class passes, items to collect): they must be paid
 by a method other than in-app purchase, such as Apple Pay or a card. Guideline 3.1.1 is the
-opposite case: anything that unlocks features or content inside the app (subscriptions, premium
-content, credits spent in the app) must use in-app purchase, which this export does not set up.
-Read section 3.1 of the guidelines before submitting an app that sells anything digital.
+opposite case: anything that unlocks features or content inside the app (premium content, credits
+spent in the app) must use in-app purchase. Actions marked that way are sold through the App Store
+here: \`store/catalog.json\` lists them, and each needs the same product (same id, consumable) in
+App Store Connect. The app's server checks every purchase with Apple's signature before it counts.
 `;
 }
 

@@ -142,9 +142,11 @@ app** on the app's page, or run `./bin/choony exact <id>`.
   on the Mac, plus a web build.
 - **Sign-in** is an eight-character code by email (a native app cannot take the web link's cookie).
   The session is the same signed value the web cookie carries, sent as a bearer token.
-- **Payments** open Stripe Checkout in Safari's sheet, with Apple Pay where Stripe offers it. Apple's
-  guideline 3.1.3(e) requires this for real-world goods and services; anything that unlocks content
-  inside the app needs in-app purchase (3.1.1), which the export does not set up.
+- **Payments** open Stripe Checkout in Safari's sheet, with Apple Pay where Stripe offers it, as
+  Apple's guideline 3.1.3(e) requires for physical goods and services used outside the app. A price
+  marked `"iap": "<product id>"` (something unlocked inside the app, guideline 3.1.1) is sold through
+  the App Store instead; the app's server checks each purchase's Apple signature and runs the action
+  once per transaction.
 - **Checked** with Exact's compiler and the export's smoke tests (they only sign in and read).
 - **Continue in Expo:** each export carries Expo Build's files, a 1024 px icon and a README for
   building and submitting to the App Store and Google Play on your own accounts.
