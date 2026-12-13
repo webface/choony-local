@@ -299,13 +299,13 @@ export function makeAnswer(API: string, purchases?: Purchases) {
       const said: string[] = [], failed: string[] = [];
       for (const p of await purchases.unfinishedPurchases()) {
         if (p.purchaseState !== 'purchased') continue;
-        const pend = (() => { try { return JSON.parse(store.get(`iap:${p.itemId}`) || 'null'); } catch { return null; } })();
+        const all = (() => { try { return JSON.parse(store.get('iap') || '{}'); } catch { return {}; } })(), pend = all[p.itemId];
         if (!pend) continue;
         try {
           const r = await post(store, `/api/iap/${pend.command}`, { ...pend.body, jws: p.apple?.jwsRepresentation ?? null });
           if (r.body.ok || r.body.refused) {
             await purchases.consume({ purchaseToken: p.purchaseToken });
-            store.forget(`iap:${p.itemId}`);
+            delete all[p.itemId]; if (Object.keys(all).length) store.set('iap', JSON.stringify(all)); else store.forget('iap');
             (r.body.ok ? said : failed).push(r.body.ok ? pend.done : explain(r.body));
           } else failed.push(explain(r.body));
         } catch (e) { if ((e as { code?: string })?.code === 'bake') throw e; failed.push(t.offline); }
@@ -322,7 +322,10 @@ export function makeAnswer(API: string, purchases?: Purchases) {
         // and delivery (deliver) sends the signed transaction with these fields once it is bought.
         const product = (M?.iap || {})[form.command];
         if (product && purchases && typeof exactHost === 'function' && exactHost() === 'native') {
-          store.set(`iap:${product}`, JSON.stringify({ command: form.command, body, done: form.done || t.done }));
+          // Pending purchases are one granted store name ("iap"), a map by product id.
+          const pending = (() => { try { return JSON.parse(store.get('iap') || '{}'); } catch { return {}; } })();
+          pending[product] = { command: form.command, body, done: form.done || t.done };
+          store.set('iap', JSON.stringify(pending));
           return { ok: true, error: '', url: '', message: '', iap: String(product) };
         }
         if (priceOf(form.command)) {

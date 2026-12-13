@@ -103,7 +103,7 @@ import type { Answer } from './app.contract.d.ts';
 import { makeAnswer } from './choony.ts';
 ${withIap ? "import { unfinishedPurchases, consume } from '@exact/purchases';\n" : ""}
 export const API = ${q(api)};
-export const grants = \`net.fetch \${API}\\nsecret.keep session\\nfs.read app:/tmp/picked\`;
+export const grants = \`net.fetch \${API}\\nsecret.keep session\\nfs.read app:/tmp/picked${withIap ? "\\nsecret.keep iap" : ""}\`;
 const run = makeAnswer(API${withIap ? ", { unfinishedPurchases, consume }" : ""});
 export const answer: Answer = (source, args, store, storage) => run(source, args as any, store, storage) as any;
 `;
