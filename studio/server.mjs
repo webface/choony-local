@@ -430,6 +430,24 @@ http.createServer(async (req, res) => {
       if (act === "reprove") { if (!p.files) return send(res, 400, { error: "build it first" }); bg(p, () => runBuild(p, REPROVE, { imagery: false, noLock: true, keepOnFail: true, maxTurns: 24 })); return send(res, 200, { ok: true }); }
       if (act === "preview") { bg(p, () => startPreview(p)); return send(res, 200, { ok: true }); }
       if (act === "stop") { stopPreview(p); return send(res, 200, { ok: true }); }
+      // The native app (iPhone, iPad, Mac): an Exact project over this app's server, checked with Exact's tools.
+      // It talks to the deployed app when there is one, else to the preview on this machine.
+      if (act === "exact") {
+        if (p.status !== "green" || !p.files) return send(res, 400, { error: "build the app first" });
+        bg(p, async () => {
+          if (!p.preview || !isUp(p.id)) await startPreview(p);
+          const root = path.join(DATA, "apps", p.id), latest = fs.readdirSync(root).sort().at(-1);
+          const api = p.deployment?.domain ? `https://${p.deployment.domain}` : (p.deployment?.url || p.preview.url).replace(/\/$/, "");
+          const { translate } = await import("../engine/exact/translate.mjs"), { check } = await import("../engine/exact/check.mjs");
+          emit(p, { type: "exact", stage: "export", api });
+          const r = translate({ appDir: path.join(root, latest), api, out: path.join(DATA, "exports", p.id, "exact") });
+          emit(p, { type: "exact", stage: "check" });
+          const c = check(r.out, { tests: b.tests === true });
+          p.exact = { dir: r.out, api, at: Date.now(), ok: c.ok, compile: c.compile.ok, errors: c.compile.ok ? [] : c.compile.errors.slice(0, 5), tests: c.tests ? { passed: c.tests.passed, failed: c.tests.failed } : null };
+          save(p); emit(p, { type: "exact", stage: "done", ...p.exact });
+        });
+        return send(res, 200, { ok: true });
+      }
       // Change a working app: every current rule stays locked unless the person says the change replaces one.
       if (act === "change") {
         const text = String(b.text ?? "").trim().slice(0, 800);

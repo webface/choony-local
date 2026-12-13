@@ -5,6 +5,7 @@
 //   choony build "<brief>"        interview with recommended answers, build, check, preview (needs the studio running)
 //   choony list                   your apps and their state
 //   choony open <id>              open an app's studio page
+//   choony exact <id> [--tests]   the native app (iPhone, iPad, Mac) as an Exact project, checked
 import { spawn, execFileSync } from "node:child_process";
 import path from "node:path";
 const ROOT = path.resolve(path.dirname(new URL(import.meta.url).pathname), "..");
@@ -61,8 +62,33 @@ if (cmd === "studio") {
       if (e.type === "error") console.log("  error: " + e.msg);
     }
   }
+} else if (cmd === "exact") {
+  // The native app: an Exact project (iPhone, iPad, Mac, web) over the app's server, then Exact's own check.
+  await need();
+  const id = rest.find((x) => !x.startsWith("--"));
+  if (!id) { console.error("usage: choony exact <id> [--tests]"); process.exit(1); }
+  const r = await post(`/api/p/${id}/exact`, { tests: rest.includes("--tests") });
+  if (r.error) { console.error(r.error); process.exit(1); }
+  const es = await fetch(`${S}/api/p/${id}/events`), dec = new TextDecoder(); let buf = "", seen = false;
+  for await (const chunk of es.body) {
+    buf += dec.decode(chunk); let i;
+    while ((i = buf.indexOf("\n\n")) >= 0) {
+      const line = buf.slice(0, i).replace(/^data: /, ""); buf = buf.slice(i + 2);
+      let e; try { e = JSON.parse(line); } catch { continue; }
+      if (e.type === "exact" && e.stage === "export") { seen = true; console.log(`  exporting, talking to ${e.api}`); }
+      if (!seen) continue;
+      if (e.type === "exact" && e.stage === "check") console.log("  checking with Exact (compile" + (rest.includes("--tests") ? ", smoke tests" : "") + ")");
+      if (e.type === "error") { console.error("  error: " + e.msg); process.exit(1); }
+      if (e.type === "exact" && e.stage === "done") {
+        console.log(` ${tick(e.compile)} compiles${e.tests ? `\n ${tick(!e.tests.failed)} smoke tests: ${e.tests.passed} passed, ${e.tests.failed} failed` : ""}`);
+        for (const x of e.errors ?? []) console.log(`    ${x.file ?? ""}:${x.line ?? ""} ${x.message}`);
+        console.log(`\n  ${e.dir}\n  open it: cd "${e.dir}" && bun exact.mjs web   (mac --run, ios --run on a Mac with Xcode 27)`);
+        process.exit(e.ok ? 0 : 2);
+      }
+    }
+  }
 } else if (cmd === "open") {
   execFileSync("open", [`${S}/#${rest[0] ?? ""}`]);
 } else {
-  console.log(`choony doctor | studio | build "<brief>" | list | open <id>`);
+  console.log(`choony doctor | studio | build "<brief>" | list | open <id> | exact <id> [--tests]`);
 }

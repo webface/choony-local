@@ -101,6 +101,98 @@ export function testsFor(app) {
   return out.join("\n");
 }
 
+// The code block that follows the first line containing `marker` in one of Exact's docs.
+function fenceAfter(file, marker) {
+  const text = fs.readFileSync(file, "utf8"), at = text.indexOf(marker);
+  if (at < 0) return null;
+  const m = /```[a-z]*\n([\s\S]*?)```/.exec(text.slice(at));
+  return m ? m[1] : null;
+}
+
+// "Continue in Expo": Expo Build's files, copied from the Exact checkout's own docs so they match the
+// commit the app is built with, then given this app's name and ids. Returns what it could not find.
+export function expoFiles(out, exact, { name, slug, bundleId }) {
+  const ref = path.join(exact, "docs/reference.md"), ios = path.join(exact, "docs/recipes/expo-build-ios.md"), android = path.join(exact, "docs/recipes/expo-build-android.md");
+  const files = {
+    "app.config.js": fenceAfter(ref, "Add a separate `app.config.js`"),
+    "eas.json": fenceAfter(ref, "This `eas.json` uses file secrets for signing"),
+    ".ci/prepare-native.sh": fenceAfter(ref, "Save the following as `.ci/prepare-native.sh`"),
+    ".ci/sign-ios.sh": fenceAfter(ref, "save this as `.ci/sign-ios.sh`"),
+    ".eas/build/expo-ios.yml": fenceAfter(ios, "Create `.eas/build/expo-ios.yml`"),
+    ".eas/build/expo-android.yml": fenceAfter(android, "Create `.eas/build/expo-android.yml`"),
+  };
+  if (files["app.config.js"]) files["app.config.js"] = files["app.config.js"].replace("'My app'", q(name).replace(/^"|"$/g, "'")).replace("'my-app'", `'${slug}'`)
+    .replace("'com.example.myapp'", `'${bundleId}'`).replace("'com.example.myapp'", `'${bundleId.replace(/-/g, "_")}'`);
+  const missing = [];
+  for (const [f, body] of Object.entries(files)) {
+    if (!body) { missing.push(f); continue; }
+    fs.mkdirSync(path.dirname(path.join(out, f)), { recursive: true });
+    fs.writeFileSync(path.join(out, f), body);
+    if (f.endsWith(".sh")) fs.chmodSync(path.join(out, f), 0o755);
+  }
+  return missing;
+}
+
+// A square 1024 px icon from the brand's logo, when ImageMagick is installed.
+function iconFrom(out, app) {
+  const uri = app.rules.assets?.logo ?? "", m = /^data:image\/svg\+xml;base64,(.+)$/.exec(uri);
+  if (!m) return false;
+  fs.mkdirSync(path.join(out, "assets"), { recursive: true });
+  const svg = path.join(out, "assets/logo.svg"), png = path.join(out, "assets/icon-1024.png");
+  fs.writeFileSync(svg, Buffer.from(m[1], "base64"));
+  const bg = hex(app.ui.brand?.accent) ? app.ui.brand.accent : "#ffffff";
+  // The mark in white on the brand colour: a logo drawn in the accent itself would vanish otherwise.
+  const r = spawnSync("magick", ["-background", "none", "-density", "600", svg, "-resize", "640x640", "-fill", "white", "-colorize", "100", "-gravity", "center", "-background", bg, "-extent", "1024x1024", "-flatten", png], { encoding: "utf8" });
+  return r.status === 0 && fs.existsSync(png);
+}
+
+function readme({ name, api, bundleId, missing, icon }) {
+  return `# ${name}: the native app
+
+Built by Choony from the app at ${api}. The screens, rules, sign-in and payments all come from that
+server while the app runs, so a change made on Choony reaches this app without a new build (unless
+it adds or removes a screen). It is an Exact project: the iPhone, iPad and Mac apps draw each
+platform's own controls.
+
+Exact is a preview from Expo (pre-1.0, built from a checkout of github.com/expo/exact). This app is
+not an Expo SDK or React Native project; Expo Build only compiles and signs it.
+
+## Run it
+
+    bun exact.mjs web          # in a browser
+    bun exact.mjs mac --run    # on this Mac
+    bun exact.mjs ios --run    # on an iPhone Simulator (Xcode 27 or later)
+    bun exact.mjs share        # a link that installs it on your own iPhone
+
+The first native build takes several minutes; later ones a minute or two.
+
+## Continue in Expo (App Store and Google Play)
+
+1. Put this folder in a git repository and create a project at expo.dev.
+2. In \`app.config.js\`, set \`extra.eas.projectId\` to that project's id. The bundle id is \`${bundleId}\`.
+3. Add Expo's tools: \`bun add --dev expo-modules-autolinking\` and \`bun add --dev --exact eas-cli\`, then \`bun install\`.
+4. Signing (iOS): either let Expo manage credentials, or add the secret files \`CI_IOS_P12\`, \`EXACT_PROFILE\`
+   and the secret \`CI_IOS_P12_PASSWORD\` to the Expo project's production environment.
+   You need your own Apple Developer account; Choony cannot sign for you.
+5. Build: \`bunx eas build --platform ios --profile exact\` (and \`--platform android\`).
+6. Submit from App Store Connect and the Play Console as usual.
+
+The files for this (\`eas.json\`, \`.eas/build/\`, \`.ci/\`) were copied from the Exact docs this app was
+built with.${missing.length ? ` Not found there, so not written: ${missing.join(", ")}.` : ""}
+${icon ? "The icon (`assets/icon-1024.png`) is the app's logo in white on its brand colour; replace it if you like." : "Add a square icon of at least 1024 px as `assets/icon-1024.png` (the App Store requires one)."}
+
+## Payments on iPhone
+
+Paid actions open Stripe Checkout in Safari's sheet, where Apple Pay is offered when Stripe has it
+switched on. Apple's App Review Guideline 3.1.3(e) requires exactly this for physical goods and for
+services used outside the app (bookings, rentals, class passes, items to collect): they must be paid
+by a method other than in-app purchase, such as Apple Pay or a card. Guideline 3.1.1 is the
+opposite case: anything that unlocks features or content inside the app (subscriptions, premium
+content, credits spent in the app) must use in-app purchase, which this export does not set up.
+Read section 3.1 of the guidelines before submitting an app that sells anything digital.
+`;
+}
+
 function run(cmd, args, cwd) {
   const r = spawnSync(cmd, args, { cwd, encoding: "utf8", env: { ...process.env, EXACT_FEEDBACK: "0" } });
   if (r.status !== 0) throw new Error(`${cmd} ${args.join(" ")} failed:\n${(r.stderr || r.stdout || "").slice(-2000)}`);
@@ -108,13 +200,13 @@ function run(cmd, args, cwd) {
 }
 
 export function translate({ appDir, api, out, exact = process.env.EXACT || path.join(os.homedir(), "PROJECTS/tools/exact"), web = api }) {
-  const app = readApp(appDir), name = app.title.slice(0, 30), slug = slugOf(app.ui.brand?.name || app.title);
+  const app = readApp(appDir), name = app.title.slice(0, 30), slug = slugOf(app.ui.brand?.name || app.title), bundleId = `app.choony.${slug.replace(/-/g, "")}`;
   if (!/^https?:\/\/[^\s/]+$/.test(api)) throw new Error("--api must be the app's address, such as https://name.choony.app");
   if (!fs.existsSync(path.join(exact, "scripts/exact.mjs"))) throw new Error(`no Exact checkout at ${exact} (clone github.com/expo/exact; set EXACT)`);
   out = path.resolve(out);
   if (!fs.existsSync(path.join(out, "exact.mjs"))) {
     fs.mkdirSync(path.dirname(out), { recursive: true });
-    run("bun", [path.join(exact, "scripts/exact.mjs"), "new", out, "--name", name, "--bundle-id", `app.choony.${slug.replace(/-/g, "")}`], path.dirname(out));
+    run("bun", [path.join(exact, "scripts/exact.mjs"), "new", out, "--name", name, "--bundle-id", bundleId, "--with", "ios", "--with", "mac", "--with", "android"], path.dirname(out));
     run("bun", ["exact.mjs", "add", "@exact/in-app-browser"], out);
   }
   fs.writeFileSync(path.join(out, "app.contract"), contractFor(app, web));
@@ -127,8 +219,12 @@ export function translate({ appDir, api, out, exact = process.env.EXACT || path.
   const manifest = JSON.parse(fs.readFileSync(path.join(out, "app.json"), "utf8"));
   manifest.name = name; manifest.short_name = name.slice(0, 12); manifest.app = { ...(manifest.app || {}), name };
   if (hex(app.ui.brand?.accent)) manifest.theme_color = app.ui.brand.accent;
+  const icon = iconFrom(out, app);
+  if (icon) manifest.icons = [{ src: "assets/icon-1024.png", purpose: "any maskable" }];
   fs.writeFileSync(path.join(out, "app.json"), JSON.stringify(manifest, null, 2) + "\n");
-  return { out, name, slug, screens: app.ui.screens.length };
+  const missing = expoFiles(out, exact, { name, slug, bundleId });
+  fs.writeFileSync(path.join(out, "README.md"), readme({ name, api, bundleId, missing, icon }));
+  return { out, name, slug, bundleId, screens: app.ui.screens.length, icon, expoMissing: missing };
 }
 
 if (process.argv[1] && fileURLToPath(import.meta.url) === path.resolve(process.argv[1])) {

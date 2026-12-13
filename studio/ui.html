@@ -399,7 +399,7 @@ function stage(){const s=P.status, el=$("#stage");
  el.innerHTML=`<div class="grid"><div><h2 style="margin-top:0">Gates <span id="clock" style="float:right;text-transform:none;letter-spacing:0"></span></h2>
  <div class="gates">${["pure","types","stories","ui","proof"].map(g=>`<div class="gate" id="G-${g}"><b>${g}</b><span>—</span></div>`).join("")}</div>
  <h2>What the model is doing</h2><div class="log" id="log"></div><h2>Rules from the interview <span class="note" style="text-transform:none;letter-spacing:0;font-weight:400">· tap one for the question</span></h2><div class="rail" id="rail"></div></div>
- <div><div id="result"></div><div id="livebox"></div><div id="changebox"></div><div id="brandbox"></div><div id="cloudbox"></div><div id="deploybox"></div></div></div>`;
+ <div><div id="result"></div><div id="livebox"></div><div id="changebox"></div><div id="brandbox"></div><div id="cloudbox"></div><div id="deploybox"></div><div id="nativebox"></div></div></div>`;
  logEl=$("#log");rail();if(P.status==="green"&&!Object.keys(gates).length)for(const g of ["pure","types","stories","ui","proof"])gates[g]={state:"ok",text:"passed"};for(const [g,v] of Object.entries(gates))paintGate(g,v);result()}
 function rail(){const r=$("#rail");if(!r)return;r.innerHTML=P.decisions.length?P.decisions.map(d=>`<details class="dec"><summary><span class="did">${esc(d.id)}</span><span class="rule">${esc(d.always||d.story||d.answer)}</span>${d.kind==="setup"?`<span class="k">setup</span>`:""}</summary><div class="qq">${esc(d.question)}</div><div class="aa">${esc(d.answer)}</div>${d.always&&d.story?`<div class="qq">Example: ${esc(d.story)}</div>`:""}</details>`).join(""):`<p class="empty">Nothing yet.</p>`}
 function qbox(){const b=$("#qbox"),q=P.pending;
@@ -425,7 +425,7 @@ function result(){const r=$("#result");if(!r)return;const s=P.stats||{};
  <p class="note">"Checked" means the rule held in every sequence of up to 3 requests on up to 2 records of each kind, plus random longer sequences. It covers the app's rules, not its screens.</p>
  ${P.status==="stopped"?`<div class="row"><button class="btn main" id="again">Try the build again</button></div>`:""}`;
  $("#again")&&($("#again").onclick=()=>api(`/api/p/${P.id}/build`,{}));
- const lb=$("#livebox");cloudBox();deployBox();changeBox();brandBox();if(lb&&P.preview)lb.innerHTML=`<h2>The app <span class="note" style="text-transform:none;letter-spacing:0;font-weight:400">· sign in with any name; the owner is ${esc(H?.owner||"owner@local.test")}</span></h2><div class="live"><a class="btn main" href="/open/${P.id}" target="_blank">Open full size ↗</a><button class="btn" id="stopApp">Stop it</button><span class="note">${esc(P.preview.url)} · stops by itself when nobody has used it for a while</span></div><iframe class="phone" src="/open/${P.id}"></iframe>`;$("#stopApp").onclick=async()=>{await api(`/api/p/${P.id}/stop`,{});toast("Stopped. Opening it again starts it, with its data.","ok");runningChip()}}
+ const lb=$("#livebox");cloudBox();deployBox();nativeBox();changeBox();brandBox();if(lb&&P.preview)lb.innerHTML=`<h2>The app <span class="note" style="text-transform:none;letter-spacing:0;font-weight:400">· sign in with any name; the owner is ${esc(H?.owner||"owner@local.test")}</span></h2><div class="live"><a class="btn main" href="/open/${P.id}" target="_blank">Open full size ↗</a><button class="btn" id="stopApp">Stop it</button><span class="note">${esc(P.preview.url)} · stops by itself when nobody has used it for a while</span></div><iframe class="phone" src="/open/${P.id}"></iframe>`;$("#stopApp").onclick=async()=>{await api(`/api/p/${P.id}/stop`,{});toast("Stopped. Opening it again starts it, with its data.","ok");runningChip()}}
 // Look and brand: name, colours, look, and the two pictures (upload, make from a prompt, refine the prompt, remove, put back).
 function brandBox(){const b=$("#brandbox");if(!b||P.status!=="green"){b&&(b.innerHTML="");return}const br=P.ui?.brand||{},A=P.assets||{},prev=P.assetsPrev||{};
  const LOOKS=["editorial","bold","night","soft","ledger","market","civic","gallery"];
@@ -597,6 +597,18 @@ async function listDomains(){const el=$("#dl");if(!el)return;
    try{const r=await api("/api/domains/connect",{app,hostname:sub?`${sub}.${d}`:d});toast(r.live?`${r.hostname} is live`:`${r.hostname} is connected; it can take a few minutes to answer`,"ok");listDomains()}catch(e){toast(e.message)}b.disabled=false;b.textContent="Connect"})}
  catch(e){el.innerHTML=`<p class="res bad"><b>✗ ${esc(e.message)}</b></p>`}}
 
+// ---------- native app (iPhone, iPad, Mac): an Exact project over this app's server ----------
+function nativeBox(){const b=$("#nativebox");if(!b||P.status!=="green")return;const x=P.exact,d=P.deployment;
+ const where=d?.url?`the deployed app (${esc((d.domain?"https://"+d.domain:d.url).replace(/^https:\/\//,""))})`:"the preview on this computer (deploy first for a native app other people can use)";
+ b.innerHTML=`<h2>Native app <span class="note" style="text-transform:none;letter-spacing:0;font-weight:400">· iPhone, iPad and Mac, built with Expo's Exact (preview)</span></h2><div class="card">
+ <p class="empty" style="margin:0">The same screens, rules and sign-in as the web app, drawn with each platform's own controls. It talks to ${where}. Sign-in is a code by email.</p>
+ ${x?`<div class="row" style="margin:12px 0 0"><span class="chip ${x.ok?"ok":"bad"}">${x.compile?"✓ compiles":"✗ does not compile"}</span>${x.tests?`<span class="chip ${x.tests.failed?"bad":"ok"}">smoke tests ${x.tests.passed} passed${x.tests.failed?`, ${x.tests.failed} failed`:""}</span>`:""}<span class="note">${esc(new Date(x.at).toLocaleString())}</span></div>
+  ${(x.errors||[]).length?`<pre style="white-space:pre-wrap;margin-top:8px">${esc(x.errors.map(e=>`${e.file||""}:${e.line||""} ${e.message}`).join("\n"))}</pre>`:""}
+  <div class="why2"><b>Open it</b><p style="margin:6px 0 0"><code>${esc(x.dir)}</code></p><ul><li>Web: <code>bun exact.mjs web</code></li><li>Mac: <code>bun exact.mjs mac --run</code></li><li>iPhone Simulator: <code>bun exact.mjs ios --run</code> (Xcode 27 or later)</li><li>App Store and Play builds: Expo Build, see README.md in the folder</li></ul></div>`:""}
+ <div class="row"><button class="btn main" id="nx-go">${x?"Export again":"Export the native app"}</button><label class="note" style="display:flex;gap:6px;align-items:center"><input type="checkbox" id="nx-tests"> also run its smoke tests</label></div>
+ <div class="note" id="nx-log" style="margin-top:8px"></div></div>`;
+ $("#nx-go").onclick=async()=>{const o=$("#nx-go");o.disabled=true;$("#nx-log").textContent="Exporting…";try{await api(`/api/p/${P.id}/exact`,{tests:$("#nx-tests").checked})}catch(e){toast(e.message);o.disabled=false;$("#nx-log").textContent=""}}}
+
 // ---------- deploy (one app, to the owner's Cloudflare account) ----------
 function deployBox(){const b=$("#deploybox");if(!b||P.status!=="green")return;const d=P.deployment,k=P.deploy||{},n=k.needs||{};
  const uses=[n.signIn&&"sign-in emails (Resend)",n.payments&&"payments (Stripe)",n.uploads&&"uploads (R2)",n.roles&&"roles (KV)"].filter(Boolean);
@@ -631,7 +643,8 @@ async function onEv(e){
  if(e.type==="preview"){P=await api("/api/p/"+P.id);result()}
  if(e.type==="build-end"||e.type==="error"){P=await api("/api/p/"+P.id);changeBox()}
  if(e.type==="cloud"){P=await api("/api/p/"+P.id);cloudBox()}
- if(e.type==="deployed"){P=await api("/api/p/"+P.id);deployBox()}
+ if(e.type==="deployed"){P=await api("/api/p/"+P.id);deployBox();nativeBox()}
+ if(e.type==="exact"&&$("#nx-log")){if(e.stage==="check")$("#nx-log").textContent="Checking with Exact…";if(e.stage==="done"){P=await api("/api/p/"+P.id);nativeBox()}}
  if(e.type==="log"&&$("#deploylog")){const d=document.createElement("div");d.textContent=e.line;$("#deploylog").appendChild(d)}
 }
 $("#newBtn").onclick=()=>{history.replaceState(null,""," ");home()};$("#homeLink").onclick=e=>{e.preventDefault();history.replaceState(null,""," ");home()};$("#setBtn").onclick=()=>{location.hash="settings"};window.addEventListener("resize",()=>fillGal());
