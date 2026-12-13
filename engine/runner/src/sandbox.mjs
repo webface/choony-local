@@ -3,6 +3,7 @@
 // { op: "deploy", files, rules, stage, state, broker } -> { results, url, state }   (no real token here)
 // { op: "destroy", stage, state, broker }             -> { destroyed }
 import { readFileSync, writeFileSync, mkdirSync, readdirSync, statSync, existsSync } from "node:fs";
+import { homeIcon } from "./homeicon.mjs";
 import { join, relative, dirname } from "node:path";
 import { makeJob } from "./workspace.mjs";
 import * as G from "./gates.mjs";
@@ -54,6 +55,9 @@ try {
     const proof = results.find((x) => x.name === "proof")?.report?.rules ?? [];
     const ui = results.find((x) => x.name === "ui")?.spec ?? null;
     const assets = Object.fromEntries(Object.entries(job.assets ?? {}).filter(([k, v]) => /^(logo|hero)$/.test(k) && /^data:image\/(svg\+xml|jpeg|png|webp);base64,[A-Za-z0-9+/=]+$/.test(String(v)) && String(v).length < 3_000_000));
+    // The home-screen icon (a 512 px PNG) is made here from the logo, never taken from the request.
+    const icon = await homeIcon(assets.logo, ui?.brand?.accent);
+    if (icon) assets.icon = icon;
     writeFileSync(join(dir, "server/rules.json"), JSON.stringify({ ...(job.rules ?? {}), ui, assets, proof: proof.map((x) => ({ name: x.name, kind: x.kind, standing: x.standing, seen: x.seen, depth: x.depth })) }));
     const pack = await G.run(dir, process.execPath, ["server/pack.mjs"], { user: {} });
     if (pack.code !== 0) throw new Error("could not pack the page");

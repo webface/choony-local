@@ -2,6 +2,11 @@
   "name": "proofbox-runner",
   "private": true,
   "type": "module",
-  "scripts": { "test": "node src/selftest.mjs" },
-  "dependencies": { "oxc-parser": "0.141.0" }
+  "scripts": {
+    "test": "node src/selftest.mjs"
+  },
+  "dependencies": {
+    "@resvg/resvg-js": "2.6.2",
+    "oxc-parser": "0.141.0"
+  }
 }

@@ -56,7 +56,15 @@ const personOf = (req: http.IncomingMessage) => { const m = /(?:^|;\s*)pv=([^;]+
   try { const s = JSON.parse(Buffer.from(m[1], "base64url").toString()); return { email: s.e, name: s.n, handle: handleOf(s.e, s.n) }; } catch { return null; } };
 const banner = `<div onclick="this.remove()" title="Tap to hide" style="position:fixed;top:calc(env(safe-area-inset-top) + 64px);right:8px;z-index:9999;max-width:min(320px,calc(100vw - 16px));background:#111;color:#fff;font:11.5px/1.35 system-ui;padding:6px 11px;border-radius:12px;opacity:.88;cursor:pointer">Local preview · built on this machine · sign-in simulated (owner: ${OWNER}) · tap to hide</div>
 <script>{const f=window.fetch;window.fetch=async(u,o)=>{const r=await f(u,o);if(String(u).includes("/auth/start")&&r.ok)setTimeout(()=>location.reload(),250);return r}}</script>`;
-const html = page.replace("</body>", banner + "</body>");
+// Home-screen tags and manifest, as the Worker serves them.
+const brandName = String(R.ui?.brand?.name || R.title || "App"), brandAccent = /^#[0-9a-f]{6}$/i.test(R.ui?.brand?.accent ?? "") ? R.ui.brand.accent : "#3499cc";
+const homeIconUrl: string | null = (manifest.assets as any).icon ?? (manifest.assets as any).logo ?? null;
+const htmlEsc = (x: string) => x.replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" })[c]!);
+const shortName = brandName.length <= 14 ? brandName : brandName.split(/\s+/).reduce((a, w) => ((a + " " + w).trim().length <= 14 ? (a + " " + w).trim() : a), "") || brandName.slice(0, 14);
+const webManifest = JSON.stringify({ name: brandName, short_name: shortName, start_url: "/", scope: "/", display: "standalone", background_color: "#ffffff", theme_color: brandAccent,
+  icons: homeIconUrl ? [{ src: homeIconUrl, sizes: (manifest.assets as any).icon ? "512x512" : "any", type: (manifest.assets as any).icon ? "image/png" : assetFiles.get("logo")?.type ?? "image/svg+xml", purpose: "any" }] : [] });
+const html = page.replace("<title>App</title>", `<title>${htmlEsc(brandName)}</title>`).replace("</head>",
+  `<link rel="manifest" href="/app.webmanifest"><meta name="theme-color" content="${brandAccent}"><meta name="mobile-web-app-capable" content="yes"><meta name="apple-mobile-web-app-capable" content="yes"><meta name="apple-mobile-web-app-title" content="${htmlEsc(shortName)}">${homeIconUrl ? `<link rel="apple-touch-icon" href="${homeIconUrl}"><link rel="icon" href="${homeIconUrl}">` : ""}</head>`).replace("</body>", banner + "</body>");
 const send = (res: http.ServerResponse, code: number, body: unknown, headers: Record<string, string> = {}) => {
   res.writeHead(code, { "content-type": typeof body === "string" ? "text/html; charset=utf-8" : "application/json", ...headers });
   res.end(typeof body === "string" ? body : JSON.stringify(body)); };
@@ -112,6 +120,7 @@ const server = http.createServer(async (req, res) => {
   if (req.method === "OPTIONS") { res.writeHead(204); return res.end(); }
   try {
     if ((p === "/" || p === "/rules") && req.method === "GET") return send(res, 200, html);
+    if (p === "/app.webmanifest" && req.method === "GET") { res.writeHead(200, { "content-type": "application/manifest+json" }); return res.end(webManifest); }
     if (p === "/manifest.json") return send(res, 200, manifest);
     const fm = p.match(/^\/fonts\/([a-z0-9-]+\.woff2)$/);
     if (fm && Object.hasOwn(fonts, fm[1])) { res.writeHead(200, { "content-type": "font/woff2", "cache-control": "public, max-age=31536000, immutable" }); return res.end(Buffer.from(fonts[fm[1]]!, "base64")); }

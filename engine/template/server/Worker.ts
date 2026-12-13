@@ -79,6 +79,17 @@ const manifest = {
     events: (c.events ?? []).map((e: any) => e.identifier ?? e.name),
   })),
 };
+// Home screen: "Add to Home Screen" (iPhone) and "Install app" (Android) read these. The icon is the
+// 512 px PNG made from the logo at ship time; without it, the logo itself.
+const brandName = String((rules as any).ui?.brand?.name || manifest.title || "App");
+const brandAccent = /^#[0-9a-f]{6}$/i.test((rules as any).ui?.brand?.accent ?? "") ? (rules as any).ui.brand.accent : "#3499cc";
+const homeIconUrl: string | null = (manifest.assets as any).icon ?? (manifest.assets as any).logo ?? null;
+const htmlEsc = (x: string) => x.replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" })[c]!);
+const shortName = brandName.length <= 14 ? brandName : brandName.split(/\s+/).reduce((a, w) => ((a + " " + w).trim().length <= 14 ? (a + " " + w).trim() : a), "") || brandName.slice(0, 14);
+const webManifest = JSON.stringify({ name: brandName, short_name: shortName, start_url: "/", scope: "/", display: "standalone", background_color: "#ffffff", theme_color: brandAccent,
+  icons: homeIconUrl ? [{ src: homeIconUrl, sizes: (manifest.assets as any).icon ? "512x512" : "any", type: (manifest.assets as any).icon ? "image/png" : assetFiles.get("logo")?.type ?? "image/svg+xml", purpose: "any" }] : [] });
+const pageHtml = page.replace("<title>App</title>", `<title>${htmlEsc(brandName)}</title>`).replace("</head>",
+  `<link rel="manifest" href="/app.webmanifest"><meta name="theme-color" content="${brandAccent}"><meta name="mobile-web-app-capable" content="yes"><meta name="apple-mobile-web-app-capable" content="yes"><meta name="apple-mobile-web-app-title" content="${htmlEsc(shortName)}">${homeIconUrl ? `<link rel="apple-touch-icon" href="${homeIconUrl}"><link rel="icon" href="${homeIconUrl}">` : ""}</head>`);
 const byTag = new Map(commands.map((c: any) => [c.tag ?? c.identifier, c]));
 const json = (body: unknown, status = 200) => HttpServerResponse.jsonUnsafe(body, { status });
 
@@ -200,7 +211,9 @@ export default class AppWorker extends Cloudflare.Worker<AppWorker>()(
         // after deploy (APP_BASE); before that, from the Host header (request.url is only a path here).
         if (OWN) { const host = String(request.headers["host"] ?? ""); origin = sec("APP_BASE") || (host ? `${/^(localhost|127\.|\[::1\])/.test(host) ? "http" : "https"}://${host}` : url.origin); }
         if ((url.pathname === "/" || url.pathname === "/rules") && request.method === "GET")
-          return HttpServerResponse.text(page, { headers: { "content-type": "text/html; charset=utf-8" } });
+          return HttpServerResponse.text(pageHtml, { headers: { "content-type": "text/html; charset=utf-8" } });
+        if (url.pathname === "/app.webmanifest" && request.method === "GET")
+          return HttpServerResponse.text(webManifest, { headers: { "content-type": "application/manifest+json", "cache-control": "public, max-age=3600" } });
         if (url.pathname === "/manifest.json") return json(manifest);
         const fm = url.pathname.match(/^\/fonts\/([a-z0-9-]+\.woff2)$/);
         if (fm && Object.hasOwn(fonts, fm[1]!)) return HttpServerResponse.uint8Array(Uint8Array.from(atob(fonts[fm[1]!]!), (c) => c.charCodeAt(0)), { headers: { "content-type": "font/woff2", "cache-control": "public, max-age=31536000, immutable" } });
