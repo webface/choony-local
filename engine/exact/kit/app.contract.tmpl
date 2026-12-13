@@ -167,6 +167,8 @@ component App
   mutation browser as shape BrowserResult refreshes app
   mutation uploaded as shape Uploaded then afterUpload
   state uploading = ""
+  // The cover until it has been seen, then (for an app with sign-in) the sign-in page until signed in.
+  derive gate = (not seenCover and app.cover.image != "") or (app.signIn and not app.me.signedIn)
   derive sendReply = match sent { case some(r) => r, case none => Reply(ok=true, error="", url="", message="", iap="") }
 #IAP   // In-app purchases (App Store guideline 3.1.1): the store takes the payment, the delivery loop sends
 #IAP   // each purchased transaction to the app's server, and finishes it once the app has it.
@@ -197,10 +199,6 @@ component App
     formError = ""
   action startApp
     seenCover = true
-  action coverSignIn
-    seenCover = true
-    signInError = ""
-    nav = go(nav, "/signin")
   action pick(tab: string)
     notice = ""
     formError = ""
@@ -283,9 +281,6 @@ component App
           formError = u.error
       case none
         uploading = ""
-  action openSignIn
-    signInError = ""
-    nav = go(nav, "/signin")
   action editEmail(v: string)
     email = v
   action editName(v: string)
@@ -309,8 +304,6 @@ component App
       codeSent = false
       notice = t("signedIn")
       refresh app
-      if top(nav).name == "signin"
-        nav = back(nav)
   action restartSignIn
     codeSent = false
     code = ""
@@ -323,175 +316,154 @@ component App
   view
     main navigationKey=`${top(nav).id}` navigationBack="back" navigate=follow testId="app" width="100%" height="100%"
       display="flex" flex-direction="column"__MAIN_ATTRS__
-      column flex=1 min-height=0 position="relative"
-        for tb in nav.tabs key=tb.name
-          column role="tabpanel" id=`panel-${tb.name}` position="absolute" inset=0
-            for e in tb.stack key=e.id
-              if e.name == "signin"
-                column navigationKey=`${e.id}` navigationPresentation="modal" navigationScroll="signin-form" position="absolute" inset=0
-                  display="flex" flex-direction="column"
-                  header display="flex" align-items="center" justify-content="space-between" padding="8px 16px"
-                    button id="back" press=back aria-label=t("cancel") testId="signin-cancel"
-                      image "symbol:close"
-                    text t("signInTitle") role="heading"
-                    if codeSent
-                      button press=signIn buttonStyle="bordered-prominent" aria-label=t("signIn") testId="signin-go"
-                        disabled=(code.trim() == "" or pending(signedIn))
-                        image "symbol:checkmark"
-                    else
-                      button press=askCode buttonStyle="bordered-prominent" aria-label=t("sendCode") testId="signin-ask"
-                        disabled=(email.trim() == "" or name.trim() == "" or pending(codeAsked))
-                        image "symbol:mail"
-                  list id="signin-form" appearance="auto" listStyle="inset-grouped" flex=1 min-height=0
-                    if codeSent
-                      section
-                        row
-                          input value=code input=editCode placeholder=t("codePlaceholder") aria-label=t("code") autofocus=true
-                            autocomplete="one-time-code" testId="signin-code" flex=1 min-width=0
-                        footer
-                          text (signInError != "" ? signInError : t("codeSent", email=email.trim())) testId="signin-note"
-                      section
-                        button press=restartSignIn testId="signin-restart"
-                          text t("otherEmail")
-                    else
-                      section
-                        row
-                          input type="email" value=email input=editEmail placeholder=t("email") aria-label=t("email") autofocus=true
-                            testId="signin-email" flex=1 min-width=0
-                        row
-                          input value=name input=editName placeholder=t("yourName") aria-label=t("yourName")
-                            testId="signin-name" flex=1 min-width=0
-                        footer
-                          text (signInError != "" ? signInError : t("emailNote")) testId="signin-note"
-              if e.name.startsWith("do_")
-                column navigationKey=`${e.id}` navigationPresentation="modal" navigationScroll=`sheet-${e.id}` position="absolute" inset=0
-                  display="flex" flex-direction="column"
-                  for form in actionForms(app, e.params.key) key=form.key
-                    header display="flex" align-items="center" justify-content="space-between" padding="8px 16px"
-                      button id="back" press=back aria-label=t("cancel") testId="sheet-cancel"
-                        image "symbol:close"
-                      text form.title role="heading"
-                      button press=submit(form.key) buttonStyle="bordered-prominent" aria-label=form.submit testId="sheet-go"
-                        disabled=(pending(sent) or form.blocked != "" or form.needSignIn)
-                        image "symbol:checkmark"
-                    list id=`sheet-${e.id}` appearance="auto" listStyle="inset-grouped" flex=1 min-height=0
-#FIELDS 22
-              // The cover: the app's photo and headline, full screen, at first launch (first-launch recipe).
-              if e.name != "signin" and not e.name.startsWith("do_") and not seenCover and tb.name == firstRoute(app) and app.cover.image != ""
-                column navigationKey=`${e.id}` navigationBar="none" position="absolute" inset=0 testId="cover"
-                  image app.cover.image alt="" position="absolute" inset=0 width="100%" height="100%" object-fit="cover"
-                  column position="absolute" inset=0 background-color="#00000073"
-                  column position="absolute" inset=0 justify-content="flex-end" padding=24 padding-bottom=40 gap=10
-                    if app.cover.kicker != ""
-                      text app.cover.kicker font="-exact-subheadline" color="#ffffffd9"
-                    text app.cover.headline role="heading" aria-level=1 font="-exact-large-title" color="#ffffff" testId="cover-headline"
-                    if app.cover.text != ""
-                      text app.cover.text color="#ffffffd9"
-                    column gap=10 padding-top=12
-                      button press=startApp buttonStyle="filled" testId="cover-start"
-                        text t("getStarted")
-                      if app.signIn
-                        button press=coverSignIn buttonStyle="bordered" color="#ffffff" testId="cover-signin"
-                          text t("signIn")
-              if e.name != "signin" and not e.name.startsWith("do_") and (seenCover or tb.name != firstRoute(app) or app.cover.image == "")
-                column navigationKey=`${e.id}` navigationScroll=`content-${e.id}` position="absolute" inset=0
-                  display="flex" flex-direction="column"
-                  header display="flex" align-items="center" gap=8 padding="8px 16px"
-                    text titleOf(app, tb.name) role="heading" aria-level=1 flex=1
-                    if app.me.owner
-                      button press=manage aria-label=t("manage") testId=`manage-${tb.name}`
-                        image "symbol:settings"
-                    if app.signIn and app.me.signedIn
-                      button press=askSignOut aria-label=t("signedInAs", name=app.me.name) testId=`signout-${tb.name}`
-                        image "symbol:person-fill"
-                    else if app.signIn
-                      button press=openSignIn aria-label=t("signIn") testId=`signin-${tb.name}`
-                        image "symbol:person"
-                  if loadError != "" and app.screens.length == 0
-                    EmptyState(symbol="symbol:alert", title=t("cantLoadTitle"), message=loadError)
-                      button press=pull testId="retry"
-                        text t("retry")
-                  else if app.screens.length == 0
-                    column flex=1 justify-content="center" align-items="center"
-                      progress aria-label=t("loading") testId="loading"
-                  else if not tabShown(app, tb.name)
-                    // Every tab stays (a panel needs its tab); a screen that is not for this person says why.
-                    if app.signIn and not app.me.signedIn
-                      EmptyState(symbol="symbol:lock", title=t("signInTitle"), message=t("needSignIn"))
-                        button press=openSignIn buttonStyle="filled" testId=`signin-empty-${tb.name}`
-                          text t("signIn")
-                    else
+      // The gate: at first launch the cover, then (for an app with sign-in) the sign-in page, full screen
+      // with no tabs; nothing of the app shows until the person is signed in.
+      if gate
+        column position="absolute" inset=0 testId="gate"
+          if not seenCover and app.cover.image != ""
+            column position="absolute" inset=0 testId="cover"
+              image app.cover.image alt="" position="absolute" inset=0 width="100%" height="100%" object-fit="cover"
+              column position="absolute" inset=0 background-color="#00000073"
+              column position="absolute" inset=0 justify-content="flex-end" padding=24 padding-bottom=48 gap=10
+                if app.cover.kicker != ""
+                  text app.cover.kicker font="-exact-subheadline" color="#ffffffd9"
+                text app.cover.headline role="heading" aria-level=1 font="-exact-large-title" color="#ffffff" testId="cover-headline"
+                if app.cover.text != ""
+                  text app.cover.text color="#ffffffd9"
+                button press=startApp buttonStyle="filled" margin-top=12 testId="cover-start"
+                  text (app.signIn ? t("signIn") : t("getStarted"))
+          else
+            scroll flex=1 min-height=0 testId="signin-page"
+              column min-height="100%" box-sizing="border-box" padding=24 padding-top=64 gap=14 max-width="30rem" margin="0 auto" width="100%"
+                if app.cover.image != ""
+                  image app.cover.image alt="" width="100%" aspect-ratio="16/9" object-fit="cover" border-radius=16
+                text app.title role="heading" aria-level=1 font="-exact-large-title" testId="signin-title"
+                text (codeSent ? t("codeSent", email=email.trim()) : (app.tagline != "" ? app.tagline : t("emailNote"))) color="-exact-secondary-label" testId="signin-lede"
+                if codeSent
+                  input value=code input=editCode submit=signIn placeholder=t("codePlaceholder") aria-label=t("code") autofocus=true
+                    autocomplete="one-time-code" testId="signin-code"
+                  button press=signIn buttonStyle="filled" disabled=(code.trim() == "" or pending(signedIn)) testId="signin-go"
+                    text t("signIn")
+                  button press=restartSignIn testId="signin-restart"
+                    text t("otherEmail")
+                else
+                  input type="email" value=email input=editEmail placeholder=t("email") aria-label=t("email") autocomplete="email"
+                    testId="signin-email"
+                  input value=name input=editName submit=askCode placeholder=t("yourName") aria-label=t("yourName") autocomplete="name"
+                    testId="signin-name"
+                  button press=askCode buttonStyle="filled" disabled=(email.trim() == "" or name.trim() == "" or pending(codeAsked)) testId="signin-ask"
+                    text t("sendCode")
+                  text t("emailNote") font="-exact-footnote" color="-exact-secondary-label"
+                if signInError != ""
+                  text signInError color="-exact-system-red" testId="signin-error"
+      else
+        column flex=1 min-height=0 position="relative"
+          for tb in nav.tabs key=tb.name
+            column role="tabpanel" id=`panel-${tb.name}` position="absolute" inset=0
+              for e in tb.stack key=e.id
+                if e.name.startsWith("do_")
+                  column navigationKey=`${e.id}` navigationPresentation="modal" navigationScroll=`sheet-${e.id}` position="absolute" inset=0
+                    display="flex" flex-direction="column"
+                    for form in actionForms(app, e.params.key) key=form.key
+                      header display="flex" align-items="center" justify-content="space-between" padding="8px 16px"
+                        button id="back" press=back aria-label=t("cancel") testId="sheet-cancel"
+                          image "symbol:close"
+                        text form.title role="heading"
+                        button press=submit(form.key) buttonStyle="bordered-prominent" aria-label=form.submit testId="sheet-go"
+                          disabled=(pending(sent) or form.blocked != "" or form.needSignIn)
+                          image "symbol:checkmark"
+                      list id=`sheet-${e.id}` appearance="auto" listStyle="inset-grouped" flex=1 min-height=0
+#FIELDS 24
+                if not e.name.startsWith("do_")
+                  column navigationKey=`${e.id}` navigationScroll=`content-${e.id}` position="absolute" inset=0
+                    display="flex" flex-direction="column"
+                    header display="flex" align-items="center" gap=8 padding="8px 16px"
+                      text titleOf(app, tb.name) role="heading" aria-level=1 flex=1
+                    if loadError != "" and app.screens.length == 0
+                      EmptyState(symbol="symbol:alert", title=t("cantLoadTitle"), message=loadError)
+                        button press=pull testId="retry"
+                          text t("retry")
+                    else if app.screens.length == 0
+                      column flex=1 justify-content="center" align-items="center"
+                        progress aria-label=t("loading") testId="loading"
+                    else if not tabShown(app, tb.name)
+                      // Every tab stays (a panel needs its tab); a screen that is not for this person says why.
                       EmptyState(symbol="symbol:lock", title=t("notForYouTitle"), message=t("notForYou"))
-                  else
-                    list id=`content-${e.id}` appearance="auto" listStyle="inset-grouped" flex=1 min-height=0
-                      if notice != ""
-                        section
-                          row
-                            image "symbol:checkmark" color="-exact-system-green" aria-hidden=true
-                            text notice flex=1 min-width=0 testId="notice"
-                      if formError != "" and lastKey.includes(".a")
-                        section
-                          row
-                            image "symbol:alert" color="-exact-system-red" aria-hidden=true
-                            text formError color="-exact-system-red" flex=1 min-width=0 testId="form-error"
-                      for sc in screensOf(app, tb.name) key=sc.id
-                        // One place to sign in, at the top of a screen that needs it.
-                        if app.signIn and not app.me.signedIn and sc.needsSignIn
+                    else
+                      list id=`content-${e.id}` appearance="auto" listStyle="inset-grouped" flex=1 min-height=0
+                        if notice != ""
                           section
-                            row gap=12 padding-top=8 padding-bottom=8
-                              text t("signInWhy") flex=1 min-width=0 font="-exact-subheadline" testId=`signin-why-${sc.id}`
-                              button press=openSignIn buttonStyle="filled" testId=`signin-card-${sc.id}`
-                                text t("signIn")
-                        for sec in sc.sections.filter(x => x.visible) key=sec.key
-                          if sec.type == "hero"
-                            section
-                              row padding-top=12 padding-bottom=12
-                                column flex=1 min-width=0 gap=6
-                                  if sec.image != ""
-                                    image sec.image alt="" width="100%" aspect-ratio="16/9" object-fit="cover" border-radius=12
-                                  if sec.kicker != ""
-                                    text sec.kicker font="-exact-footnote" color="-exact-secondary-label"
-                                  text sec.headline font="-exact-title2" testId=`headline-${sec.key}`
-                                  if sec.text != ""
-                                    text sec.text font="-exact-subheadline" color="-exact-secondary-label"
-                                  if sec.ctaLabel != "" and sec.ctaScreen != "" and tabShown(app, sec.ctaScreen)
-                                    row padding-top=6
-                                      button press=pick(sec.ctaScreen) buttonStyle="filled" testId=`cta-${sec.key}`
-                                        text sec.ctaLabel
-                          if sec.type == "stat"
-                            section
-                              row
-                                text sec.title flex=1 min-width=0 color="-exact-secondary-label"
-                                text sec.stat font="-exact-title2" font-variant-numeric="tabular-nums" testId=`stat-${sec.key}`
-                          if sec.type == "form"
-                            for form in sec.forms key=form.key
-#FORM 30
-                          if sec.type == "list" and sec.needSignIn
-                            section
-                              header
-                                text sec.title
-                              row
-                                text t("needSignIn") flex=1 min-width=0 color="-exact-secondary-label" testId=`needsignin-${sec.key}`
-                          if sec.type == "list" and not sec.needSignIn and (sec.layout == "board" or sec.layout == "agenda") and sec.groups.length > 0
-                            for g, gi in sec.groups key=g.name
+                            row
+                              image "symbol:checkmark" color="-exact-system-green" aria-hidden=true
+                              text notice flex=1 min-width=0 testId="notice"
+                        if formError != "" and lastKey.includes(".a")
+                          section
+                            row
+                              image "symbol:alert" color="-exact-system-red" aria-hidden=true
+                              text formError color="-exact-system-red" flex=1 min-width=0 testId="form-error"
+                        for sc in screensOf(app, tb.name) key=sc.id
+                          for sec in sc.sections.filter(x => x.visible) key=sec.key
+                            if sec.type == "hero"
+                              section
+                                row padding-top=12 padding-bottom=12
+                                  column flex=1 min-width=0 gap=6
+                                    if sec.image != ""
+                                      image sec.image alt="" width="100%" aspect-ratio="16/9" object-fit="cover" border-radius=12
+                                    if sec.kicker != ""
+                                      text sec.kicker font="-exact-footnote" color="-exact-secondary-label"
+                                    text sec.headline font="-exact-title2" testId=`headline-${sec.key}`
+                                    if sec.text != ""
+                                      text sec.text font="-exact-subheadline" color="-exact-secondary-label"
+                                    if sec.ctaLabel != "" and sec.ctaScreen != "" and tabShown(app, sec.ctaScreen)
+                                      row padding-top=6
+                                        button press=pick(sec.ctaScreen) buttonStyle="filled" testId=`cta-${sec.key}`
+                                          text sec.ctaLabel
+                            if sec.type == "stat"
+                              section
+                                row
+                                  text sec.title flex=1 min-width=0 color="-exact-secondary-label"
+                                  text sec.stat font="-exact-title2" font-variant-numeric="tabular-nums" testId=`stat-${sec.key}`
+                            if sec.type == "form"
+                              for form in sec.forms key=form.key
+#FORM 32
+                            if sec.type == "list" and sec.needSignIn
                               section
                                 header
-                                  text `${gi == 0 and sec.title != "" ? sec.title + " · " : ""}${g.name} (${g.rows.length})`
-                                if g.rows.length == 0
-                                  row
-                                    text sec.empty color="-exact-secondary-label"
-                                for r in g.rows key=r.key
-#ROW 34
-                          if sec.type == "list" and not sec.needSignIn and not ((sec.layout == "board" or sec.layout == "agenda") and sec.groups.length > 0)
-                            section
-                              header
-                                text (sec.rows.length > 0 ? `${sec.title} (${sec.rows.length})` : sec.title)
-                              if sec.rows.length == 0
+                                  text sec.title
                                 row
-                                  text sec.empty color="-exact-secondary-label" testId=`empty-${sec.key}`
-                              for r in sec.rows key=r.key
-#ROW 32
-      row role="tablist" testId="tabs"
+                                  text t("needSignIn") flex=1 min-width=0 color="-exact-secondary-label" testId=`needsignin-${sec.key}`
+                            if sec.type == "list" and not sec.needSignIn and (sec.layout == "board" or sec.layout == "agenda") and sec.groups.length > 0
+                              for g, gi in sec.groups key=g.name
+                                section
+                                  header
+                                    text `${gi == 0 and sec.title != "" ? sec.title + " · " : ""}${g.name} (${g.rows.length})`
+                                  if g.rows.length == 0
+                                    row
+                                      text sec.empty color="-exact-secondary-label"
+                                  for r in g.rows key=r.key
+#ROW 36
+                            if sec.type == "list" and not sec.needSignIn and not ((sec.layout == "board" or sec.layout == "agenda") and sec.groups.length > 0)
+                              section
+                                header
+                                  text (sec.rows.length > 0 ? `${sec.title} (${sec.rows.length})` : sec.title)
+                                if sec.rows.length == 0
+                                  row
+                                    text sec.empty color="-exact-secondary-label" testId=`empty-${sec.key}`
+                                for r in sec.rows key=r.key
+#ROW 34
+                        // Who is signed in, signing out, and the owner's back office: at the foot of the first screen.
+                        if tb.name == firstRoute(app) and (app.me.signedIn or app.me.owner)
+                          section
+                            header
+                              text t("account")
+                            row
+                              text t("signedInAs", name=app.me.name) flex=1 min-width=0 testId="account-name"
+                            if app.me.owner
+                              button press=manage testId="manage"
+                                text t("manage")
+                            button press=askSignOut destructive=true testId="signout"
+                              text t("signOut")
+        row role="tablist" testId="tabs"
 __TABS__
       dialog id="signout" role="alertdialog" aria-label=t("signOutQ")
         text t("signedInAs", name=app.me.name)

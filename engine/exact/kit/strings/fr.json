@@ -34,5 +34,6 @@
   "choosePhoto": "Choisir",
   "changePhoto": "Changer",
   "purchaseFailed": "L’achat n’a pas abouti. Réessayez.",
-  "purchasePending": "En attente d’approbation."
+  "purchasePending": "En attente d’approbation.",
+  "account": "Compte"
 }

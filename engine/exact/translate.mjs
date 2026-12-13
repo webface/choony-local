@@ -71,13 +71,13 @@ export function contractFor(app, web) {
   const { ui, title } = app, screens = ui.screens;
   const routes = screens.map((s, i) => {
     const r = routeOf(s.id), p = pathOf(s.id, i === 0);
-    return [`  tab ${r} ${q(p || "/")}`, ...(i === 0 && ui.signIn ? [`    signin "/signin"`] : []), `    do_${r} ${q(`${p}/do/:key`)}`].join("\n");
+    return [`  tab ${r} ${q(p || "/")}`, `    do_${r} ${q(`${p}/do/:key`)}`].join("\n");
   }).join("\n");
   const tabs = screens.map((s) => {
     const r = routeOf(s.id);
-    return [`        button role="tab" aria-controls=${q(`panel-${r}`)} aria-selected=(nav.tab == ${q(r)}) press=pick(${q(r)}) testId=${q(`tab-${r}`)} flex=1`,
-      `          image ${q(`symbol:${ICONS[s.icon] || "list"}`)}`,
-      `          text ${q(s.title || s.id)}`].join("\n");
+    return [`          button role="tab" aria-controls=${q(`panel-${r}`)} aria-selected=(nav.tab == ${q(r)}) press=pick(${q(r)}) testId=${q(`tab-${r}`)} flex=1`,
+      `            image ${q(`symbol:${ICONS[s.icon] || "list"}`)}`,
+      `            text ${q(s.title || s.id)}`].join("\n");
   }).join("\n");
   // The brand: its accent (lighter in dark mode so it keeps its contrast) and, for a dark look, a dark scheme.
   const b = ui.brand || {}, attrs = [];
@@ -111,25 +111,26 @@ export const answer: Answer = (source, args, store, storage) => run(source, args
 
 // Smoke tests every app gets: it loads, each tab opens, and (on the preview, where codes are simulated) sign-in works.
 export function testsFor(app) {
-  const { ui } = app, screens = ui.screens, first = routeOf(screens[0].id);
+  const { ui } = app, screens = ui.screens;
   const hero = (screens[0].sections || []).findIndex((x) => x.type === "hero");
-  // A fresh store sees the cover first (when the app has a cover photo): the tests step past it.
-  const past = app.rules.assets?.hero ? [`  expect tree has "cover-headline"`, `  tap "cover-start"`, `  clock settle`] : [];
+  // A fresh store sees the cover first (when the app has a cover photo), then, for an app with sign-in,
+  // the sign-in page: nothing of the app shows until the person is signed in.
+  const cover = !!app.rules.assets?.hero;
+  const past = cover ? [`  expect tree has "cover-headline"`, `  tap "cover-start"`, `  clock settle`] : [];
+  const signIn = ui.signIn ? [`  type "signin-email" "tester@example.test"`, `  type "signin-name" "Tester"`, `  tap "signin-ask"`, `  clock data`,
+    `  type "signin-code" "TEST-CODE"`, `  tap "signin-go"`, `  clock data`, `  clock settle`] : [];
   const out = [`// Generated smoke tests. They run against the app's local preview (choony studio), where sign-in`,
-    `// accepts any eight-character code; the live server emails a real one.`, ``,
-    `test "the app loads its first screen"`, `  clock data`, ...past, `  expect tree missing "retry"`,
-    ...(hero >= 0 ? [`  expect tree has ${q(`headline-${screens[0].id}.s${hero}`)}`] : []), ``];
-  if (past.length) out.push(`test "the cover shows once"`, `  clock data`, `  expect tree has "cover-headline"`, `  tap "cover-start"`, `  clock settle`,
+    `// accepts any eight-character code; the live server emails a real one.`, ``];
+  if (cover) out.push(`test "the cover shows once"`, `  clock data`, `  expect tree has "cover-headline"`, `  expect tree missing "tabs"`, `  tap "cover-start"`, `  clock settle`,
     `  expect tree missing "cover-headline"`, `  reload`, `  clock data`, `  expect tree missing "cover-headline"`, ``);
-  out.push(`test "every tab opens"`, `  clock data`, ...past);
-  for (const s of screens) { const r = routeOf(s.id); out.push(`  tap ${q(`tab-${r}`)}`, `  clock data`, `  expect tree missing "retry"`); }
-  out.push(``);
   if (ui.signIn) {
-    out.push(`test "sign in with an emailed code"`, `  clock data`, ...past, `  tap ${q(`signin-${first}`)}`, `  clock settle`,
-      `  type "signin-email" "tester@example.test"`, `  type "signin-name" "Tester"`, `  tap "signin-ask"`, `  clock data`,
-      `  type "signin-code" "TEST-CODE"`, `  tap "signin-go"`, `  clock data`, `  clock settle`,
-      `  expect tree has ${q(`signout-${first}`)}`, `  expect state app.me.name == ${q(handleOf("tester@example.test", "Tester"))}`, ``);
-  }
+    out.push(`test "nothing shows until signed in"`, `  clock data`, ...past, `  expect tree has "signin-page"`, `  expect tree missing "tabs"`, ``);
+    out.push(`test "sign in with an emailed code"`, `  clock data`, ...past, ...signIn, `  expect tree missing "signin-page"`, `  expect tree has "tabs"`,
+      `  expect state app.me.name == ${q(handleOf("tester@example.test", "Tester"))}`, ``);
+  } else out.push(`test "the app loads its first screen"`, `  clock data`, ...past, `  expect tree missing "retry"`, ...(hero >= 0 ? [`  expect tree has ${q(`headline-${screens[0].id}.s${hero}`)}`] : []), ``);
+  out.push(`test "every tab opens"`, `  clock data`, ...past, ...signIn);
+  for (const sc of screens) { const r = routeOf(sc.id); out.push(`  tap ${q(`tab-${r}`)}`, `  clock data`, `  expect tree missing "retry"`); }
+  out.push(``);
   return out.join("\n");
 }
 
