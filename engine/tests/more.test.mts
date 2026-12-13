@@ -1,0 +1,99 @@
+import * as M from "../template/server/more.ts";
+import assert from "node:assert/strict";
+let n = 0; const t = async (name: string, f: () => any) => { await f(); n++; console.log("ok", name); };
+
+await t("TOTP matches RFC 6238 (SHA-1, T=59s, last 6 digits of 94287082)", async () => {
+  const secret = new TextEncoder().encode("12345678901234567890");
+  assert.equal(await M.totpAt(secret, Math.floor(59 / 30)), "287082");
+  assert.equal(await M.totpAt(secret, Math.floor(1111111109 / 30)), "081804");
+  assert.equal(await M.totpCheck(secret, "287082", 59000), 1);
+  assert.equal(await M.totpCheck(secret, "287082", 59000 + 90000), null); // three steps later: refused
+  assert.equal(await M.totpCheck(secret, "28708", 59000), null);
+});
+await t("base32 of the RFC secret", () => assert.equal(M.base32(new TextEncoder().encode("12345678901234567890")), "GEZDGNBVGY3TQOJQGEZDGNBVGY3TQOJQ"));
+await t("TOTP secret differs per person and per setup", async () => {
+  const a = await M.totpSecret("s", "a@x.co", "n1"), b = await M.totpSecret("s", "b@x.co", "n1"), c = await M.totpSecret("s", "a@x.co", "n2");
+  assert.notDeepEqual(a, b); assert.notDeepEqual(a, c); assert.equal(a.length, 20);
+});
+await t("codes: percent, fixed, used up, expired, off, unknown", () => {
+  const codes: M.Code[] = [{ code: "TEN", percent: 10, used: 0 }, { code: "FIVE", cents: 500, used: 2, max: 2 }, { code: "OLD", percent: 50, used: 0, until: 1000 }, { code: "NO", percent: 5, used: 0, off: true }, { code: "ALL", percent: 100, used: 0 }];
+  assert.deepEqual(M.discount(codes, " ten ", 4500), { ok: true, code: "TEN", off: 450 });
+  assert.deepEqual(M.discount(codes, "five", 4500), { ok: false, error: "code_used_up" });
+  assert.deepEqual(M.discount(codes, "old", 4500, 2000), { ok: false, error: "code_expired" });
+  assert.deepEqual(M.discount(codes, "no", 4500), { ok: false, error: "code_unknown" });
+  assert.deepEqual(M.discount(codes, "nope", 4500), { ok: false, error: "code_unknown" });
+  assert.deepEqual(M.discount(codes, "ALL", 4500), { ok: true, code: "ALL", off: 4500 });
+  assert.equal(M.discount(codes, "", 4500), null);
+  assert.equal(M.discount([{ code: "BIG", cents: 9000, used: 0 }], "big", 4500)!.ok && (M.discount([{ code: "BIG", cents: 9000, used: 0 }], "big", 4500) as any).off, 4500);
+});
+await t("new code checks", () => {
+  assert.equal(M.newCode({ code: "a" }), "bad_code");
+  assert.equal(M.newCode({ code: "SPRING", percent: 10, cents: 100 }), "percent_or_amount");
+  assert.equal(M.newCode({ code: "SPRING", percent: 0 }), "bad_percent");
+  assert.deepEqual(M.newCode({ code: "spring-24", percent: "15", max: "20" }), { code: "SPRING-24", percent: 15, max: 20, used: 0 });
+});
+await t("spread keeps the total and every line", () => {
+  const cut = M.spread([1000, 2500, 1500], 1000);
+  assert.equal(cut.reduce((a, b) => a + b, 0), 4000); assert.ok(cut.every((x) => x >= 0));
+  assert.deepEqual(M.spread([500], 500), [0]);
+});
+await t("repeat makes a weekly series with its own ids, capped", () => {
+  const r = { date: "startsAt", id: "sessionId", every: 7 * 86400000, max: 12 };
+  const s = M.expandRepeat(r, { sessionId: "tue", startsAt: 1000, seats: 8 }, 3)!;
+  assert.deepEqual(s.map((x) => [x.sessionId, x.startsAt, x.seats]), [["tue", 1000, 8], ["tue-2", 1000 + 7 * 86400000, 8], ["tue-3", 1000 + 14 * 86400000, 8]]);
+  assert.equal(M.expandRepeat(r, { sessionId: "x", startsAt: 1 }, 13), null);
+  assert.equal(M.expandRepeat(r, { sessionId: "x", startsAt: 1 }, 0), null);
+});
+await t("reminder timing", () => {
+  const r = { view: "V", list: "items", match: { classId: "classId" }, at: "startsAt", before: 86400000, line: "x" };
+  assert.equal(M.reminderDue({ startsAt: 200000000 }, r, 200000000 - 86400000 - 1), "wait");
+  assert.equal(M.reminderDue({ startsAt: 200000000 }, r, 200000000 - 1000), "send");
+  assert.equal(M.reminderDue({ startsAt: 200000000 }, r, 200000001), "drop");
+  assert.equal(M.reminderDue(undefined, r, 1), "drop");
+  assert.deepEqual(M.rowFor([{ classId: "a" }, { classId: "b", startsAt: 5 }], r.match, { classId: "b" }), { classId: "b", startsAt: 5 });
+});
+await t("spec readers", () => {
+  const ui = { signIn: true, invite: true, schedule: [{ command: "CloseDue", every: "15min", now: "now", rows: { view: "Sessions", list: "items", fill: { sessionId: "sessionId" }, due: { column: "startsAt", before: 7200000 } } }, { command: "Bad", every: "minute" }],
+    screens: [{ sections: [
+      { type: "form", command: "AddSession", owner: true, repeat: { date: "startsAt", id: "sessionId", every: "week" }, fields: { startsAt: {} } },
+      { type: "list", view: "Sessions", list: "items", actions: [
+        { command: "Book", price: { amount: 2000 }, fields: { by: { me: true }, at: { now: true } }, remind: { view: "Sessions", list: "items", match: { sessionId: "sessionId" }, at: "startsAt", before: 86400000, line: "Tomorrow" } },
+        { command: "Cancel", cancels: "Book", refund: true, then: { command: "OfferSpot", view: "Waiting", list: "items", match: { sessionId: "sessionId" }, fill: { sessionId: "sessionId", who: "who" }, tell: "who", line: "A spot opened" } },
+        { command: "Join", price: { amount: 4900, every: "month", ends: "EndMembership", renews: "AddCredits" } },
+      ] } ] }] };
+  assert.equal(M.schedulesOf(ui).length, 1);
+  assert.deepEqual([...M.systemCmdsOf(ui)].sort(), ["AddCredits", "CloseDue", "EndMembership", "OfferSpot"]);
+  assert.deepEqual(M.nowFieldsOf(ui).get("Book"), ["at"]);
+  assert.deepEqual(M.nowFieldsOf(ui).get("CloseDue"), ["now"]);
+  assert.deepEqual(M.cancelsOf(ui).get("Cancel"), { of: "Book", refund: true });
+  assert.equal(M.thensOf(ui).get("Cancel")!.tell, "who");
+  assert.equal(M.repeatsOf(ui).get("AddSession")!.every, 7 * 86400000);
+  assert.equal(M.remindsOf(ui).get("Book")!.before, 86400000);
+  assert.equal(M.inviteOnly(ui), true);
+  assert.deepEqual(M.sharedFields(["by", "sessionId", "at"], ["sessionId", "by"]), ["by", "sessionId"]);
+  assert.deepEqual(M.fieldNamesOf({ schema: { type: "object", properties: { _tag: {}, a: {}, b: {} } } }), ["a", "b"]);
+});
+await t("nonces: good once-signed, expired, forged", async () => {
+  const mac = async (s: string) => (await M.sha256hex("k" + s));
+  const n = await M.makeNonce(mac);
+  assert.equal(await M.nonceOk(mac, n), true);
+  assert.equal(await M.nonceOk(mac, n, Date.now() + 700000), false);
+  assert.equal(await M.nonceOk(mac, n.replace(/.$/, (c) => (c === "0" ? "1" : "0"))), false);
+});
+await t("identity token: checked signature, issuer, audience, expiry and nonce", async () => {
+  const { privateKey, publicKey } = await crypto.subtle.generateKey({ name: "RSASSA-PKCS1-v1_5", modulusLength: 2048, publicExponent: new Uint8Array([1, 0, 1]), hash: "SHA-256" }, true, ["sign", "verify"]);
+  const jwk: any = { ...(await crypto.subtle.exportKey("jwk", publicKey)), kid: "k1" };
+  const b64u = (x: any) => Buffer.from(typeof x === "string" ? x : JSON.stringify(x)).toString("base64url");
+  const make = async (body: any, kid = "k1") => { const h = b64u({ alg: "RS256", kid }), b = b64u(body); const sig = Buffer.from(await crypto.subtle.sign("RSASSA-PKCS1-v1_5", privateKey, new TextEncoder().encode(`${h}.${b}`))).toString("base64url"); return `${h}.${b}.${sig}`; };
+  const now = Math.floor(Date.now() / 1000), good = { iss: "https://appleid.apple.com", aud: "app.choony.riverside", exp: now + 600, iat: now, email: "Ann@Example.com", email_verified: "true", nonce: "N1", sub: "s" };
+  const o = { issuer: "https://appleid.apple.com", audiences: ["app.choony.riverside"], keys: async () => [jwk], nonce: async (x: string) => x === "N1" };
+  assert.deepEqual(await M.verifyIdToken(await make(good), o), { email: "ann@example.com", verified: true, sub: "s" });
+  assert.equal(await M.verifyIdToken(await make({ ...good, aud: "app.choony.other" }), o), null);
+  assert.equal(await M.verifyIdToken(await make({ ...good, exp: now - 1 }), o), null);
+  assert.equal(await M.verifyIdToken(await make({ ...good, iss: "https://evil" }), o), null);
+  assert.equal(await M.verifyIdToken(await make({ ...good, nonce: "N2" }), o), null);
+  assert.equal(await M.verifyIdToken(await make(good, "k2"), o), null);
+  const tok = await make(good); const [h, , sg] = tok.split(".");
+  assert.equal(await M.verifyIdToken(`${h}.${b64u({ ...good, email: "eve@x.co" })}.${sg}`, o), null);
+});
+console.log(`${n} passed`);

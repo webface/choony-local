@@ -13,6 +13,7 @@ import { page, rules, fonts } from "./assets.ts";
 import { shapeOf } from "./shape.ts";
 import { sendSignInLink, sendSignInCode, sendNotice, stripe, stripeEventFrom, useCloudflareMail, type Secrets } from "./own.ts";
 import { verifyAppleTransaction } from "./apple.ts";
+import * as More from "./more.ts";
 import { iapOf, bundleIdsOf, makeAuth, normFieldsOf, normalized, meFieldsOf, mailOf, sendMail, pricesOf, unitsOf, sign, same, ownerCmdsOf, viewAccessOf, viewFor, rolesOf, roleCmdsOf, myRoleFieldsOf, roleGate, sessionCookies } from "./auth.ts";
 
 const AppLive = App.layer(Layer.empty).pipe(Layer.provide(DomainCloudflare.layerDurableObjects()));
@@ -50,6 +51,13 @@ const iap = iapOf((rules as any).ui), iapBundles = bundleIdsOf((rules as any).ui
 const viewAccess = viewAccessOf((rules as any).ui);
 // The person who built the app runs it: owner-only commands are refused from anyone else.
 const ownerCmds = ownerCmdsOf((rules as any).ui);
+// What the app does by itself (more.ts): the clock, scheduled actions, reminders, cancelling with a
+// refund, follow-ups, repeats. Commands the server runs by itself are the owner's from outside.
+const UI = (rules as any).ui;
+const nowFields = More.nowFieldsOf(UI), schedules = More.schedulesOf(UI), reminds = More.remindsOf(UI), cancels = More.cancelsOf(UI);
+const thens = More.thensOf(UI), repeats = More.repeatsOf(UI), INVITE = More.inviteOnly(UI);
+for (const c of More.systemCmdsOf(UI)) ownerCmds.add(c);
+const TICKS = schedules.length > 0 || reminds.size > 0;
 // Roles: the owner assigns people to roles on the Team screen. Who holds which role lives in a
 // Cloudflare KV namespace that Alchemy declares and binds with this Worker (a local one under
 // alchemy dev). An app without roles declares no namespace.
@@ -69,6 +77,11 @@ const manifest = {
   ownerOnly: [...ownerCmds],
   prices: Object.fromEntries([...prices].map(([k, v]) => [k, { ...(v.from && !v.from.lookup ? { column: v.from.column } : { amount: v.amount }), currency: v.currency, per: v.per, ...(v.cart && (OWN || !!(rules as any).auth?.secret) ? { cart: true } : {}) }])),
   iap: Object.fromEntries(iap),
+  // Sign-in extras the page and the phone app offer: invite-only, two-step, other accounts, discount codes.
+  invite: More.inviteOnly((rules as any).ui),
+  twoStep: !!(rules as any).ui?.signIn,
+  signInWith: ((rules as any).auth?.oauth ?? []).filter((x: unknown) => x === "google" || x === "apple"),
+  codes: [...pricesOf((rules as any).ui).values()].some((p) => !p.every),
   brief: (rules as any).brief ?? "",
   rules: (rules as any).rules ?? [],
   proof: (rules as any).proof ?? [],
@@ -91,6 +104,11 @@ const webManifest = JSON.stringify({ name: brandName, short_name: shortName, sta
 const pageHtml = page.replace("<title>App</title>", `<title>${htmlEsc(brandName)}</title>`).replace("</head>",
   `<link rel="manifest" href="/app.webmanifest"><meta name="theme-color" content="${brandAccent}"><meta name="mobile-web-app-capable" content="yes"><meta name="apple-mobile-web-app-capable" content="yes"><meta name="apple-mobile-web-app-title" content="${htmlEsc(shortName)}">${homeIconUrl ? `<link rel="apple-touch-icon" href="${homeIconUrl}"><link rel="icon" href="${homeIconUrl}">` : ""}</head>`);
 const byTag = new Map(commands.map((c: any) => [c.tag ?? c.identifier, c]));
+const fieldNames = new Map(manifest.commands.map((c) => [c.tag, More.fieldNamesOf(c.schema)]));
+// A cancel and the paid action it undoes are tied by the fields they share (the class and the person).
+const cancelKeys = new Map([...cancels].map(([c, x]) => [c, More.sharedFields(fieldNames.get(c) ?? [], fieldNames.get(x.of) ?? [], [...(nowFields.get(c) ?? []), ...(nowFields.get(x.of) ?? [])])]));
+const refundsFor = new Map<string, { cancel: string; fields: string[] }[]>();
+for (const [c, x] of cancels) if (x.refund) refundsFor.set(x.of, [...(refundsFor.get(x.of) ?? []), { cancel: c, fields: cancelKeys.get(c) ?? [] }]);
 const json = (body: unknown, status = 200) => HttpServerResponse.jsonUnsafe(body, { status });
 
 export default class AppWorker extends Cloudflare.Worker<AppWorker>()(
@@ -103,7 +121,9 @@ export default class AppWorker extends Cloudflare.Worker<AppWorker>()(
     const teamKv = ROLES.length ? yield* Cloudflare.KV.ReadWriteNamespace(Cloudflare.KV.Namespace("Team")) : null;
     // Own keys: one namespace for rate limits and payments in progress, one bucket for uploads.
     // An app that sells in-app purchases needs the store too: it remembers which App Store transactions it has delivered.
-    const store = OWN || iap.size ? yield* Cloudflare.KV.ReadWriteNamespace(Cloudflare.KV.Namespace("Store")) : null;
+    // So does any app with sign-in or prices: two-step settings, invites, discount codes, reminders,
+    // and which payment a cancel refunds all live there.
+    const store = OWN || iap.size || signIn || prices.size || TICKS ? yield* Cloudflare.KV.ReadWriteNamespace(Cloudflare.KV.Namespace("Store")) : null;
     const bucket = R2_FILES ? yield* Cloudflare.R2.ReadWriteBucket(Cloudflare.R2.Bucket("Files")) : null;
     // Own keys with Cloudflare email: mail goes out through this Worker's send_email binding (no key).
     const cfMail = OWN && (rules as any).mail?.provider === "cloudflare" ? yield* Cloudflare.Email.Send(Cloudflare.Email.SendEmail("Mail")) : null;
@@ -119,6 +139,10 @@ export default class AppWorker extends Cloudflare.Worker<AppWorker>()(
       return true;
     }) as any : Effect.succeed(true);
     const kvGet = (k: string): Effect.Effect<any> => store ? Effect.map(Effect.orElseSucceed(store.get(k, "text") as any, () => null), (t: any) => { try { return t ? JSON.parse(t) : null; } catch { return null; } }) as any : Effect.succeed(null);
+    const useCode = (code: string): Effect.Effect<void> => Effect.gen(function* () {
+      const codes: any[] = (yield* kvGet("codes")) ?? [], c = codes.find((x) => x.code === code);
+      if (c) { c.used = Number(c.used ?? 0) + 1; yield* kvPut("codes", codes, 3650 * 86400); }
+    }) as any;
     const kvPut = (k: string, v: unknown, ttl = 90 * 86400): Effect.Effect<void> => store ? Effect.asVoid(Effect.orElseSucceed(store.put(k, JSON.stringify(v), { expirationTtl: ttl }) as any, () => undefined)) as any : Effect.void;
     // The app's emails: through the hosted relay, or (own keys) straight from Resend.
     const notifyMail = (m: { to: "me" | "owner"; email?: string; line: string; fields: Record<string, unknown>; lang: string }) => {
@@ -132,7 +156,8 @@ export default class AppWorker extends Cloudflare.Worker<AppWorker>()(
     // The model's services exist here at init; request handlers are given them.
     const services = yield* Effect.context<never>();
     // Runs a paid action after the payment went through (hosted relay or Stripe webhook).
-    const runPaid = (job: { command: string; input: any; email?: string; lang?: string; extra?: Record<string, string>; quiet?: boolean }): Effect.Effect<{ ok: boolean; refused?: string; error?: string }> => {
+    // pay/amount: which payment this was (a cancel may refund it later); code: the discount code it used.
+    const runPaid = (job: { command: string; input: any; email?: string; lang?: string; extra?: Record<string, string>; quiet?: boolean; pay?: string; line?: number; amount?: number; code?: string }): Effect.Effect<{ ok: boolean; refused?: string; error?: string }> => {
       const cmd = byTag.get(job.command);
       if (!cmd || !prices.has(job.command)) return Effect.succeed({ ok: false, refused: "NoSuchCommand" });
       return Effect.gen(function* () {
@@ -149,6 +174,8 @@ export default class AppWorker extends Cloudflare.Worker<AppWorker>()(
         const lang = ["en", "fr", "es"].includes(String(job.lang)) ? String(job.lang) : "en";
         if (how?.me && typeof job.email === "string" && job.email) yield* Effect.promise(() => notifyMail({ to: "me", email: String(job.email), line: how.line, fields, lang }));
         if (!job.quiet && (how?.owner || (OWN && job.extra && Object.keys(job.extra).length))) yield* Effect.promise(() => notifyMail({ to: "owner", line: how?.line ?? `New order: ${job.command}`, fields: { ...fields, ...(job.extra ?? {}) }, lang }));
+        if (job.code) yield* useCode(job.code);
+        yield* after(job.command, fields, String(job.email ?? ""), lang, job.pay ? { pay: String(job.pay), amount: Number(job.amount ?? 0), ...(job.line != null ? { line: job.line } : {}) } : undefined);
         return { ok: true };
       }).pipe(
         Effect.provide(services),
@@ -172,7 +199,8 @@ export default class AppWorker extends Cloudflare.Worker<AppWorker>()(
       if (ownerCmds.has(tag) && !isOwner(person)) return { ok: false as const, status: 403, error: "owner_only" };
       const rg = roleGate(tag, body ?? {}, roleCmds, myRoles, yield* heldBy(person?.email), isOwner(person), ROLES);
       if (!rg.ok) return { ok: false as const, status: 403, error: rg.error as string };
-      const mine = { ...(person ? Object.fromEntries((meFields.get(tag) ?? []).map((f) => [f, person.handle])) : {}), ...rg.fill };
+      if (yield* staffNeedsTwoStep(tag, person)) return { ok: false as const, status: 403, error: "two_step_required" };
+      const mine = { ...(person ? Object.fromEntries((meFields.get(tag) ?? []).map((f) => [f, person.handle])) : {}), ...rg.fill, ...More.nowFill(nowFields.get(tag)) };
       const ok = yield* Schema.decodeUnknownEffect(cmd)({ ...body, ...mine, _tag: tag }).pipe(Effect.map(() => true), Effect.orElseSucceed(() => false));
       if (!ok) return { ok: false as const, status: 400, error: "please check this" };
       const { _tag, lang: _l, ...input } = { ...body, ...mine } as any;
@@ -203,6 +231,171 @@ export default class AppWorker extends Cloudflare.Worker<AppWorker>()(
       }
       return { ok: true as const, input, amount, label, price };
     }) as any;
+    // ---------- Who is asking ----------
+    // The signed-in person, as the session says, before any check of this app's own (two-step, invites).
+    const rawPerson = (request: any): Effect.Effect<any> => (signIn && auth ? Effect.promise(() => auth.person(sessionCookies(request.cookies, request.headers["authorization"]))) : Effect.succeed(null)) as any;
+    const twoStepOf = (email: string): Effect.Effect<any> => Effect.map(kvGet(`2fa:${email.toLowerCase()}`), (x: any) => (x?.on ? x : null)) as any;
+    const settingsOf = (): Effect.Effect<any> => Effect.map(kvGet("settings"), (x: any) => x ?? {}) as any;
+    const invitedOf = (): Effect.Effect<string[]> => Effect.map(kvGet("invited"), (x: any) => (Array.isArray(x) ? x : [])) as any;
+    // Invite-only: the owner, anyone holding a role, and the emails the owner invited.
+    const mayEnter = (email: string): Effect.Effect<boolean> => Effect.gen(function* () {
+      if (!INVITE) return true;
+      const e = email.toLowerCase();
+      if (e === ownerEmail) return true;
+      if ((yield* heldBy(e)).length) return true;
+      return (yield* invitedOf()).includes(e);
+    }) as any;
+    const known = new Set<string>();
+    // The person for every route that acts or reads: invite-only and two-step are applied here, and
+    // the app learns which email a public handle belongs to (for reminders and "tell").
+    const who = (request: any): Effect.Effect<any> => Effect.gen(function* () {
+      const p: any = yield* rawPerson(request);
+      if (!p) return null;
+      if (!(yield* mayEnter(p.email))) return null;
+      if (!p.twoStep && (yield* twoStepOf(p.email))) return null;
+      if (!known.has(p.handle)) { known.add(p.handle); if (!(yield* kvGet(`who:${p.handle}`))) yield* kvPut(`who:${p.handle}`, { e: p.email }, 400 * 86400); }
+      return p;
+    }) as any;
+    // Owner and staff may be made to use two-step sign-in (the owner's setting).
+    const staffNeedsTwoStep = (tag: string, person: any): Effect.Effect<boolean> => Effect.gen(function* () {
+      if (!person || person.twoStep) return false;
+      if (!ownerCmds.has(tag) && !roleCmds.has(tag)) return false;
+      return (yield* settingsOf()).twoStepStaff === true;
+    }) as any;
+
+    // ---------- Commands the server runs by itself ----------
+    const runSystem = (tag: string, fields: Record<string, unknown>): Effect.Effect<{ ok: boolean; refused?: string; error?: string }> => {
+      const cmd = byTag.get(tag);
+      if (!cmd) return Effect.succeed({ ok: false, error: "no such command" });
+      return Effect.gen(function* () {
+        const input = yield* Schema.decodeUnknownEffect(cmd)({ ...fields, ...More.nowFill(nowFields.get(tag)), _tag: tag });
+        const client: any = yield* AppApi.clientInProcess;
+        const { _tag, ...f } = input as any;
+        const receipt: any = yield* client[tag](f);
+        return Array.isArray(receipt?.events) && receipt.events.length === 0 ? { ok: false, refused: "NothingChanged" } : { ok: true };
+      }).pipe(
+        Effect.provide(services),
+        Effect.catch((e: any) => Effect.succeed(e && typeof e._tag === "string" && manifest.commands.some((c) => c.rejects.includes(e._tag)) ? { ok: false, refused: e._tag as string } : { ok: false, error: String(e?.message ?? e) })),
+        Effect.scoped,
+      ) as any;
+    };
+    const readList = (view: string, list: string): Effect.Effect<any[]> => Effect.gen(function* () {
+      const client: any = yield* AppApi.clientInProcess;
+      const state: any = yield* client[view].get(shape.views.find((v: any) => v.name === view)?.constKey ?? "all");
+      return Array.isArray(state?.[list]) ? state[list] : [];
+    }).pipe(Effect.provide(services), Effect.catch(() => Effect.succeed([])), Effect.scoped) as any;
+    // Refunds one earlier payment (a whole payment, or one line of a basket) for a cancel.
+    const refundRef = (ref: any): Effect.Effect<boolean> => Effect.gen(function* () {
+      const ha = (rules as any).auth;
+      if (!OWN) {
+        if (!ha?.secret || !ha?.relay) return false;
+        const raw = JSON.stringify({ project: ha.project, at: Math.floor(Date.now() / 1000), pay: String(ref.pay), why: "cancelled" });
+        const sig = yield* Effect.promise(() => sign(ha.secret, raw));
+        const r = yield* Effect.promise(() => fetch(ha.relay.replace(/\/app-mail$/, "/app-refund"), { method: "POST", headers: { "content-type": "application/json", "x-proof-sig": sig }, body: raw }).then((x) => x.json().then((j: any) => !!j?.ok || /already/.test(String(j?.error ?? ""))), () => false));
+        return r;
+      }
+      const row: any = yield* kvGet(`pay:${ref.pay}`);
+      if (!row?.intent) return false;
+      return yield* Effect.promise(() => stripe(sec, "POST", "/v1/refunds", { payment_intent: row.intent, amount: Number(ref.amount), metadata: { choony: "app-pay", pay: ref.pay, reason: "cancelled" } }, `cancel-refund-${ref.pay}-${ref.line ?? 0}`).then(() => true, () => false));
+    }) as any;
+    // What follows an action that went through: its reminder, the refund a cancel brings, the follow-up.
+    const after = (tag: string, fields: Record<string, unknown>, email: string, lang: string, paid?: { pay: string; line?: number; amount: number }): Effect.Effect<void> => Effect.gen(function* () {
+      if (!store) return;
+      // A paid action remembers its payment under the fields a cancel shares with it.
+      if (paid) for (const r of refundsFor.get(tag) ?? []) yield* kvPut(`paid:${yield* Effect.promise(() => More.matchKey(tag, r.fields, fields))}`, { ...paid, email }, 400 * 86400);
+      const rm = reminds.get(tag);
+      if (rm && email) {
+        const list: any[] = (yield* kvGet("reminders")) ?? [];
+        const key = yield* Effect.promise(() => More.matchKey(tag, Object.keys(rm.match), fields));
+        if (list.length < 5000 && !list.some((x) => x.k === key && x.e === email)) yield* kvPut("reminders", [...list, { k: key, c: tag, e: email, l: lang, f: Object.fromEntries(Object.keys(rm.match).map((m) => [m, fields[m]])) }], 400 * 86400);
+      }
+      const cx = cancels.get(tag);
+      if (cx) {
+        const shared = cancelKeys.get(tag) ?? [];
+        // The reminder for the booking goes.
+        const rmOf = reminds.get(cx.of);
+        if (rmOf && email) {
+          const list: any[] = (yield* kvGet("reminders")) ?? [];
+          const left = list.filter((x) => !(x.c === cx.of && x.e === email && shared.every((f) => !(f in x.f) || String(x.f[f]) === String(fields[f]))));
+          if (left.length !== list.length) yield* kvPut("reminders", left, 400 * 86400);
+        }
+        if (cx.refund) {
+          const k = `paid:${yield* Effect.promise(() => More.matchKey(cx.of, shared, fields))}`, ref: any = yield* kvGet(k);
+          if (ref) {
+            const ok = yield* refundRef(ref);
+            yield* kvPut(k, { ...ref, refunded: ok }, ok ? 86400 : 400 * 86400);
+            if (ok && store) yield* Effect.asVoid(Effect.orElseSucceed(store.delete(k) as any, () => undefined));
+            const c = `${(Number(ref.amount) / 100).toFixed(2)}`;
+            if (ok && (ref.email || email)) yield* Effect.promise(() => notifyMail({ to: "me", email: String(ref.email || email), line: "Your payment was refunded", fields: { ...fields, refunded: c }, lang }));
+            if (!ok) yield* Effect.promise(() => notifyMail({ to: "owner", line: `Please refund by hand: "${tag}" went through but the automatic refund failed`, fields: { ...fields, amount: c, payment: String(ref.pay) }, lang }));
+          }
+        }
+      }
+      const th = thens.get(tag);
+      if (th) {
+        const row = More.firstMatch(yield* readList(th.view, th.list), th.match, fields);
+        if (row) {
+          const f = More.fillFrom(row, th.fill), out = yield* runSystem(th.command, f);
+          if (out.ok && th.tell && row[th.tell] != null) {
+            const to: any = yield* kvGet(`who:${String(row[th.tell])}`);
+            if (to?.e) yield* Effect.promise(() => notifyMail({ to: "me", email: String(to.e), line: th.line || "There is news about your booking", fields: f, lang }));
+            // Seated from a waitlist after a cancel: they get the booking's reminder too, as if they had booked.
+            const rmx = cancels.get(tag) ? reminds.get(cancels.get(tag)!.of) : undefined;
+            if (to?.e && rmx) {
+              const of = cancels.get(tag)!.of, list: any[] = (yield* kvGet("reminders")) ?? [], key = yield* Effect.promise(() => More.matchKey(of, Object.keys(rmx.match), f));
+              if (!list.some((x) => x.k === key && x.e === to.e)) yield* kvPut("reminders", [...list, { k: key, c: of, e: String(to.e), l: lang, f: Object.fromEntries(Object.keys(rmx.match).map((m) => [m, f[m]])) }], 400 * 86400);
+            }
+          }
+        }
+      }
+    }).pipe(Effect.catch(() => Effect.void)) as any;
+
+    // A membership renewed or ended: runs the price's "renews" or "ends" action with the same fields.
+    const memberPhase = (job: { command: string; input: any; email?: string; lang?: string }, phase: "renew" | "end"): Effect.Effect<{ ran?: string; refused?: string }> => Effect.gen(function* () {
+      const pr = prices.get(job.command), next = phase === "renew" ? pr?.renews : pr?.ends;
+      if (!pr?.every || !next) return {};
+      const out = yield* runSystem(next, job.input ?? {});
+      if (phase === "end" && job.email) yield* Effect.promise(() => notifyMail({ to: "me", email: String(job.email), line: "Your membership has ended", fields: job.input ?? {}, lang: String(job.lang ?? "en") }));
+      return out.ok ? { ran: next } : { refused: out.refused ?? out.error ?? "failed" };
+    }) as any;
+
+    // ---------- Every quarter hour: scheduled actions, then reminders ----------
+    const tick = (at: number): Effect.Effect<void> => Effect.gen(function* () {
+      if (!store) return;
+      for (let i = 0; i < schedules.length; i++) {
+        const s = schedules[i]!, period = More.periodOf(s, at);
+        if ((yield* kvGet(`sched:${i}:${s.command}`)) === period) continue;
+        yield* kvPut(`sched:${i}:${s.command}`, period, 400 * 86400);
+        if (!s.rows) { yield* runSystem(s.command, {}); continue; }
+        const rows = (yield* readList(s.rows.view, s.rows.list)).slice(0, 500);
+        for (const row of rows) {
+          const f = More.fillFrom(row, s.rows.fill);
+          if (s.rows.due) {
+            const t = Number(row?.[s.rows.due.column]);
+            if (!Number.isFinite(t) || at < t - s.rows.due.before) continue;
+            const k = `ran:${yield* Effect.promise(() => More.matchKey(s.command, Object.keys(f), f))}`;
+            if (yield* kvGet(k)) continue;
+            yield* kvPut(k, 1, 400 * 86400);
+          }
+          yield* runSystem(s.command, f);
+        }
+      }
+      const list: any[] = (yield* kvGet("reminders")) ?? [];
+      if (!list.length) return;
+      const lists = new Map<string, any[]>(), keep: any[] = [];
+      for (const x of list) {
+        const rm = reminds.get(x.c);
+        if (!rm) continue;
+        const lk = `${rm.view}/${rm.list}`;
+        if (!lists.has(lk)) lists.set(lk, yield* readList(rm.view, rm.list));
+        const row = More.rowFor(lists.get(lk)!, rm.match, x.f), d = More.reminderDue(row, rm, at);
+        if (d === "wait") { keep.push(x); continue; }
+        if (d === "send") yield* Effect.promise(() => notifyMail({ to: "me", email: x.e, line: rm.line, fields: Object.fromEntries(Object.entries(row ?? {}).filter(([k, v]) => !/id$/i.test(k) && (typeof v === "string" || typeof v === "number")).slice(0, 8)), lang: x.l }));
+      }
+      if (keep.length !== list.length) yield* kvPut("reminders", keep, 400 * 86400);
+    }).pipe(Effect.catch(() => Effect.void)) as any;
+    if (TICKS) yield* Cloudflare.Workers.cron("*/15 * * * *", (controller: any) => tick(Number(controller.scheduledTime) || Date.now()));
+
     return {
       fetch: Effect.gen(function* () {
         const request = yield* HttpServerRequest;
@@ -220,7 +413,7 @@ export default class AppWorker extends Cloudflare.Worker<AppWorker>()(
         // Uploads go to Choony's file store under this app's own key; the page then sends the
         // returned address as the field's value.
         if (url.pathname === "/api/upload" && request.method === "POST" && bucket) {
-          if (signIn && auth && !(yield* Effect.promise(() => auth.person(sessionCookies(request.cookies, request.headers["authorization"]))))) return json({ ok: false, error: "sign_in" }, 401);
+          if (signIn && auth && !(yield* who(request))) return json({ ok: false, error: "sign_in" }, 401);
           const type = String(request.headers["content-type"] ?? "").split(";")[0]!.trim().toLowerCase(), ext = UPLOAD_TYPES[type];
           if (!ext) return json({ ok: false, error: "photos (jpg, png, webp, gif) or pdf only" }, 415);
           if (!(yield* within(`up:${new Date().toISOString().slice(0, 13)}`, 500, 3600))) return json({ ok: false, error: "too_many" }, 429);
@@ -240,7 +433,7 @@ export default class AppWorker extends Cloudflare.Worker<AppWorker>()(
         }
         if (url.pathname === "/api/upload" && request.method === "POST") {
           if (!files?.key) return json({ error: "uploads are off" }, 404);
-          if (signIn && auth && !(yield* Effect.promise(() => auth.person(sessionCookies(request.cookies, request.headers["authorization"]))))) return json({ ok: false, error: "sign_in" }, 401);
+          if (signIn && auth && !(yield* who(request))) return json({ ok: false, error: "sign_in" }, 401);
           const type = String(request.headers["content-type"] ?? "");
           const body = yield* Effect.orElseSucceed(request.arrayBuffer, () => new ArrayBuffer(0));
           if (!body.byteLength || body.byteLength > 10 * 1024 * 1024) return json({ error: "files up to 10 MB" }, 413);
@@ -250,8 +443,72 @@ export default class AppWorker extends Cloudflare.Worker<AppWorker>()(
         if (url.pathname.startsWith("/auth/")) {
           if (!signIn || !auth) return json({ error: "sign-in is off" }, 404);
           if (url.pathname === "/auth/me") {
-            const p = yield* Effect.promise(() => auth.person(sessionCookies(request.cookies, request.headers["authorization"])));
-            return json(p ? { signedIn: true, name: p.name, handle: p.handle, owner: isOwner(p), roles: yield* heldBy(p.email) } : { signedIn: false });
+            const raw: any = yield* rawPerson(request);
+            if (raw && !(yield* mayEnter(raw.email))) return json({ signedIn: false, error: "not_invited" });
+            const two: any = raw ? yield* twoStepOf(raw.email) : null;
+            if (raw && two && !raw.twoStep) return json({ signedIn: false, twoStep: "needed", name: raw.name });
+            const p = yield* who(request);
+            return json(p ? { signedIn: true, name: p.name, handle: p.handle, owner: isOwner(p), roles: yield* heldBy(p.email), twoStep: !!two, twoStepStaff: (yield* settingsOf()).twoStepStaff === true } : { signedIn: false });
+          }
+          // Which other accounts a person may sign in with, and the one-time value a sign-in carries.
+          if (url.pathname === "/auth/nonce" && request.method === "POST") return json({ ok: true, nonce: yield* Effect.promise(() => More.makeNonce(auth.mac)) });
+          // Sign in with Apple in the iPhone or Mac app: Apple's identity token, checked here against this app's bundle id.
+          if (url.pathname === "/auth/apple" && request.method === "POST") {
+            const b: any = yield* Effect.orElseSucceed(request.json, () => ({}));
+            const nonce = String(b?.nonce ?? "");
+            if (!(yield* Effect.promise(() => More.nonceOk(auth.mac, nonce))) || (yield* kvGet(`nonce:${nonce}`))) return json({ ok: false, error: "expired" }, 400);
+            const hashed = yield* Effect.promise(() => More.sha256hex(nonce));
+            const id = yield* Effect.promise(() => More.verifyIdToken(String(b?.token ?? ""), { issuer: "https://appleid.apple.com", audiences: iapBundles, keys: More.appleKeysNow, nonce: async (n) => n === nonce || n === hashed }));
+            if (!id) return json({ ok: false, error: "not_verified" }, 400);
+            yield* kvPut(`nonce:${nonce}`, 1, 900);
+            if (!(yield* mayEnter(id.email))) return json({ ok: false, error: "not_invited" }, 403);
+            const token = yield* Effect.promise(() => auth.issue(id.email, String(b?.name ?? "")));
+            return json({ ok: true, token });
+          }
+          // Two-step sign-in: an authenticator app's six-digit code after the email.
+          if (url.pathname.startsWith("/auth/2fa/") && request.method === "POST") {
+            if (!store) return json({ ok: false, error: "unavailable" }, 404);
+            const b: any = yield* Effect.orElseSucceed(request.json, () => ({}));
+            const raw: any = yield* rawPerson(request);
+            if (!raw) return json({ ok: false, error: "sign_in" }, 401);
+            const email = String(raw.email).toLowerCase(), cur: any = (yield* kvGet(`2fa:${email}`)) ?? {};
+            const appSecret = OWN ? sec("CHOONY_APP_SECRET") : String((rules as any).auth?.secret ?? "");
+            const minute = Math.floor(Date.now() / 600000);
+            if (!(yield* within(`2fa:${email}:${minute}`, 10, 600))) return json({ ok: false, error: "too_many" }, 429);
+            const check = (nonce: string) => Effect.promise(async () => More.totpCheck(await More.totpSecret(appSecret, email, nonce), b?.code));
+            const fresh = (twoStep: boolean) => Effect.promise(() => auth.issue(email, raw.name, twoStep));
+            const reply = (token: string, body: Record<string, unknown>) => HttpServerResponse.jsonUnsafe({ ok: true, token, ...body }, { headers: { "set-cookie": auth.cookieFor(token) } });
+            // A code is good once: the step it matched is kept until it has passed.
+            const once = (step: number) => Effect.gen(function* () { if (yield* kvGet(`2fa-used:${email}:${step}`)) return false; yield* kvPut(`2fa-used:${email}:${step}`, 1, 120); return true; });
+            if (url.pathname === "/auth/2fa/verify") {
+              if (!cur.on) return json({ ok: false, error: "not_on" }, 400);
+              const step = yield* check(cur.n);
+              if (step == null || !(yield* once(step))) return json({ ok: false, error: "bad_code" }, 400);
+              return reply(yield* fresh(true), {});
+            }
+            // Turning it on or off needs the whole sign-in, second step included when it is on.
+            if (cur.on && !raw.twoStep) return json({ ok: false, error: "sign_in" }, 401);
+            if (url.pathname === "/auth/2fa/setup") {
+              const n = [...crypto.getRandomValues(new Uint8Array(16))].map((x) => x.toString(16).padStart(2, "0")).join("");
+              yield* kvPut(`2fa:${email}`, { ...cur, p: n }, 400 * 86400);
+              const secretBytes = yield* Effect.promise(() => More.totpSecret(appSecret, email, n));
+              return json({ ok: true, uri: More.otpauth(brandName, email, secretBytes), secret: More.base32(secretBytes) });
+            }
+            if (url.pathname === "/auth/2fa/confirm") {
+              if (!cur.p) return json({ ok: false, error: "setup_first" }, 400);
+              const step = yield* check(cur.p);
+              if (step == null || !(yield* once(step))) return json({ ok: false, error: "bad_code" }, 400);
+              yield* kvPut(`2fa:${email}`, { on: true, n: cur.p, at: Date.now() }, 3650 * 86400);
+              return reply(yield* fresh(true), { on: true });
+            }
+            if (url.pathname === "/auth/2fa/off") {
+              if (!cur.on) return json({ ok: true, on: false });
+              const step = yield* check(cur.n);
+              if (step == null || !(yield* once(step))) return json({ ok: false, error: "bad_code" }, 400);
+              if (store) yield* Effect.asVoid(Effect.orElseSucceed(store.delete(`2fa:${email}`) as any, () => undefined));
+              return reply(yield* fresh(false), { on: false });
+            }
+            return json({ ok: false, error: "no such route" }, 404);
           }
           if (url.pathname === "/auth/start" && request.method === "POST") {
             const body: any = yield* Effect.orElseSucceed(request.json, () => ({}));
@@ -261,6 +518,9 @@ export default class AppWorker extends Cloudflare.Worker<AppWorker>()(
               const e = String(body?.email ?? "").trim().toLowerCase().slice(0, 200), now = Math.floor(Date.now() / 1000);
               if (!(yield* within(`mail:${e}:${Math.floor(now / 600)}`, 4, 600)) || !(yield* within(`mail:app:${Math.floor(now / 3600)}`, 200, 3600))) return json({ ok: false, error: "too_many" }, 429);
             }
+            // Invite-only: no link or code goes to an address the owner has not let in (said plainly, so a
+            // person who mistyped knows; whether an address is invited is not a secret worth a silent reply).
+            if (INVITE && !(yield* mayEnter(String(body?.email ?? "").trim()))) return json({ ok: false, error: "not_invited" }, 403);
             // A native app (iPhone, Mac) asks for a code by email instead of a link: it cannot take the link's cookie.
             const r = yield* Effect.promise(() => body?.client === "native" ? auth.startCode(body, lang) : auth.start(body, lang));
             return json(r, r.ok ? 200 : r.error === "too_many" ? 429 : 400);
@@ -292,7 +552,7 @@ export default class AppWorker extends Cloudflare.Worker<AppWorker>()(
         }
         // The team: only the owner reads or changes who holds which role; nobody can give themselves one.
         if (url.pathname === "/api/team" && teamKv) {
-          const me = signIn && auth ? yield* Effect.promise(() => auth.person(sessionCookies(request.cookies, request.headers["authorization"]))) : null;
+          const me = signIn && auth ? yield* who(request) : null;
           if (!me) return json({ ok: false, error: "sign_in" }, 401);
           if (!isOwner(me)) return json({ ok: false, error: "owner_only" }, 403);
           const team = yield* teamOf();
@@ -318,7 +578,7 @@ export default class AppWorker extends Cloudflare.Worker<AppWorker>()(
             const client: any = yield* AppApi.clientInProcess;
             const state = yield* client[v[1]].get(decodeURIComponent(v[2]));
             // Lists marked owner, private or mine are not readable by everyone (and "mine" returns only your rows).
-            const person = signIn && auth ? yield* Effect.promise(() => auth.person(sessionCookies(request.cookies, request.headers["authorization"]))) : null;
+            const person = signIn && auth ? yield* who(request) : null;
             const r = viewFor(viewAccess.get(v[1]), state, person, isOwner(person), yield* heldBy(person?.email));
             return r.status === 200 ? json({ ok: true, state: r.state }) : json({ ok: false, error: r.status === 401 ? "sign_in" : "owner_only" }, r.status);
           }).pipe(
@@ -327,22 +587,70 @@ export default class AppWorker extends Cloudflare.Worker<AppWorker>()(
             Effect.scoped,
           ) as Effect.Effect<HttpServerResponse.HttpServerResponse>;
         }
+        // A member manages or cancels their membership on Stripe's own page.
+        if (url.pathname === "/api/membership" && request.method === "POST") {
+          const person = yield* who(request);
+          if (!person) return json({ ok: false, error: "sign_in" }, 401);
+          const ha = (rules as any).auth;
+          if (OWN) {
+            const cust: any = yield* kvGet(`cust:${person.email.toLowerCase()}`);
+            if (!cust) return json({ ok: false, error: "no_membership" }, 404);
+            const r = yield* Effect.promise(() => stripe(sec, "POST", "/v1/billing_portal/sessions", { customer: String(cust), return_url: `${origin}/` }).then((x) => String(x.url), () => ""));
+            return r ? json({ ok: true, url: r }) : json({ ok: false, error: "payments_unavailable" }, 502);
+          }
+          if (!ha?.secret || !ha?.relay) return json({ ok: false, error: "payments_unavailable" }, 404);
+          const raw = JSON.stringify({ project: ha.project, at: Math.floor(Date.now() / 1000), email: person.email });
+          const sig = yield* Effect.promise(() => sign(ha.secret, raw));
+          const r = yield* Effect.promise(() => fetch(ha.relay.replace(/\/app-mail$/, "/app-portal"), { method: "POST", headers: { "content-type": "application/json", "x-proof-sig": sig }, body: raw }).then(async (x) => ({ status: x.status, j: (await x.json().catch(() => ({}))) as any }), () => ({ status: 502, j: { ok: false, error: "payments_unavailable" } as any })));
+          return json(r.j, r.status);
+        }
         const pay = url.pathname.match(/^\/api\/pay\/([A-Za-z0-9_]+)$/);
         if (pay && request.method === "POST") {
           const a = (rules as any).auth;
           if (!prices.get(pay[1]) || !byTag.get(pay[1]) || !(OWN ? store : a?.secret)) return json({ error: "this action has no price" }, 404);
-          const person = signIn && auth ? yield* Effect.promise(() => auth.person(sessionCookies(request.cookies, request.headers["authorization"]))) : null;
+          const person = signIn && auth ? yield* who(request) : null;
           if (signIn && !person) return json({ ok: false, error: "sign_in" }, 401);
           const body: any = yield* Effect.orElseSucceed(request.json, () => ({}));
           const q = yield* quote(pay[1], body, person);
           if (!q.ok) return json({ ok: false, error: q.error }, q.status);
-          const { input, amount, label } = q, price = q.price;
+          const { input } = q, price = q.price;
+          let { amount, label } = q, code: string | undefined;
+          const lang0 = ["en", "fr", "es"].includes(body?.lang) ? body.lang : "en";
+          // A discount code: checked here against the owner's codes, taken off before Stripe sees the price.
+          if (body?.code) {
+            if (price.every) return json({ ok: false, error: "code_not_for_membership" }, 400);
+            const d = More.discount((yield* kvGet("codes")) ?? [], body.code, amount);
+            if (d && !d.ok) return json({ ok: false, error: d.error }, 400);
+            if (d?.ok) { code = d.code; amount -= d.off; label = `${label} (${d.code})`.slice(0, 80); }
+          }
+          // Free with the code (or under what a card can be charged): the action runs now, no card.
+          if (code && amount < 50) {
+            const out = yield* runPaid({ command: pay[1], input, ...(person?.email ? { email: person.email } : {}), lang: lang0, code });
+            if (out.ok && OWN) yield* indexOrder({ id: crypto.randomUUID().replace(/-/g, ""), at: Date.now(), email: person?.email ?? "", currency: price.currency, amount: 0, refunded: 0, items: [{ label, amount: 0 }], status: "free" });
+            return out.ok ? json({ ok: true, free: true }) : out.refused ? json({ ok: false, refused: out.refused }, 400) : json({ ok: false, error: out.error ?? "failed" }, 500);
+          }
+          if (OWN && price.every) {
+            // A membership on the owner's own Stripe: charged each month or year until cancelled.
+            if (!(yield* within(`pay:app:${Math.floor(Date.now() / 3600000)}`, 120, 3600))) return json({ ok: false, error: "too_many" }, 429);
+            const id = crypto.randomUUID().replace(/-/g, "");
+            yield* kvPut(`pay:${id}`, { command: pay[1], input, amount, currency: price.currency, label, email: person?.email ?? "", lang: lang0, status: "pending", every: price.every, at: Date.now() }, 3650 * 86400);
+            const s = yield* Effect.promise(() => stripe(sec, "POST", "/v1/checkout/sessions", {
+              mode: "subscription",
+              line_items: [{ quantity: 1, price_data: { currency: String(price.currency || "usd").toLowerCase(), unit_amount: amount, recurring: { interval: price.every }, product_data: { name: `${appTitle}: ${label || pay[1]}`.slice(0, 120) }, ...(shop.tax ? { tax_behavior: "exclusive" } : {}) } }],
+              ...(shop.tax ? { automatic_tax: { enabled: true } } : {}),
+              customer_email: person?.email || undefined,
+              metadata: { choony: "app-pay", pay: id }, subscription_data: { metadata: { choony: "app-sub", pay: id } },
+              success_url: `${origin}/?paid=${id}`, cancel_url: `${origin}/`,
+            }, `checkout-${id}`).then((x) => ({ ok: true as const, url: String(x.url) }), (e) => ({ ok: false as const, error: String(e?.message ?? e) })));
+            if (!s.ok) console.error("checkout failed", s.error);
+            return s.ok ? json({ url: s.url }) : json({ ok: false, error: "payments_unavailable" }, 502);
+          }
           if (OWN) {
             // Own keys: a Stripe Checkout on the owner's account. What is being bought is kept here
             // (KV) under a random id; Stripe only carries the id back in its "paid" message.
             if (!(yield* within(`pay:app:${Math.floor(Date.now() / 3600000)}`, 120, 3600))) return json({ ok: false, error: "too_many" }, 429);
             const id = crypto.randomUUID().replace(/-/g, ""), lang = ["en", "fr", "es"].includes(body?.lang) ? body.lang : "en";
-            yield* kvPut(`pay:${id}`, { command: pay[1], input, amount, currency: price.currency, label, email: person?.email ?? "", lang, status: "pending", at: Date.now() });
+            yield* kvPut(`pay:${id}`, { command: pay[1], input, amount, currency: price.currency, label, email: person?.email ?? "", lang, status: "pending", at: Date.now(), ...(code ? { code } : {}) }, 400 * 86400);
             const s = yield* Effect.promise(() => stripe(sec, "POST", "/v1/checkout/sessions", {
               mode: "payment", payment_method_types: ["card"],
               line_items: [{ quantity: 1, price_data: { currency: String(price.currency || "usd").toLowerCase(), unit_amount: amount, product_data: { name: `${appTitle}: ${label || pay[1]}`.slice(0, 120) }, ...(shop.tax ? { tax_behavior: "exclusive" } : {}) } }],
@@ -355,14 +663,14 @@ export default class AppWorker extends Cloudflare.Worker<AppWorker>()(
             if (!s.ok) console.error("checkout failed", s.error);
             return s.ok ? json({ url: s.url }) : json({ ok: false, error: "payments_unavailable" }, 502);
           }
-          const raw = JSON.stringify({ project: a.project, command: pay[1], input, amount, currency: price.currency, label, email: person?.email, lang: ["en", "fr", "es"].includes(body?.lang) ? body.lang : "en", at: Math.floor(Date.now() / 1000) });
+          const raw = JSON.stringify({ project: a.project, command: pay[1], input, amount, currency: price.currency, label, email: person?.email, lang: lang0, at: Math.floor(Date.now() / 1000), ...(code ? { code } : {}), ...(price.every ? { every: price.every } : {}) });
           const sig = yield* Effect.promise(() => sign(a.secret, raw));
           const r = yield* Effect.promise(() => fetch(a.relay.replace(/\/app-mail$/, "/app-pay"), { method: "POST", headers: { "content-type": "application/json", "x-proof-sig": sig }, body: raw }).then(async (x) => ({ status: x.status, j: await x.json().catch(() => ({})) as any })));
           return json(r.j, r.status);
         }
         if (url.pathname.startsWith("/api/owner/")) {
           // The owner's back office: orders and refunds (own keys), checked against the owner's email.
-          const person = auth ? yield* Effect.promise(() => auth.person(sessionCookies(request.cookies, request.headers["authorization"]))) : null;
+          const person = auth ? yield* who(request) : null;
           if (!isOwner(person)) return json({ ok: false, error: person ? "owner_only" : "sign_in" }, person ? 403 : 401);
           // Hosted on choony.app: the payments live in Choony's backend; ask it, signed with this app's secret.
           const ha = (rules as any).auth;
@@ -393,6 +701,54 @@ export default class AppWorker extends Cloudflare.Worker<AppWorker>()(
             if (o) yield* indexOrder({ ...o, refunded: Number(row.amount), status: "refunded" });
             return json({ ok: true, refunded: left });
           }
+          if (!store) return json({ ok: false, error: "not found" }, 404);
+          // Discount codes: the owner makes them; a buyer types one before paying.
+          if (url.pathname === "/api/owner/codes") {
+            const codes: More.Code[] = (yield* kvGet("codes")) ?? [];
+            if (request.method === "POST") {
+              const b: any = yield* Effect.orElseSucceed(request.json, () => ({}));
+              if (b?.action === "off" || b?.action === "on") {
+                const c = codes.find((x) => x.code === More.cleanCode(b?.code));
+                if (!c) return json({ ok: false, error: "code_unknown" }, 404);
+                c.off = b.action === "off";
+              } else {
+                const c = More.newCode(b);
+                if (typeof c === "string") return json({ ok: false, error: c }, 400);
+                if (codes.some((x) => x.code === c.code)) return json({ ok: false, error: "code_taken" }, 409);
+                if (codes.length >= 200) return json({ ok: false, error: "too_many" }, 400);
+                codes.push(c);
+              }
+              yield* kvPut("codes", codes, 3650 * 86400);
+            }
+            return json({ ok: true, codes });
+          }
+          // Invite-only: the emails the owner lets in (staff with a role are in already).
+          if (url.pathname === "/api/owner/invites") {
+            let list = yield* invitedOf();
+            if (request.method === "POST") {
+              const b: any = yield* Effect.orElseSucceed(request.json, () => ({}));
+              const emails = String(b?.email ?? "").split(/[\s,;]+/).map((x) => x.trim().toLowerCase()).filter(Boolean);
+              if (!emails.length || emails.some((e) => !/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(e))) return json({ ok: false, error: "bad_email" }, 400);
+              if (b?.remove === true) list = list.filter((x) => !emails.includes(x));
+              else {
+                const added = emails.filter((e) => !list.includes(e));
+                list = [...list, ...added].slice(0, 5000);
+                // Each new person hears that they may sign in, with the app's address.
+                if (b?.tell !== false) for (const e of added.slice(0, 50)) yield* Effect.promise(() => notifyMail({ to: "me", email: e, line: `You're invited to ${brandName}`, fields: { app: origin || brandName }, lang: ["en", "fr", "es"].includes(b?.lang) ? b.lang : "en" }));
+              }
+              yield* kvPut("invited", list, 3650 * 86400);
+            }
+            return json({ ok: true, invite: INVITE, invited: list });
+          }
+          if (url.pathname === "/api/owner/settings") {
+            const cur: any = yield* settingsOf();
+            if (request.method === "POST") {
+              const b: any = yield* Effect.orElseSucceed(request.json, () => ({}));
+              if (typeof b?.twoStepStaff === "boolean") cur.twoStepStaff = b.twoStepStaff;
+              yield* kvPut("settings", cur, 3650 * 86400);
+            }
+            return json({ ok: true, settings: cur });
+          }
           return json({ ok: false, error: "not found" }, 404);
         }
         if (url.pathname === "/api/checkout" && request.method === "POST") {
@@ -401,7 +757,7 @@ export default class AppWorker extends Cloudflare.Worker<AppWorker>()(
           // which items and how many.
           const ha = (rules as any).auth;
           if (OWN ? !store : !(ha?.secret && ha?.relay)) return json({ ok: false, error: "payments_unavailable" }, 404);
-          const person = signIn && auth ? yield* Effect.promise(() => auth.person(sessionCookies(request.cookies, request.headers["authorization"]))) : null;
+          const person = signIn && auth ? yield* who(request) : null;
           if (signIn && !person) return json({ ok: false, error: "sign_in" }, 401);
           const body: any = yield* Effect.orElseSucceed(request.json, () => ({}));
           const lines: any[] = Array.isArray(body?.lines) ? body.lines : [];
@@ -415,19 +771,37 @@ export default class AppWorker extends Cloudflare.Worker<AppWorker>()(
             priced.push({ command: tag, input: q.input, amount: q.amount, label: q.label, currency: String(q.price.currency || "usd").toLowerCase() });
           }
           if (new Set(priced.map((x) => x.currency)).size > 1) return json({ ok: false, error: "please check this" }, 400);
-          const total = priced.reduce((n, x) => n + x.amount, 0);
+          let total = priced.reduce((n, x) => n + x.amount, 0), code: string | undefined;
           if (total > 5_000_000) return json({ ok: false, error: "please check this" }, 400);
+          // A discount code over the whole basket, spread over its lines so a refund of one line stays fair.
+          if (body?.code) {
+            const d = More.discount((yield* kvGet("codes")) ?? [], body.code, total);
+            if (d && !d.ok) return json({ ok: false, error: d.error }, 400);
+            if (d?.ok && d.off > 0) {
+              code = d.code;
+              const cut = More.spread(priced.map((x) => x.amount), d.off);
+              priced.forEach((x, i) => { x.amount = cut[i]!; x.label = `${x.label} (${d.code})`.slice(0, 80); });
+              total -= d.off;
+            }
+          }
+          if (code && total < 50) {
+            const lang = ["en", "fr", "es"].includes(body?.lang) ? body.lang : "en";
+            let done = 0;
+            for (const [i, x] of priced.entries()) { const r = yield* runPaid({ command: x.command, input: x.input, ...(person?.email ? { email: person.email } : {}), lang, quiet: true, ...(i === 0 ? { code } : {}) }); if (r.ok) done++; }
+            if (OWN) yield* indexOrder({ id: crypto.randomUUID().replace(/-/g, ""), at: Date.now(), email: person?.email ?? "", currency: priced[0]!.currency, amount: 0, refunded: 0, items: priced.map((x) => ({ label: x.label, amount: 0 })), status: "free" });
+            return json({ ok: done > 0, free: true, done, total: 0 }, done > 0 ? 200 : 400);
+          }
           if (!OWN) {
             // Hosted on choony.app: the backend opens one Checkout for every line and, once it is paid,
             // runs each line here through /api/paid; a refused line is refunded by itself.
-            const raw = JSON.stringify({ project: ha.project, lines: priced.map((x) => ({ command: x.command, input: x.input, amount: x.amount, label: x.label })), currency: priced[0]!.currency, label: "Basket", email: person?.email, lang: ["en", "fr", "es"].includes(body?.lang) ? body.lang : "en", at: Math.floor(Date.now() / 1000) });
+            const raw = JSON.stringify({ project: ha.project, lines: priced.map((x) => ({ command: x.command, input: x.input, amount: x.amount, label: x.label })), currency: priced[0]!.currency, label: "Basket", email: person?.email, lang: ["en", "fr", "es"].includes(body?.lang) ? body.lang : "en", at: Math.floor(Date.now() / 1000), ...(code ? { code } : {}) });
             const sig = yield* Effect.promise(() => sign(ha.secret, raw));
             const r = yield* Effect.promise(() => fetch(ha.relay.replace(/\/app-mail$/, "/app-pay"), { method: "POST", headers: { "content-type": "application/json", "x-proof-sig": sig }, body: raw }).then(async (x) => ({ status: x.status, j: (await x.json().catch(() => ({}))) as any }), () => ({ status: 502, j: { ok: false, error: "payments_unavailable" } as any })));
             return json(r.status === 200 ? { url: r.j.url, total } : r.j, r.status);
           }
           if (!(yield* within(`pay:app:${Math.floor(Date.now() / 3600000)}`, 120, 3600))) return json({ ok: false, error: "too_many" }, 429);
           const id = crypto.randomUUID().replace(/-/g, ""), lang = ["en", "fr", "es"].includes(body?.lang) ? body.lang : "en";
-          yield* kvPut(`pay:${id}`, { lines: priced, amount: total, currency: priced[0]!.currency, email: person?.email ?? "", lang, status: "pending", at: Date.now() });
+          yield* kvPut(`pay:${id}`, { lines: priced, amount: total, currency: priced[0]!.currency, email: person?.email ?? "", lang, status: "pending", at: Date.now(), ...(code ? { code } : {}) }, 400 * 86400);
           const s = yield* Effect.promise(() => stripe(sec, "POST", "/v1/checkout/sessions", {
             mode: "payment", payment_method_types: ["card"],
             line_items: priced.map((x) => ({ quantity: 1, price_data: { currency: x.currency, unit_amount: x.amount, product_data: { name: `${x.label || x.command}`.slice(0, 120) }, ...(shop.tax ? { tax_behavior: "exclusive" } : {}) } })),
@@ -448,6 +822,17 @@ export default class AppWorker extends Cloudflare.Worker<AppWorker>()(
           const ev: any = yield* Effect.promise(() => stripeEventFrom(sec, raw, String(request.headers["stripe-signature"] ?? "")));
           if (!ev) return json({ error: "bad_signature" }, 400);
           const o = ev.data?.object ?? {};
+          // Memberships: a renewal runs the price's "renews" action, the end runs "ends" (each once per event).
+          if (ev.type === "invoice.paid" || ev.type === "customer.subscription.deleted") {
+            const subId = ev.type === "invoice.paid" ? String(o.subscription ?? o.parent?.subscription_details?.subscription ?? "") : String(o.id ?? "");
+            if (ev.type === "invoice.paid" && o.billing_reason !== "subscription_cycle") return json({ ok: true, ignored: "first_payment" });
+            const id: any = subId ? yield* kvGet(`sub:${subId}`) : null, row: any = id ? yield* kvGet(`pay:${id}`) : null;
+            if (!row) return json({ ok: true, ignored: "not_ours" });
+            if (yield* kvGet(`evt:${ev.id}`)) return json({ ok: true, repeat: true });
+            const out = yield* memberPhase(row, ev.type === "invoice.paid" ? "renew" : "end");
+            yield* kvPut(`evt:${ev.id}`, 1, 30 * 86400);
+            return json({ ok: true, ...out });
+          }
           if (ev.type !== "checkout.session.completed" || o.metadata?.choony !== "app-pay") return json({ ok: true, ignored: true });
           if (yield* kvGet(`evt:${ev.id}`)) return json({ ok: true, repeat: true });
           const id = String(o.metadata?.pay ?? ""), row: any = /^[a-f0-9]{32}$/.test(id) ? yield* kvGet(`pay:${id}`) : null;
@@ -462,8 +847,8 @@ export default class AppWorker extends Cloudflare.Worker<AppWorker>()(
             // is refunded on its own; the rest stand. One order email to the owner, one receipt to the buyer.
             const email = row.email || o.customer_details?.email || "";
             const done: any[] = [], refused: any[] = [];
-            for (const line of row.lines) {
-              const r = yield* runPaid({ command: line.command, input: line.input, email, lang: row.lang, quiet: true });
+            for (const [li, line] of row.lines.entries()) {
+              const r = yield* runPaid({ command: line.command, input: line.input, email, lang: row.lang, quiet: true, pay: id, line: li, amount: line.amount, ...(li === 0 && row.code ? { code: row.code } : {}) });
               // Anything unexpected on one line is refunded too: earlier lines already ran, so the basket is never run twice.
               (r.ok ? done : refused).push({ ...line, why: r.refused ?? r.error });
             }
@@ -481,7 +866,12 @@ export default class AppWorker extends Cloudflare.Worker<AppWorker>()(
             yield* kvPut(`evt:${ev.id}`, 1, 30 * 86400);
             return json({ ok: true, done: done.length, refunded: refused.length, refundOk });
           }
-          const out = yield* runPaid({ command: row.command, input: row.input, email: row.email || o.customer_details?.email || "", lang: row.lang, extra: shipTo ? { "ship to": shipTo } : {} });
+          if (row.every) {
+            // A membership's first payment: the action runs once; renewals and the end come as their own events.
+            yield* kvPut(`sub:${o.subscription}`, id, 3650 * 86400);
+            if (o.customer && (row.email || o.customer_details?.email)) yield* kvPut(`cust:${String(row.email || o.customer_details?.email).toLowerCase()}`, String(o.customer), 3650 * 86400);
+          }
+          const out = yield* runPaid({ command: row.command, input: row.input, email: row.email || o.customer_details?.email || "", lang: row.lang, extra: shipTo ? { "ship to": shipTo } : {}, ...(row.every ? {} : { pay: id, amount: row.amount }), ...(row.code ? { code: row.code } : {}) });
           const single = (status: string, refunded: number) => indexOrder({ id, at: Date.now(), email: row.email || o.customer_details?.email || "", shipTo, currency: row.currency, amount: row.amount, refunded, items: [{ label: row.label || row.command, amount: row.amount }], status });
           if (out.ok) { yield* kvPut(`pay:${id}`, { ...row, status: "done", intent: o.payment_intent }); yield* single("paid", 0); yield* kvPut(`evt:${ev.id}`, 1, 30 * 86400); return json({ ok: true }); }
           if (out.refused) {
@@ -503,7 +893,7 @@ export default class AppWorker extends Cloudflare.Worker<AppWorker>()(
         if (iapM && request.method === "POST") {
           const tag = iapM[1]!, product = iap.get(tag);
           if (!product || !store) return json({ ok: false, error: "this action is not sold in the app" }, 404);
-          const person = signIn && auth ? yield* Effect.promise(() => auth.person(sessionCookies(request.cookies, request.headers["authorization"]))) : null;
+          const person = signIn && auth ? yield* who(request) : null;
           if (signIn && !person) return json({ ok: false, error: "sign_in" }, 401);
           const body: any = yield* Effect.orElseSucceed(request.json, () => ({}));
           const { jws, ...fields } = body ?? {};
@@ -532,6 +922,7 @@ export default class AppWorker extends Cloudflare.Worker<AppWorker>()(
           const job: any = JSON.parse(raw);
           if (Math.abs(Date.now() / 1000 - Number(job.at ?? 0)) > 300 || job.project !== a.project) return json({ error: "stale" }, 403);
           if (!byTag.get(job.command) || !prices.has(job.command)) return json({ error: "no such command" }, 404);
+          if (job.phase === "renew" || job.phase === "end") return json({ ok: true, ...(yield* memberPhase(job, job.phase)) });
           const out = yield* runPaid(job);
           return out.ok ? json({ ok: true }) : out.refused ? json({ ok: false, refused: out.refused }, 400) : json({ ok: false, error: out.error }, 500);
         }
@@ -542,24 +933,46 @@ export default class AppWorker extends Cloudflare.Worker<AppWorker>()(
           if (!cmd) return json({ error: "no such command" }, 404);
           // With sign-in on, every command needs a signed-in person, and "me" fields are theirs:
           // whatever the page sent for them is replaced, so nobody can act in someone else's name.
-          const person = signIn && auth ? yield* Effect.promise(() => auth.person(sessionCookies(request.cookies, request.headers["authorization"]))) : null;
+          const person = signIn && auth ? yield* who(request) : null;
           if (signIn && !person) return json({ ok: false, error: "sign_in" }, 401);
           if (ownerCmds.has(m[1]) && !isOwner(person)) return json({ ok: false, error: "owner_only" }, 403);
+          if (yield* staffNeedsTwoStep(m[1], person)) return json({ ok: false, error: "two_step_required" }, 403);
           return yield* Effect.gen(function* () {
             const body: any = normalized(yield* request.json, normFields.get(m[1]));
             const rg = roleGate(m[1], body, roleCmds, myRoles, yield* heldBy(person?.email), isOwner(person), ROLES);
-          if (!rg.ok) return json({ ok: false, error: rg.error }, 403);
-          const mine = { ...(person ? Object.fromEntries((meFields.get(m[1]) ?? []).map((f) => [f, person.handle])) : {}), ...rg.fill };
-            const input = yield* Schema.decodeUnknownEffect(cmd)({ ...body, ...mine, _tag: m[1] });
+            if (!rg.ok) return json({ ok: false, error: rg.error }, 403);
+            // Server-filled fields: the person ("me"), their role, and the time ("now"). Whatever the page sent for them is replaced.
+            const mine = { ...(person ? Object.fromEntries((meFields.get(m[1]) ?? []).map((f) => [f, person.handle])) : {}), ...rg.fill, ...More.nowFill(nowFields.get(m[1])) };
+            const lang = ["en", "fr", "es"].includes(body?.lang) ? body.lang : "en";
             const client: any = yield* AppApi.clientInProcess;
+            // A repeating form: the same action for each week (or day), each with its own id. Each one stands or is refused alone.
+            const rp = repeats.get(m[1]);
+            if (rp && body?._repeat != null && Number(body._repeat) !== 1) {
+              const { _repeat, ...rest } = body;
+              const series = More.expandRepeat(rp, { ...rest, ...mine }, _repeat);
+              if (!series) return json({ ok: false, error: "invalid" }, 400);
+              let made = 0; const refused: string[] = [];
+              for (const one of series) {
+                const r = yield* Effect.gen(function* () {
+                  const input = yield* Schema.decodeUnknownEffect(cmd)({ ...one, _tag: m[1] });
+                  const { _tag, ...fields } = input as any;
+                  yield* client[m[1]](fields);
+                  yield* after(m[1], fields, person?.email ?? "", lang);
+                  return "ok";
+                }).pipe(Effect.catch((e: any) => Effect.succeed(String(e?._tag ?? "failed"))));
+                if (r === "ok") made++; else refused.push(r);
+              }
+              return json(made > 0 ? { ok: true, made, skipped: refused } : { ok: false, refused: refused[0] ?? "failed" });
+            }
+            const input = yield* Schema.decodeUnknownEffect(cmd)({ ...body, ...mine, _tag: m[1] });
             const { _tag, ...fields } = input as any;
             const receipt: any = yield* client[m[1]](fields);
             const how = mail.get(m[1]);
             if (how && (rules as any).auth) {
-              const lang = ["en", "fr", "es"].includes(body?.lang) ? body.lang : "en";
               if (how.me && person) yield* Effect.promise(() => notifyMail({ to: "me", email: person.email, line: how.line, fields, lang }));
               if (how.owner) yield* Effect.promise(() => notifyMail({ to: "owner", line: how.line, fields: person ? { ...fields, by: person.handle } : fields, lang }));
             }
+            yield* after(m[1], fields, person?.email ?? "", lang);
             return json({ ok: true, reply: receipt?.reply ?? null, commits: receipt?.commits ?? null });
           }).pipe(
             Effect.provide(services),
@@ -580,5 +993,5 @@ export default class AppWorker extends Cloudflare.Worker<AppWorker>()(
       // The command schemas are typed loosely (any), which used to leave this handler's requirements as any; said plainly here.
       }) as Effect.Effect<HttpServerResponse.HttpServerResponse, never, any>,
     };
-  }).pipe(Effect.provide(Layer.mergeAll(AppLive, Cloudflare.KV.ReadWriteNamespaceBinding, Cloudflare.R2.ReadWriteBucketBinding, Cloudflare.Email.SendBinding))),
+  }).pipe(Effect.provide(Layer.mergeAll(AppLive, Cloudflare.KV.ReadWriteNamespaceBinding, Cloudflare.R2.ReadWriteBucketBinding, Cloudflare.Email.SendBinding, Cloudflare.Workers.CronEventSourceLive))),
 ) {}

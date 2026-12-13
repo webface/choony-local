@@ -1,7 +1,8 @@
 // Fixed by Proofbox: sign-in for the people who use this app, by emailed link. Nothing is stored:
 // the link and the session cookie are both signed with the app's own secret. The email itself is
 // sent by Choony (fixed wording, always pointing at this app), never by the app.
-export type Person = { email: string; name: string; handle: string };
+// twoStep: the session passed the second step (an authenticator code) as well as the email.
+export type Person = { email: string; name: string; handle: string; twoStep?: boolean };
 // relay: the hosted service that sends the email. sendLink: own-keys mode, where the app sends it
 // itself (server/own.ts). secret may be read at request time (a Worker secret), hence a function.
 type Config = { project: string; secret: string | (() => string); relay?: string; sendLink?: (o: { email: string; name: string; exp: number; token: string; lang: string }) => Promise<{ ok: boolean; status: number }>;
@@ -32,8 +33,8 @@ export function makeAuth(cfg: Config) {
   };
   const cleanName = (n: unknown) => String(n ?? "").replace(/[\u0000-\u001f<>]/g, "").trim().slice(0, 40);
   // The session is the same signed value whether it travels as the pf_s cookie (web) or a bearer token (native).
-  const session = async (email: string, name: string) => {
-    const payload = b64u(JSON.stringify({ e: email, n: name, x: Math.floor(Date.now() / 1000) + 30 * DAY }));
+  const session = async (email: string, name: string, twoStep = false) => {
+    const payload = b64u(JSON.stringify({ e: email, n: name, x: Math.floor(Date.now() / 1000) + 30 * DAY, ...(twoStep ? { t: 1 } : {}) }));
     return `${payload}.${await mac(`s|${payload}`)}`;
   };
   const codeFor = async (email: string, name: string, slot: number) => {
@@ -93,15 +94,20 @@ export function makeAuth(cfg: Config) {
       try {
         const s = JSON.parse(unb64u(payload));
         if (!(s.x > Date.now() / 1000) || !EMAIL.test(s.e)) return null;
-        return { email: s.e, name: s.n, handle: await handleOf(s.e, s.n) };
+        return { email: s.e, name: s.n, handle: await handleOf(s.e, s.n), ...(s.t ? { twoStep: true } : {}) };
       } catch { return null; }
     },
+    // A session for someone whose identity was checked some other way (Sign in with Apple, a second step).
+    issue: (email: string, name: string, twoStep = false) => session(email.trim().toLowerCase(), cleanName(name) || email.split("@")[0]!.slice(0, 40), twoStep),
+    cookieFor: (token: string) => `pf_s=${token}; Path=/; HttpOnly; Secure; SameSite=Lax; Max-Age=${30 * DAY}`,
+    // The app's own signature, for one-time values (sign-in nonces).
+    mac,
     // The phone app opens the web page signed in: its session buys a link that is good for one minute
     // (the browser it opens cannot take the app's token), and the page turns it into the session cookie.
     async handoff(cookies: Readonly<Record<string, string>>): Promise<string | null> {
       const p = await this.person(cookies);
       if (!p) return null;
-      const payload = b64u(JSON.stringify({ e: p.email, n: p.name, x: Math.floor(Date.now() / 1000) + 60 }));
+      const payload = b64u(JSON.stringify({ e: p.email, n: p.name, x: Math.floor(Date.now() / 1000) + 60, ...(p.twoStep ? { t: 1 } : {}) }));
       return `${payload}.${await mac(`h|${payload}`)}`;
     },
     async enter(h: string): Promise<string | null> {
@@ -110,7 +116,7 @@ export function makeAuth(cfg: Config) {
       try {
         const s = JSON.parse(unb64u(payload));
         if (!(s.x > Date.now() / 1000) || !EMAIL.test(s.e)) return null;
-        return `pf_s=${await session(s.e, cleanName(s.n))}; Path=/; HttpOnly; Secure; SameSite=Lax; Max-Age=${30 * DAY}`;
+        return `pf_s=${await session(s.e, cleanName(s.n), s.t === 1)}; Path=/; HttpOnly; Secure; SameSite=Lax; Max-Age=${30 * DAY}`;
       } catch { return null; }
     },
     signOut: () => "pf_s=; Path=/; HttpOnly; Secure; SameSite=Lax; Max-Age=0",
@@ -203,7 +209,8 @@ export async function sendMail(cfg: { project: string; secret: string | (() => s
 // from the row being bought { "column": "priceCents" } (with the view, list and how the command's
 // fields point at the row, so the server can look the price up itself).
 export type Per = { days?: [string, string]; times?: string };
-export type Price = { amount: number; currency: string; label: string; per?: Per | undefined; cart?: boolean; from?: { view: string; list: string; column: string; fill: Record<string, string>; lookup?: boolean } };
+// every: a membership, charged each month or year until it is cancelled; "ends" runs when it stops, "renews" at each renewal.
+export type Price = { amount: number; currency: string; label: string; per?: Per | undefined; cart?: boolean; every?: "month" | "year" | undefined; ends?: string | undefined; renews?: string | undefined; from?: { view: string; list: string; column: string; fill: Record<string, string>; lookup?: boolean } };
 // How many units a request buys: whole days between two of its date fields (1 to 366), or a count field (1 to 100).
 // Read from the same fields the command records, so the person cannot pay for fewer than they get.
 export function unitsOf(per: Per | undefined, input: any): number {
@@ -241,6 +248,9 @@ export function pricesOf(ui: any): Map<string, Price> {
       out.set(s.command, { amount: Math.round(Number(s.price.amount)), currency, label, per, ...(s.cart === true ? { cart: true } : {}), from: { view: lk.view, list: lk.list, column: lk.column, fill: Object.fromEntries(Object.entries<any>(lk.match).map(([k, v]) => [k, String(v)])), lookup: true } });
       return;
     }
+    const every = s.price.every === "month" || s.price.every === "year" ? s.price.every : undefined;
+    const cmdName = (x: unknown) => (typeof x === "string" && /^[A-Za-z][A-Za-z0-9_]{0,79}$/.test(x) ? x : undefined);
+    if (every && Number(s.price.amount) >= 100) { out.set(s.command, { amount: Math.round(Number(s.price.amount)), currency, label, every, ...(cmdName(s.price.ends) ? { ends: cmdName(s.price.ends) } : {}), ...(cmdName(s.price.renews) ? { renews: cmdName(s.price.renews) } : {}) }); return; }
     if (Number(s.price.amount) >= 100) out.set(s.command, { amount: Math.round(Number(s.price.amount)), currency, label, per, ...(s.cart === true ? { cart: true } : {}) });
     else if (typeof s.price.column === "string" && sec?.view && sec?.list && s.fill && Object.keys(s.fill).length) out.set(s.command, { amount: 0, currency, label, per, from: { view: String(sec.view), list: String(sec.list), column: s.price.column, fill: Object.fromEntries(Object.entries<any>(s.fill).map(([k, v]) => [k, String(v)])) } , ...(s.cart === true ? { cart: true } : {}) });
   };

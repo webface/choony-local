@@ -13,6 +13,7 @@ import { page, rules, fonts } from "./assets.ts";
 import { shapeOf } from "./shape.ts";
 import { iapOf, normFieldsOf, normalized, meFieldsOf, pricesOf, unitsOf, ownerCmdsOf, viewAccessOf, viewFor, rolesOf, roleCmdsOf, myRoleFieldsOf, roleGate } from "./auth.ts";
 import fs from "node:fs";
+import * as More from "./more.ts";
 const viewAccess = viewAccessOf((rules as any).ui);
 
 const OWNER = (process.env.PREVIEW_OWNER ?? "rui@bikecoop.test").toLowerCase();
@@ -24,6 +25,22 @@ const byTag = new Map(commands.map((c: any) => [c.tag ?? c.identifier, c]));
 const shape = shapeOf(App);
 const viewNames = new Set(shape.views.map((v: any) => v.name));
 const meFields = meFieldsOf(R.ui), ownerCmds = ownerCmdsOf(R.ui), normFields = normFieldsOf(R.ui);
+// What the app does by itself (server/more.ts), as the cloud server does it. The preview keeps its own
+// clock, which the owner may move forward (/api/owner/clock) to try time rules and reminders now.
+const nowFields = More.nowFieldsOf(R.ui), schedules = More.schedulesOf(R.ui), reminds = More.remindsOf(R.ui), cancels = More.cancelsOf(R.ui);
+const thens = More.thensOf(R.ui), repeats = More.repeatsOf(R.ui), INVITE = More.inviteOnly(R.ui);
+for (const c of More.systemCmdsOf(R.ui)) ownerCmds.add(c);
+let clockOffset = 0;
+const clock = () => Date.now() + clockOffset;
+// The store the cloud app keeps in KV: codes, invites, settings, two-step, reminders, payments a cancel refunds.
+const STORE_FILE = process.env.PREVIEW_DATA ? process.env.PREVIEW_DATA + "/store.json" : "";
+const kv: Record<string, any> = (() => { try { return STORE_FILE ? JSON.parse(fs.readFileSync(STORE_FILE, "utf8")) : {}; } catch { return {}; } })();
+const kvSave = () => { if (STORE_FILE) try { fs.writeFileSync(STORE_FILE, JSON.stringify(kv)); } catch {} };
+// Emails the cloud app would send: kept here (and in /data/outbox.jsonl) instead.
+const outbox: any[] = [];
+const OUTBOX = process.env.PREVIEW_DATA ? process.env.PREVIEW_DATA + "/outbox.jsonl" : "";
+const mailOut = (m: { to: string; line: string; fields?: any }) => { const x = { ...m, at: new Date(clock()).toISOString() }; outbox.push(x); if (OUTBOX) try { fs.appendFileSync(OUTBOX, JSON.stringify(x) + "\n"); } catch {} console.log("mail", m.to, m.line); };
+const TOTP_SECRET = "preview-two-step";
 // Payments in the preview are test charges: priced the same way as the cloud server (never from the page),
 // then the command runs and the charge is kept in a ledger only the owner can read. No card, no money.
 const prices = pricesOf(R.ui), iap = iapOf(R.ui);
@@ -47,13 +64,21 @@ for (const [name, uri] of Object.entries<string>(R.assets ?? {})) { const m = /^
 const manifest = {
   shape, ui: R.ui ?? null, assets: Object.fromEntries([...assetFiles].map(([k, f]) => [k, `/assets/${k}?v=${f.bytes.length.toString(36)}${(f.bytes[f.bytes.length >> 1] ?? 0).toString(36)}${(f.bytes[f.bytes.length >> 2] ?? 0).toString(36)}`])), title: R.title ?? "App", signIn: R.ui?.signIn === true, ownerOnly: [...ownerCmds], roles: ROLES, roleOnly: Object.fromEntries([...roleCmds].map(([k, v]) => [k, [...v]])), prices: Object.fromEntries([...prices].map(([k, v]) => [k, { ...(v.from ? { column: v.from.column } : { amount: v.amount }), currency: v.currency, per: v.per, ...(v.cart ? { cart: true } : {}) }])), testPay: true,
   iap: Object.fromEntries(iap),
+  invite: More.inviteOnly(R.ui), twoStep: R.ui?.signIn === true, codes: [...prices.values()].some((p) => !p.every),
+  // Other accounts to sign in with: simulated here, so only when the tester asks (PREVIEW_SIGNIN_WITH=apple).
+  signInWith: String(process.env.PREVIEW_SIGNIN_WITH ?? "").split(",").filter((x) => x === "apple" || x === "google"),
   brief: R.brief ?? "", rules: R.rules ?? [], proof: R.proof ?? [],
   commands: commands.map((c: any) => ({ tag: c.tag ?? c.identifier, schema: Schema.toJsonSchemaDocument(c), rejects: (c.rejects ?? []).map((r: any) => r.identifier ?? r.name), events: (c.events ?? []).map((e: any) => e.identifier ?? e.name) })),
 };
 const handleOf = (email: string, name: string) => { const h = createHash("sha256").update(email).digest(); return `${name} (${String(((h[0] << 8) | h[1]) % 10000).padStart(4, "0")})`; };
 // A native app (iPhone, Mac) sends the same simulated session as a bearer token instead of the cookie.
 const personOf = (req: http.IncomingMessage) => { const m = /(?:^|;\s*)pv=([^;]+)/.exec(req.headers.cookie ?? "") ?? /^Bearer\s+([A-Za-z0-9_-]+)$/.exec(String(req.headers.authorization ?? "")); if (!m) return null;
-  try { const s = JSON.parse(Buffer.from(m[1], "base64url").toString()); return { email: s.e, name: s.n, handle: handleOf(s.e, s.n) }; } catch { return null; } };
+  try { const s = JSON.parse(Buffer.from(m[1], "base64url").toString()); return { email: s.e, name: s.n, handle: handleOf(s.e, s.n), ...(s.t ? { twoStep: true } : {}) }; } catch { return null; } };
+const tokenOf = (e: string, n: string, t = false) => Buffer.from(JSON.stringify({ e, n, ...(t ? { t: 1 } : {}) })).toString("base64url");
+const mayEnter = (email: string) => !INVITE || email === OWNER || heldBy(email).length > 0 || (kv.invited ?? []).includes(email);
+// The person every route acts for: invite-only and two-step applied, as the cloud server's who().
+const who = (req: http.IncomingMessage) => { const p0: any = personOf(req); if (!p0) return null; if (!mayEnter(p0.email)) return null; if (!p0.twoStep && kv[`2fa:${p0.email}`]?.on) return null;
+  if (!kv[`who:${p0.handle}`]) { kv[`who:${p0.handle}`] = { e: p0.email }; kvSave(); } return p0; };
 const banner = `<div onclick="this.remove()" title="Tap to hide" style="position:fixed;top:calc(env(safe-area-inset-top) + 64px);right:8px;z-index:9999;max-width:min(320px,calc(100vw - 16px));background:#111;color:#fff;font:11.5px/1.35 system-ui;padding:6px 11px;border-radius:12px;opacity:.88;cursor:pointer">Local preview · built on this machine · sign-in simulated (owner: ${OWNER}) · tap to hide</div>
 <script>{const f=window.fetch;window.fetch=async(u,o)=>{const r=await f(u,o);if(String(u).includes("/auth/start")&&r.ok)setTimeout(()=>location.reload(),250);return r}}</script>`;
 // Home-screen tags and manifest, as the Worker serves them.
@@ -71,6 +96,64 @@ const send = (res: http.ServerResponse, code: number, body: unknown, headers: Re
 const bodyOf = async (req: http.IncomingMessage) => { let b = ""; for await (const c of req) b += c; try { return JSON.parse(b || "{}"); } catch { return {}; } };
 
 // One command, free or priced (test charge), as the app's own routes would run it. A basket runs each line through here.
+// Runs a command the server runs by itself (scheduled, follow-up, a membership's end): no person, the clock filled.
+async function runSystem(tag: string, fields: any): Promise<{ ok: boolean; refused?: string; error?: string }> {
+  const cmd = byTag.get(tag); if (!cmd) return { ok: false, error: "no such command" };
+  return rt.runPromise(Effect.gen(function* () {
+    const input: any = yield* Schema.decodeUnknownEffect(cmd)({ ...fields, ...More.nowFill(nowFields.get(tag), clock()), _tag: tag });
+    const c: any = yield* AppApi.clientInProcess; const { _tag, ...f } = input;
+    const receipt: any = yield* c[tag](f);
+    if (Array.isArray(receipt?.events) && receipt.events.length === 0) return { ok: false, refused: "NothingChanged" };
+    journal(tag, f, "system"); console.log(new Date().toISOString().slice(11, 19), tag, "system ok");
+    return { ok: true };
+  }).pipe(Effect.scoped, Effect.catch((e: any) => Effect.succeed({ ok: false, refused: String(e?._tag ?? e?.message ?? "failed") }))) as any);
+}
+const readList = (view: string, list: string): Promise<any[]> => rt.runPromise(Effect.gen(function* () { const c: any = yield* AppApi.clientInProcess; const st: any = yield* c[view].get(shape.views.find((v: any) => v.name === view)?.constKey ?? "all"); return Array.isArray(st?.[list]) ? st[list] : []; }).pipe(Effect.scoped, Effect.catch(() => Effect.succeed([]))) as any);
+const fieldNames = new Map(manifest.commands.map((c) => [c.tag, More.fieldNamesOf(c.schema)]));
+const cancelKeys = new Map([...cancels].map(([c, x]) => [c, More.sharedFields(fieldNames.get(c) ?? [], fieldNames.get(x.of) ?? [], [...(nowFields.get(c) ?? []), ...(nowFields.get(x.of) ?? [])])]));
+// What follows an action that went through, as the cloud server's after(): reminder, cancel and refund, follow-up.
+async function after(tag: string, fields: any, email: string, paid?: { pay: string; amount: number }) {
+  for (const [c, x] of cancels) if (x.of === tag && x.refund && paid) { kv[`paid:${await More.matchKey(tag, cancelKeys.get(c) ?? [], fields)}`] = { ...paid, email }; }
+  const rm = reminds.get(tag);
+  if (rm && email) { const key = await More.matchKey(tag, Object.keys(rm.match), fields); kv.reminders = kv.reminders ?? [];
+    if (!kv.reminders.some((x: any) => x.k === key && x.e === email)) kv.reminders.push({ k: key, c: tag, e: email, l: "en", f: Object.fromEntries(Object.keys(rm.match).map((m) => [m, fields[m]])) }); }
+  const cx = cancels.get(tag);
+  if (cx) {
+    const shared = cancelKeys.get(tag) ?? [];
+    if (reminds.get(cx.of) && email) kv.reminders = (kv.reminders ?? []).filter((x: any) => !(x.c === cx.of && x.e === email && shared.every((f) => !(f in x.f) || String(x.f[f]) === String(fields[f]))));
+    if (cx.refund) { const k = `paid:${await More.matchKey(cx.of, shared, fields)}`, ref = kv[k];
+      if (ref) { const c = charges.find((x) => x.id === ref.pay); if (c && !c.refunded) { c.refunded = true; saveCharges(); mailOut({ to: ref.email || email, line: "Your payment was refunded", fields: { ...fields, refunded: (ref.amount / 100).toFixed(2) } }); } delete kv[k]; } }
+  }
+  const th = thens.get(tag);
+  if (th) { const row = More.firstMatch(await readList(th.view, th.list), th.match, fields);
+    if (row) { const f = More.fillFrom(row, th.fill), out = await runSystem(th.command, f);
+      if (out.ok && th.tell && row[th.tell] != null) { const to = kv[`who:${String(row[th.tell])}`]; if (to?.e) mailOut({ to: to.e, line: th.line || "There is news about your booking", fields: f });
+        const of = cancels.get(tag)?.of, rmx = of ? reminds.get(of) : undefined;
+        if (to?.e && of && rmx) { const key = await More.matchKey(of, Object.keys(rmx.match), f); kv.reminders = kv.reminders ?? []; if (!kv.reminders.some((x: any) => x.k === key && x.e === to.e)) kv.reminders.push({ k: key, c: of, e: to.e, l: "en", f: Object.fromEntries(Object.keys(rmx.match).map((m) => [m, (f as any)[m]])) }); } } } }
+  kvSave();
+}
+// One quarter hour of the cloud server's timer: scheduled actions, then reminders. The owner can run it at any time.
+async function tick(at: number) {
+  const ran: string[] = [];
+  for (let i = 0; i < schedules.length; i++) {
+    const s = schedules[i]!, period = More.periodOf(s, at), pk = `sched:${i}:${s.command}`;
+    if (kv[pk] === period) continue; kv[pk] = period;
+    if (!s.rows) { const r = await runSystem(s.command, {}); ran.push(`${s.command} ${r.ok ? "ok" : r.refused}`); continue; }
+    for (const row of (await readList(s.rows.view, s.rows.list)).slice(0, 500)) {
+      const f = More.fillFrom(row, s.rows.fill);
+      if (s.rows.due) { const t = Number(row?.[s.rows.due.column]); if (!Number.isFinite(t) || at < t - s.rows.due.before) continue;
+        const k = `ran:${await More.matchKey(s.command, Object.keys(f), f)}`; if (kv[k]) continue; kv[k] = 1; }
+      const r = await runSystem(s.command, f); ran.push(`${s.command} ${r.ok ? "ok" : r.refused}`);
+    }
+  }
+  const keep: any[] = [], lists = new Map<string, any[]>();
+  for (const x of kv.reminders ?? []) { const rm = reminds.get(x.c); if (!rm) continue; const lk = `${rm.view}/${rm.list}`; if (!lists.has(lk)) lists.set(lk, await readList(rm.view, rm.list));
+    const row = More.rowFor(lists.get(lk)!, rm.match, x.f), d = More.reminderDue(row, rm, at);
+    if (d === "wait") keep.push(x); else if (d === "send") { mailOut({ to: x.e, line: rm.line, fields: row }); ran.push(`remind ${x.e}`); } }
+  kv.reminders = keep; kvSave();
+  return ran;
+}
+setInterval(() => { if (schedules.length || reminds.size) tick(clock()).catch(() => {}); }, 60_000);
 async function runOne(tag: string, paying: boolean, person: any, body0: any): Promise<{ code: number; body: any }> {
       const body = normalized(body0, normFields.get(tag));
       const cmd = byTag.get(tag); if (!cmd) return { code: 404, body: { error: "no such command" } };
@@ -79,10 +162,22 @@ async function runOne(tag: string, paying: boolean, person: any, body0: any): Pr
       if (manifest.signIn && !person) return { code: 401, body: { ok: false, error: "sign_in" } };
       if (ownerCmds.has(tag) && person?.email !== OWNER) return { code: 403, body: { ok: false, error: "owner_only" } };
       if (!paying && price) return { code: 402, body: { ok: false, error: "pay first" } };
+      if ((ownerCmds.has(tag) || roleCmds.has(tag)) && kv.settings?.twoStepStaff && !person?.twoStep) return { code: 403, body: { ok: false, error: "two_step_required" } };
       const rg = roleGate(tag, body, roleCmds, myRoles, heldBy(person?.email), person?.email === OWNER, ROLES);
       if (!rg.ok) return { code: 403, body: { ok: false, error: rg.error } };
-      const mine = { ...(person ? Object.fromEntries((meFields.get(tag) ?? []).map((f: string) => [f, person.handle])) : {}), ...rg.fill };
-      let amount = 0, label = "";
+      const mine = { ...(person ? Object.fromEntries((meFields.get(tag) ?? []).map((f: string) => [f, person.handle])) : {}), ...rg.fill, ...More.nowFill(nowFields.get(tag), clock()) };
+      // A repeating form: the same action for each week (or day), each with its own id.
+      const rp = repeats.get(tag);
+      if (rp && !paying && body?._repeat != null && Number(body._repeat) !== 1) {
+        const { _repeat, ...rest } = body; const series = More.expandRepeat(rp, { ...rest, ...mine }, _repeat);
+        if (!series) return { code: 400, body: { ok: false, error: "invalid" } };
+        let made = 0; const skipped: string[] = [];
+        for (const one of series) { const r: any = await rt.runPromise(Effect.gen(function* () { const input: any = yield* Schema.decodeUnknownEffect(cmd)({ ...one, _tag: tag }); const c: any = yield* AppApi.clientInProcess; const { _tag, ...f } = input; yield* c[tag](f); journal(tag, f, person?.handle ?? "-"); return "ok"; }).pipe(Effect.scoped, Effect.catch((e: any) => Effect.succeed(String(e?._tag ?? "failed")))) as any);
+          if (r === "ok") made++; else skipped.push(r); }
+        console.log(new Date().toISOString().slice(11, 19), tag, `repeat made ${made}`);
+        return { code: 200, body: made > 0 ? { ok: true, made, skipped } : { ok: false, refused: skipped[0] ?? "failed" } };
+      }
+      let amount = 0, label = "", code: string | undefined;
       if (price) {
         const { _tag: _t, lang: _l, ...input } = { ...body, ...mine } as any;
         amount = price.amount; label = price.label;
@@ -99,17 +194,29 @@ async function runOne(tag: string, paying: boolean, person: any, body0: any): Pr
           const nm = from.lookup ? null : ["title", "name", "item", "product"].map((k) => row?.[k]).find((v: any) => typeof v === "string" && v.trim()); if (nm) label = String(nm).trim().slice(0, 80); }
         if (price.per) { const n = unitsOf(price.per, input); if (!n) return { code: 400, body: { ok: false, error: "please check this" } };
           amount *= n; label = `${label} × ${n}${price.per.days ? (n === 1 ? " day" : " days") : ""}`; if (amount > 2_000_000) return { code: 400, body: { ok: false, error: "please check this" } }; }
+        // A discount code, checked as the cloud server checks it.
+        if (body?.code) {
+          if (price.every) return { code: 400, body: { ok: false, error: "code_not_for_membership" } };
+          const d = More.discount(kv.codes ?? [], body.code, amount, clock());
+          if (d && !d.ok) return { code: 400, body: { ok: false, error: d.error } };
+          if (d?.ok) { code = d.code; amount -= d.off; label = `${label} (${d.code})`.slice(0, 80); if (amount < 50) amount = 0; }
+        }
       }
+      const { code: _code, ...plain } = body ?? {};
       const out: any = await rt.runPromise(Effect.gen(function* () {
-        const input: any = yield* Schema.decodeUnknownEffect(cmd)({ ...body, ...mine, _tag: tag });
+        const input: any = yield* Schema.decodeUnknownEffect(cmd)({ ...plain, ...mine, _tag: tag });
         const c: any = yield* AppApi.clientInProcess; const { _tag, ...fields } = input;
         const receipt: any = yield* c[tag](fields);
         if (!(Array.isArray(receipt?.events) && receipt.events.length === 0)) journal(tag, fields, person?.handle ?? "-");
-        return { code: 200, body: { ok: true, reply: receipt?.reply ?? null } as any };
+        return { code: 200, body: { ok: true, reply: receipt?.reply ?? null } as any, fields };
       }).pipe(Effect.scoped, Effect.catch((e: any) => Effect.succeed(e && typeof e._tag === "string" && manifest.commands.some((c) => c.rejects.includes(e._tag))
         ? { code: 200, body: { ok: false, refused: e._tag, fields: { ...e } } } : { code: 400, body: { ok: false, error: /Schema|Expected/.test(String(e?._tag ?? e?.message)) ? "invalid" : "failed" } }))) as any);
       // A refused command charges nothing: the test charge is kept only when the command went through.
-      if (price && out.body.ok) { saveLater(); charges.push({ id: randomUUID().replace(/-/g, ""), at: new Date().toISOString(), command: tag, who: person?.handle ?? "-", amount, currency: price.currency, label }); out.body.paid = { amount, currency: price.currency, label, test: true }; }
+      let paid: { pay: string; amount: number } | undefined;
+      if (price && out.body.ok) { const id = randomUUID().replace(/-/g, ""); saveLater(); charges.push({ id, at: new Date().toISOString(), command: tag, who: person?.handle ?? "-", amount, currency: price.currency, label, ...(price.every ? { every: price.every, email: person?.email ?? "", input: out.fields } : {}) } as any); out.body.paid = { amount, currency: price.currency, label, test: true, ...(price.every ? { every: price.every } : {}), ...(amount === 0 ? { free: true } : {}) }; if (amount > 0 && !price.every) paid = { pay: id, amount };
+        if (code) { const c = (kv.codes ?? []).find((x: any) => x.code === code); if (c) { c.used = (c.used ?? 0) + 1; kvSave(); } } }
+      if (out.body.ok && out.fields) await after(tag, out.fields, person?.email ?? "", paid);
+      delete out.fields;
       console.log(new Date().toISOString().slice(11, 19), tag, person?.handle ?? "-", out.body.ok ? (price ? `ok paid ${amount}` : "ok") : out.body.refused ?? out.body.error);
       return out;
 }
@@ -130,7 +237,7 @@ const server = http.createServer(async (req, res) => {
     // The cloud app sends them to Choony's file store instead.
     if (p === "/api/upload" && req.method === "POST") {
       if (!FILES_DIR) return send(res, 404, { error: "uploads are off" });
-      if (manifest.signIn && !personOf(req)) return send(res, 401, { ok: false, error: "sign_in" });
+      if (manifest.signIn && !who(req)) return send(res, 401, { ok: false, error: "sign_in" });
       const type = String(req.headers["content-type"] ?? "").split(";")[0].trim().toLowerCase();
       const ext = UPLOAD_TYPES[type];
       if (!ext) return send(res, 415, { error: "photos (JPEG, PNG, WebP, GIF) or PDF only" });
@@ -152,52 +259,104 @@ const server = http.createServer(async (req, res) => {
       res.writeHead(200, { "content-type": Object.entries(UPLOAD_TYPES).find(([, e]) => e === fl[2])![0], "cache-control": "public, max-age=86400", "x-content-type-options": "nosniff", "content-security-policy": "sandbox" });
       return res.end(fs.readFileSync(`${FILES_DIR}/${fl[1]}`));
     }
-    if (p === "/auth/me") { const me = personOf(req); return send(res, 200, me ? { signedIn: true, name: me.name, handle: me.handle, owner: me.email === OWNER, roles: heldBy(me.email) } : { signedIn: false }); }
-    if (p === "/api/team") { const me = personOf(req); if (!me) return send(res, 401, { ok: false, error: "sign_in" }); if (me.email !== OWNER) return send(res, 403, { ok: false, error: "owner_only" });
+    if (p === "/auth/me") { const raw: any = personOf(req);
+      if (raw && !mayEnter(raw.email)) return send(res, 200, { signedIn: false, error: "not_invited" });
+      if (raw && !raw.twoStep && kv[`2fa:${raw.email}`]?.on) return send(res, 200, { signedIn: false, twoStep: "needed", name: raw.name });
+      const me = who(req); return send(res, 200, me ? { signedIn: true, name: me.name, handle: me.handle, owner: me.email === OWNER, roles: heldBy(me.email), twoStep: !!kv[`2fa:${me.email}`]?.on, twoStepStaff: kv.settings?.twoStepStaff === true } : { signedIn: false }); }
+    if (p === "/auth/nonce" && req.method === "POST") return send(res, 200, { ok: true, nonce: `${Math.floor(clock() / 1000) + 600}.${randomUUID().slice(0, 8)}.preview` });
+    // Sign in with Apple, simulated: the preview cannot reach Apple, so a token "preview:<email>" stands for a checked one.
+    if (p === "/auth/apple" && req.method === "POST") { const b: any = await bodyOf(req); const m = /^preview:([^@\s]+@[^@\s]+\.[^@\s]+)$/.exec(String(b.token ?? ""));
+      if (!m) return send(res, 400, { ok: false, error: "not_verified" }); const e = m[1]!.toLowerCase(); if (!mayEnter(e)) return send(res, 403, { ok: false, error: "not_invited" });
+      return send(res, 200, { ok: true, token: tokenOf(e, String(b.name ?? "").trim().slice(0, 40) || e.split("@")[0]!) }); }
+    // Two-step sign-in with an authenticator app: real six-digit codes (RFC 6238), as on the cloud server.
+    if (p.startsWith("/auth/2fa/") && req.method === "POST") { const b: any = await bodyOf(req); const raw: any = personOf(req);
+      if (!raw) return send(res, 401, { ok: false, error: "sign_in" });
+      const email = raw.email, cur = kv[`2fa:${email}`] ?? {};
+      const check = async (n: string) => More.totpCheck(await More.totpSecret(TOTP_SECRET, email, n), b.code, clock());
+      const reply = (t: boolean, extra: any = {}) => { const token = tokenOf(email, raw.name, t); return send(res, 200, { ok: true, token, ...extra }, { "set-cookie": `pv=${token}; Path=/; HttpOnly; SameSite=Lax` }); };
+      const once = (step: number) => { const k = `2fa-used:${email}:${step}`; if (kv[k]) return false; kv[k] = 1; return true; };
+      if (p === "/auth/2fa/verify") { if (!cur.on) return send(res, 400, { ok: false, error: "not_on" }); const st = await check(cur.n); if (st == null || !once(st)) return send(res, 400, { ok: false, error: "bad_code" }); return reply(true); }
+      if (cur.on && !raw.twoStep) return send(res, 401, { ok: false, error: "sign_in" });
+      if (p === "/auth/2fa/setup") { const n = randomUUID().replace(/-/g, ""); kv[`2fa:${email}`] = { ...cur, p: n }; kvSave(); const sb = await More.totpSecret(TOTP_SECRET, email, n);
+        return send(res, 200, { ok: true, uri: More.otpauth(brandName, email, sb), secret: More.base32(sb) }); }
+      if (p === "/auth/2fa/confirm") { if (!cur.p) return send(res, 400, { ok: false, error: "setup_first" }); const st = await check(cur.p); if (st == null || !once(st)) return send(res, 400, { ok: false, error: "bad_code" });
+        kv[`2fa:${email}`] = { on: true, n: cur.p }; kvSave(); return reply(true, { on: true }); }
+      if (p === "/auth/2fa/off") { if (!cur.on) return send(res, 200, { ok: true, on: false }); const st = await check(cur.n); if (st == null || !once(st)) return send(res, 400, { ok: false, error: "bad_code" });
+        delete kv[`2fa:${email}`]; kvSave(); return reply(false, { on: false }); }
+      return send(res, 404, { ok: false, error: "no such route" }); }
+    // A member manages their membership on Stripe's page in the cloud app; here, a note that it is test mode.
+    if (p === "/api/membership" && req.method === "POST") { const me = who(req); if (!me) return send(res, 401, { ok: false, error: "sign_in" });
+      const mem = charges.find((c: any) => c.every && c.email === me.email && !c.ended); return mem ? send(res, 200, { ok: true, test: true, url: "/?membership=test" }) : send(res, 404, { ok: false, error: "no_membership" }); }
+    if (p === "/api/team") { const me = who(req); if (!me) return send(res, 401, { ok: false, error: "sign_in" }); if (me.email !== OWNER) return send(res, 403, { ok: false, error: "owner_only" });
       if (req.method === "POST") { const b = await bodyOf(req); const e = String(b.email ?? "").trim().toLowerCase(); if (!/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(e)) return send(res, 400, { ok: false, error: "bad_email" });
         const rs = (Array.isArray(b.roles) ? b.roles : []).filter((r: unknown) => typeof r === "string" && ROLES.includes(r)); if (rs.length) team[e] = rs; else delete team[e];
         if (TEAM_FILE) try { fs.writeFileSync(TEAM_FILE, JSON.stringify(team)); } catch {} }
       return send(res, 200, { ok: true, roles: ROLES, team: Object.entries(team).map(([email, roles]) => ({ email, roles })) }); }
     if (p === "/auth/start" && req.method === "POST") { const b = await bodyOf(req); const e = String(b.email ?? "").trim().toLowerCase(), n = String(b.name ?? "").trim().slice(0, 40);
       if (!/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(e)) return send(res, 400, { ok: false, error: "bad_email" }); if (!n) return send(res, 400, { ok: false, error: "bad_name" });
+      if (!mayEnter(e)) return send(res, 403, { ok: false, error: "not_invited" });
       // A native app gets a code by email on the real server; here sign-in is simulated, so no email goes out.
       if (b.client === "native") return send(res, 200, { ok: true });
       return send(res, 200, { ok: true }, { "set-cookie": `pv=${Buffer.from(JSON.stringify({ e, n })).toString("base64url")}; Path=/; HttpOnly; SameSite=Lax` }); }
     // Simulated: any well-formed eight-character code signs the person in.
     if (p === "/auth/code" && req.method === "POST") { const b = await bodyOf(req); const e = String(b.email ?? "").trim().toLowerCase(), n = String(b.name ?? "").trim().slice(0, 40), c = String(b.code ?? "").replace(/[\s-]+/g, "").toUpperCase();
       if (!/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(e) || !n || !/^[A-Z2-9]{8}$/.test(c)) return send(res, 400, { ok: false, error: "bad_code" });
+      if (!mayEnter(e)) return send(res, 403, { ok: false, error: "not_invited" });
       return send(res, 200, { ok: true, token: Buffer.from(JSON.stringify({ e, n })).toString("base64url") }); }
     // The phone app's hand-off to the web page (simulated like the rest of sign-in: the link carries the session).
-    if (p === "/auth/handoff" && req.method === "POST") { const me = personOf(req); if (!me) return send(res, 401, { ok: false, error: "sign_in" });
-      return send(res, 200, { ok: true, path: `/auth/enter?h=${Buffer.from(JSON.stringify({ e: me.email, n: me.name })).toString("base64url")}` }); }
+    if (p === "/auth/handoff" && req.method === "POST") { const me = who(req); if (!me) return send(res, 401, { ok: false, error: "sign_in" });
+      return send(res, 200, { ok: true, path: `/auth/enter?h=${tokenOf(me.email, me.name, !!me.twoStep)}` }); }
     if (p === "/auth/enter") { const h = String(new URL(req.url ?? "/", "http://x").searchParams.get("h") ?? ""); if (!/^[A-Za-z0-9_-]+$/.test(h)) return send(res, 302, {}, { location: "/?signin=expired" });
       return send(res, 302, {}, { location: "/", "set-cookie": `pv=${h}; Path=/; HttpOnly; SameSite=Lax` }); }
     if (p === "/auth/out") return send(res, 200, { ok: true }, { "set-cookie": "pv=; Path=/; Max-Age=0" });
     const v = p.match(/^\/api\/view\/([A-Za-z0-9_]+)\/([^/]+)$/);
     if (v) { if (!viewNames.has(v[1])) return send(res, 404, { error: "no such view" });
       const state = await rt.runPromise(Effect.gen(function* () { const c: any = yield* AppApi.clientInProcess; return yield* c[v[1]].get(decodeURIComponent(v[2])); }).pipe(Effect.scoped) as any);
-      const me = personOf(req), r = viewFor(viewAccess.get(v[1]), state, me, !!me && me.email === OWNER, heldBy(me?.email));
+      const me = who(req), r = viewFor(viewAccess.get(v[1]), state, me, !!me && me.email === OWNER, heldBy(me?.email));
       return r.status === 200 ? send(res, 200, { ok: true, state: r.state }) : send(res, r.status, { ok: false, error: r.status === 401 ? "sign_in" : viewAccess.get(v[1])?.who === "role" ? "role_only" : "owner_only" }); }
-    if (p.startsWith("/api/owner/")) { const me = personOf(req); if (!me) return send(res, 401, { ok: false, error: "sign_in" }); if (me.email !== OWNER) return send(res, 403, { ok: false, error: "owner_only" });
+    if (p.startsWith("/api/owner/")) { const me = who(req); if (!me) return send(res, 401, { ok: false, error: "sign_in" }); if (me.email !== OWNER) return send(res, 403, { ok: false, error: "owner_only" });
       // Test mode: every test charge is an order of one item.
       if (p === "/api/owner/orders") return send(res, 200, { ok: true, live: false, test: true, orders: [...charges].reverse().map((c) => ({ id: c.id ?? c.at, at: Date.parse(c.at), email: c.who, currency: c.currency, amount: c.amount, refunded: c.refunded ? c.amount : 0, items: [{ label: c.label, amount: c.amount }], status: c.refunded ? "refunded" : "paid" })) });
+      if (p === "/api/owner/codes") { kv.codes = kv.codes ?? [];
+        if (req.method === "POST") { const b: any = await bodyOf(req);
+          if (b.action === "off" || b.action === "on") { const c = kv.codes.find((x: any) => x.code === More.cleanCode(b.code)); if (!c) return send(res, 404, { ok: false, error: "code_unknown" }); c.off = b.action === "off"; }
+          else { const c = More.newCode(b); if (typeof c === "string") return send(res, 400, { ok: false, error: c }); if (kv.codes.some((x: any) => x.code === c.code)) return send(res, 409, { ok: false, error: "code_taken" }); kv.codes.push(c); }
+          kvSave(); }
+        return send(res, 200, { ok: true, codes: kv.codes }); }
+      if (p === "/api/owner/invites") { kv.invited = kv.invited ?? [];
+        if (req.method === "POST") { const b: any = await bodyOf(req); const emails = String(b.email ?? "").split(/[\s,;]+/).map((x) => x.trim().toLowerCase()).filter(Boolean);
+          if (!emails.length || emails.some((e) => !/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(e))) return send(res, 400, { ok: false, error: "bad_email" });
+          if (b.remove === true) kv.invited = kv.invited.filter((x: string) => !emails.includes(x));
+          else { const added = emails.filter((e) => !kv.invited.includes(e)); kv.invited.push(...added); if (b.tell !== false) for (const e of added) mailOut({ to: e, line: `You're invited to ${brandName}` }); }
+          kvSave(); }
+        return send(res, 200, { ok: true, invite: INVITE, invited: kv.invited }); }
+      if (p === "/api/owner/settings") { kv.settings = kv.settings ?? {}; if (req.method === "POST") { const b: any = await bodyOf(req); if (typeof b.twoStepStaff === "boolean") kv.settings.twoStepStaff = b.twoStepStaff; kvSave(); }
+        return send(res, 200, { ok: true, settings: kv.settings }); }
+      // Preview only: move the clock forward, run the quarter-hour timer now, end or renew a test membership, read the outbox.
+      if (p === "/api/owner/clock" && req.method === "POST") { const b: any = await bodyOf(req); clockOffset += Math.max(0, Number(b.add ?? 0)); return send(res, 200, { ok: true, now: clock(), ran: await tick(clock()) }); }
+      if (p === "/api/owner/tick" && req.method === "POST") return send(res, 200, { ok: true, now: clock(), ran: await tick(clock()) });
+      if (p === "/api/owner/outbox") return send(res, 200, { ok: true, mail: outbox });
+      if (p === "/api/owner/membership" && req.method === "POST") { const b: any = await bodyOf(req); const c: any = charges.find((x: any) => x.id === b.id && x.every); if (!c) return send(res, 404, { ok: false, error: "no_membership" });
+        const pr = prices.get(c.command), next = b.phase === "renew" ? pr?.renews : pr?.ends; if (!next) return send(res, 200, { ok: true, ran: null });
+        const r = await runSystem(next, c.input ?? {}); if (b.phase === "end" && r.ok) { c.ended = true; saveCharges(); if (c.email) mailOut({ to: c.email, line: "Your membership has ended" }); }
+        return send(res, 200, { ok: r.ok, ran: next, ...(r.ok ? {} : { refused: r.refused }) }); }
       if (p === "/api/owner/refund" && req.method === "POST") { const b: any = await bodyOf(req); const c = charges.find((x) => (x.id ?? x.at) === b.id); if (!c) return send(res, 404, { ok: false, error: "no such payment" }); if (c.refunded) return send(res, 400, { ok: false, error: "already refunded" }); c.refunded = true; saveCharges(); return send(res, 200, { ok: true, refunded: c.amount, test: true }); }
       return send(res, 404, { ok: false, error: "not found" }); }
-    if (p === "/api/charges") { const me = personOf(req); if (!me) return send(res, 401, { ok: false, error: "sign_in" }); if (me.email !== OWNER) return send(res, 403, { ok: false, error: "owner_only" });
+    if (p === "/api/charges") { const me = who(req); if (!me) return send(res, 401, { ok: false, error: "sign_in" }); if (me.email !== OWNER) return send(res, 403, { ok: false, error: "owner_only" });
       return send(res, 200, { ok: true, test: true, total: charges.reduce((n, c) => n + c.amount, 0), charges }); }
     // A native app's in-app purchase, simulated: no App Store here, so it is a test charge like /api/pay's.
     const iq = p.match(/^\/api\/iap\/([A-Za-z0-9_]+)$/);
     if (iq && req.method === "POST") { if (!iap.has(iq[1]!)) return send(res, 404, { ok: false, error: "this action is not sold in the app" });
-      const { jws: _j, ...fields } = (await bodyOf(req)) as any; const out = await runOne(iq[1]!, true, personOf(req), fields); return send(res, out.code, out.body); }
+      const { jws: _j, ...fields } = (await bodyOf(req)) as any; const out = await runOne(iq[1]!, true, who(req), fields); return send(res, out.code, out.body); }
     const m = p.match(/^\/api\/(cmd|pay)\/([A-Za-z0-9_]+)$/);
     // PREVIEW_CHECKOUT_URL: a paid action answers with a checkout address, as the live server's
     // Stripe Checkout does, so the native app's browser path can be tested (no charge is made).
-    if (m && m[1] === "pay" && req.method === "POST" && process.env.PREVIEW_CHECKOUT_URL) { await bodyOf(req); if (manifest.signIn && !personOf(req)) return send(res, 401, { ok: false, error: "sign_in" }); return send(res, 200, { ok: true, url: process.env.PREVIEW_CHECKOUT_URL }); }
-    if (m && req.method === "POST") { const out = await runOne(m[2]!, m[1] === "pay", personOf(req), await bodyOf(req)); return send(res, out.code, out.body); }
+    if (m && m[1] === "pay" && req.method === "POST" && process.env.PREVIEW_CHECKOUT_URL) { await bodyOf(req); if (manifest.signIn && !who(req)) return send(res, 401, { ok: false, error: "sign_in" }); return send(res, 200, { ok: true, url: process.env.PREVIEW_CHECKOUT_URL }); }
+    if (m && req.method === "POST") { const out = await runOne(m[2]!, m[1] === "pay", who(req), await bodyOf(req)); return send(res, out.code, out.body); }
     if (p === "/api/checkout" && req.method === "POST") {
       // A basket, in test mode: every line runs in order through the same checks as a single payment;
       // a refused line is charged nothing (as it would be refunded on its own when paying for real).
-      const person = personOf(req), body: any = await bodyOf(req), lines: any[] = Array.isArray(body?.lines) ? body.lines : [];
+      const person = who(req), body: any = await bodyOf(req), lines: any[] = Array.isArray(body?.lines) ? body.lines : [];
       if (manifest.signIn && !person) return send(res, 401, { ok: false, error: "sign_in" });
       if (!lines.length || lines.length > 20 || lines.some((l) => !prices.get(String(l?.command))?.cart)) return send(res, 400, { ok: false, error: "please check this" });
       const results: any[] = [];
