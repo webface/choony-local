@@ -229,8 +229,10 @@ ${iap ? "This app sells in-app, so the first Android build needs \`--write-locks
 4. Signing (iOS): either let Expo manage credentials, or add the secret files \`CI_IOS_P12\`, \`EXACT_PROFILE\`
    and the secret \`CI_IOS_P12_PASSWORD\` to the Expo project's production environment.
    You need an Apple Developer account; Choony cannot sign for you.
-5. Build: \`bunx eas build --platform ios --profile exact\` (and \`--platform android\`).
-6. Submit from App Store Connect and the Play Console as usual.
+5. In the same environment set \`EXACT_NON_EXEMPT_ENCRYPTION\` to \`false\`: the app's only encryption is HTTPS through
+   the system, so App Store Connect stops asking the export question at each upload.
+6. Build: \`bunx eas build --platform ios --profile exact\` (and \`--platform android\`).
+7. Submit from App Store Connect and the Play Console as usual.
 
 The files for this (\`eas.json\`, \`.eas/build/\`, \`.ci/\`) were copied from the Exact docs this app was
 built with.${missing.length ? ` Not found there, so not written: ${missing.join(", ")}.` : ""}
