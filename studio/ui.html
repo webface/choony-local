@@ -316,7 +316,7 @@ const FEAT=[["roles","Roles"],["paid","Test payments"],["private","Private data"
 async function home(){cur=null;es?.close();clearInterval(timer);clearTimeout(conTimer);plist();
  $("#main").innerHTML=`<div class="top"><section class="hero"><span class="kick">● Any model · Alchemy domain models · proved before launch</span>
  <h1>Describe the app. <em>It has to prove its rules</em> before anyone signs in.</h1>
- <p class="lead">Write one or two sentences. The model asks about the cases you didn't think of, writes the app as an Alchemy domain model, and a solver tries every way to break each rule. Nothing goes live until every rule holds.</p>
+ <p class="lead">Write one or two sentences. The model asks about the cases you didn't think of, writes the app as an Alchemy domain model, and a prover tries to break each rule: proved for every case where the solver can, otherwise checked against every sequence of up to 3 requests. Nothing goes live until every rule holds.</p>
  <div class="ask"><textarea id="brief" placeholder="A booking page for… · name the limits that matter: how many fit, who can do what, what must never happen"></textarea>
  <div class="row" style="margin-top:4px">${EX.map((e,i)=>`<button class="ex" data-i="${i}">${esc(e.split(/[:;,]/)[0].replace(/^(A|An) /,"").replace(/^./,c=>c.toUpperCase()))}</button>`).join("")}</div>
  <div class="row"><button class="btn main" id="go">Start the interview</button><button class="btn" id="auto">Build it with the recommended answers</button></div></div></section>
