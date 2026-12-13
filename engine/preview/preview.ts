@@ -362,6 +362,15 @@ const server = http.createServer(async (req, res) => {
           else { const added = emails.filter((e) => !kv.invited.includes(e)); kv.invited.push(...added); if (b.tell !== false) for (const e of added) mailOut({ to: e, line: `You're invited to ${brandName}` }); }
           kvSave(); }
         return send(res, 200, { ok: true, invite: INVITE, invited: kv.invited }); }
+      if (p === "/api/owner/message" && req.method === "POST" && TICKETS) { const b: any = await bodyOf(req);
+        const subject = String(b.subject ?? "").trim().slice(0, 120), text = String(b.body ?? "").trim().slice(0, 2000);
+        if (!subject || !text) return send(res, 400, { ok: false, error: "subject_and_message" });
+        const rows = await readList(TICKETS.view, TICKETS.list), events = TICKETS.event ? await readList(TICKETS.event.view, TICKETS.event.list) : [];
+        const picked = rows.filter((r: any) => { const v = More.ticketView(TICKETS, r, events); return b.event === "all" || `${v.title}|${v.at ?? ""}` === String(b.event ?? ""); });
+        let sent = 0, refunded = 0; const seen = new Set<string>();
+        for (const r of picked) { const to = kv[`who:${String(r[TICKETS.who])}`]; if (to?.e && !seen.has(to.e)) { seen.add(to.e); mailOut({ to: to.e, line: subject, fields: { body: text } }); sent++; }
+          if (b.refund === true) for (const [c, x] of cancels) if (x.refund) { const k = `paid:${await More.matchKey(x.of, cancelKeys.get(c) ?? [], r)}`, ref = kv[k]; if (ref) { const ch = charges.find((y) => y.id === ref.pay); if (ch && !ch.refunded) { ch.refunded = true; refunded++; } delete kv[k]; } } }
+        saveCharges(); kvSave(); return send(res, 200, { ok: true, sent, refunded, failed: 0, bookings: picked.length }); }
       if (p === "/api/owner/settings") { kv.settings = kv.settings ?? {}; if (req.method === "POST") { const b: any = await bodyOf(req); if (typeof b.twoStepStaff === "boolean") kv.settings.twoStepStaff = b.twoStepStaff; kvSave(); }
         return send(res, 200, { ok: true, settings: kv.settings }); }
       // Preview only: move the clock forward, run the quarter-hour timer now, end or renew a test membership, read the outbox.

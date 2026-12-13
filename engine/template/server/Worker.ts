@@ -150,10 +150,10 @@ export default class AppWorker extends Cloudflare.Worker<AppWorker>()(
     }) as any;
     const kvPut = (k: string, v: unknown, ttl = 90 * 86400): Effect.Effect<void> => store ? Effect.asVoid(Effect.orElseSucceed(store.put(k, JSON.stringify(v), { expirationTtl: ttl }) as any, () => undefined)) as any : Effect.void;
     // The app's emails: through the hosted relay, or (own keys) straight from Resend.
-    const notifyMail = (m: { to: "me" | "owner"; email?: string; line: string; fields: Record<string, unknown>; lang: string }) => {
+    const notifyMail = (m: { to: "me" | "owner"; email?: string; line: string; fields: Record<string, unknown>; lang: string; body?: string }) => {
       if (!OWN) return sendMail((rules as any).auth, m);
       const to = m.to === "owner" ? ownerEmail : String(m.email ?? "");
-      return to ? sendNotice(sec, { to, line: m.line, fields: m.fields, base: origin, title: appTitle, lang: m.lang }).then(() => undefined) : Promise.resolve();
+      return to ? sendNotice(sec, { to, line: m.line, fields: m.fields, base: origin, title: appTitle, lang: m.lang, ...(m.body ? { body: m.body } : {}) }).then(() => undefined) : Promise.resolve();
     };
     const teamOf = (): Effect.Effect<Record<string, string[]>> =>
       teamKv ? teamKv.get("team", "text").pipe(Effect.map((t) => { try { return t ? JSON.parse(t) : {}; } catch { return {}; } }), Effect.orElseSucceed(() => ({}))) as any : Effect.succeed({});
@@ -826,6 +826,28 @@ export default class AppWorker extends Cloudflare.Worker<AppWorker>()(
               yield* kvPut("invited", list, 3650 * 86400);
             }
             return json({ ok: true, invite: INVITE, invited: list });
+          }
+          // A message to everyone booked on one event (or to everyone with a ticket), with their money back if the owner says so.
+          if (url.pathname === "/api/owner/message" && request.method === "POST" && TICKETS && auth) {
+            const b: any = yield* Effect.orElseSucceed(request.json, () => ({}));
+            const subject = String(b?.subject ?? "").replace(/[\r\n\t]+/g, " ").trim().slice(0, 120), text = String(b?.body ?? "").trim().slice(0, 2000);
+            if (!subject || !text) return json({ ok: false, error: "subject_and_message" }, 400);
+            if (!(yield* within(`msg:${Math.floor(Date.now() / 3600000)}`, 5, 3600))) return json({ ok: false, error: "too_many" }, 429);
+            const { rows, events } = yield* ticketRows();
+            const picked = rows.filter((r: any) => { const v = More.ticketView(TICKETS, r, events); return b?.event === "all" || `${v.title}|${v.at ?? ""}` === String(b?.event ?? ""); });
+            const lang = ["en", "fr", "es"].includes(b?.lang) ? b.lang : "en";
+            let sent = 0, refunded = 0, failed = 0;
+            const seen = new Set<string>();
+            for (const r of picked.slice(0, 500)) {
+              const h = String(r?.[TICKETS.who] ?? ""), to: any = yield* kvGet(`who:${h}`);
+              if (to?.e && !seen.has(to.e)) { seen.add(to.e); yield* Effect.promise(() => notifyMail({ to: "me", email: String(to.e), line: subject, fields: {}, lang, body: text })); sent++; }
+              // The payment for this booking, found the way a cancel finds it (the fields the two share).
+              if (b?.refund === true) for (const [cmd, list] of refundsFor) for (const x of list) {
+                const k = `paid:${yield* Effect.promise(() => More.matchKey(cmd, x.fields, r))}`, ref: any = yield* kvGet(k);
+                if (ref && !ref.refunded) { const ok = yield* refundRef(ref); if (ok) { refunded++; yield* kvPut(k, { ...ref, refunded: true }, 86400); } else failed++; }
+              }
+            }
+            return json({ ok: true, sent, refunded, failed, bookings: picked.length });
           }
           if (url.pathname === "/api/owner/settings") {
             const cur: any = yield* settingsOf();

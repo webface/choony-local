@@ -64,12 +64,14 @@ export function sendSignInCode(sec: Secrets, o: { to: string; code: string; titl
   return resend(sec, o.to, T.subject, html, o.title);
 }
 
-export function sendNotice(sec: Secrets, o: { to: string; line: string; fields: Record<string, unknown>; base: string; title: string; lang: string }) {
+// body: a message the owner wrote (plain text, up to 2000 characters), shown above the details.
+export function sendNotice(sec: Secrets, o: { to: string; line: string; fields: Record<string, unknown>; base: string; title: string; lang: string; body?: string }) {
   const line = String(o.line || "").replace(/[\r\n\t]+/g, " ").trim().slice(0, 160);
   const rows = Object.entries(o.fields || {}).slice(0, 12).map(([k, v]) => `<tr><td style="color:#5b6b78;padding:4px 12px 4px 0">${esc(String(k).slice(0, 40))}</td><td style="padding:4px 0">${esc(String(v).slice(0, 200))}</td></tr>`).join("");
   const cta = { en: "Open " + o.title + " →", fr: "Ouvrir " + o.title + " →", es: "Abrir " + o.title + " →" }[L(o.lang)];
   const html = '<div style="font-family:-apple-system,Segoe UI,Roboto,sans-serif;max-width:480px;margin:0 auto;padding:24px;color:#0f1a24">'
     + `<p style="font-size:17px;font-weight:600;margin:0 0 12px">${esc(line || o.title)}</p>`
+    + (o.body ? `<p style="font-size:15px;line-height:1.5;margin:0 0 18px">${esc(String(o.body).slice(0, 2000)).replace(/\r?\n/g, "<br>")}</p>` : "")
     + (rows ? `<table style="font-size:14px;border-collapse:collapse;margin:0 0 20px">${rows}</table>` : "")
     + `<p><a href="${esc(o.base)}" style="background:#1d6fa5;color:#fff;text-decoration:none;padding:10px 18px;border-radius:10px;font-weight:600;display:inline-block">${esc(cta)}</a></p></div>`;
   return resend(sec, o.to, line || o.title, html, o.title);

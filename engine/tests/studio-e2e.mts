@@ -106,12 +106,24 @@ await t("tickets: QR code, calendar file and link; staff admit once; a cancelled
   assert.equal((await req("/api/checkin", { tok: owner, body: { code: "ABCDEFGHJK" } })).j.error, "not_a_ticket");
   assert.equal((await fetch(`${B}/t/${tk.code}`, { redirect: "manual" })).headers.get("location"), `/?ticket=${tk.code}`);
 });
+await t("the owner messages everyone booked on a class, and refunds them", async () => {
+  const ev = (await req("/api/checkins", { tok: owner })).j.tickets.find((x: any) => x.title === "Wheel" && x.who.startsWith("Bob"));
+  const before = (await charges()).filter((c) => c.command === "Book" && c.refunded).length;
+  const r = await req("/api/owner/message", { tok: owner, body: { event: `${ev.title}|${ev.at}`, subject: "Wheel class moved", body: "We are in room 2 this week.\nSee you there.", refund: true } });
+  assert.equal(r.j.ok, true, JSON.stringify(r.j)); assert.equal(r.j.sent, 3);
+  assert.ok(r.j.refunded >= 2, JSON.stringify(r.j)); // Ann and Bob paid for it (Cat's was free with a code)
+  assert.equal((await charges()).filter((c) => c.command === "Book" && c.refunded).length, before + r.j.refunded);
+  const m = (await mail()).filter((x) => x.line === "Wheel class moved").map((x) => x.to).sort();
+  assert.deepEqual(m, ["ann@kiln.test", "bob@kiln.test", "cat@kiln.test"]);
+  assert.equal((await req("/api/owner/message", { tok: bob, body: { event: "all", subject: "x", body: "y" } })).status, 403);
+});
 await t("the time is the server's: a page cannot send an earlier one", async () => {
   // 4 days in: tiny starts at day 5, so a cancel now is within 24 hours.
   await move(4 * D + H);
+  const was = (await charges()).filter((c) => /Bob/.test(c.who) && c.refunded).length;
   const r = await req("/api/cmd/Cancel", { tok: bob, body: { classId: "tiny", at: 0 } });
   assert.equal(r.j.refused, "TooLateToCancel", JSON.stringify(r.j));
-  assert.equal((await charges()).filter((c) => /Bob/.test(c.who) && c.refunded).length, 0);
+  assert.equal((await charges()).filter((c) => /Bob/.test(c.who) && c.refunded).length, was, "nothing refunded");
 });
 await t("reminders go out a day before, once, to whoever holds the seat (the waitlisted person too), not to who cancelled", async () => {
   // Moving the clock to day 4 ran the timer: tiny (day 5) was due. The wheel class (day 3) passed with no tick and was dropped.
