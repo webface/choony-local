@@ -62,7 +62,7 @@ const manifest = {
   title: (rules as any).title ?? "App",
   signIn,
   ownerOnly: [...ownerCmds],
-  prices: Object.fromEntries([...prices].map(([k, v]) => [k, { ...(v.from && !v.from.lookup ? { column: v.from.column } : { amount: v.amount }), currency: v.currency, per: v.per, ...(v.cart && OWN ? { cart: true } : {}) }])),
+  prices: Object.fromEntries([...prices].map(([k, v]) => [k, { ...(v.from && !v.from.lookup ? { column: v.from.column } : { amount: v.amount }), currency: v.currency, per: v.per, ...(v.cart && (OWN || !!(rules as any).auth?.secret) ? { cart: true } : {}) }])),
   brief: (rules as any).brief ?? "",
   rules: (rules as any).rules ?? [],
   proof: (rules as any).proof ?? [],
@@ -360,7 +360,8 @@ export default class AppWorker extends Cloudflare.Worker<AppWorker>()(
           // A basket: several priced items in one Stripe Checkout (own keys only). Every line is
           // checked and priced on the server exactly like a single payment; the page only says
           // which items and how many.
-          if (!OWN || !store) return json({ ok: false, error: "payments_unavailable" }, 404);
+          const ha = (rules as any).auth;
+          if (OWN ? !store : !(ha?.secret && ha?.relay)) return json({ ok: false, error: "payments_unavailable" }, 404);
           const person = signIn && auth ? yield* Effect.promise(() => auth.person(request.cookies)) : null;
           if (signIn && !person) return json({ ok: false, error: "sign_in" }, 401);
           const body: any = yield* Effect.orElseSucceed(request.json, () => ({}));
@@ -377,6 +378,14 @@ export default class AppWorker extends Cloudflare.Worker<AppWorker>()(
           if (new Set(priced.map((x) => x.currency)).size > 1) return json({ ok: false, error: "please check this" }, 400);
           const total = priced.reduce((n, x) => n + x.amount, 0);
           if (total > 5_000_000) return json({ ok: false, error: "please check this" }, 400);
+          if (!OWN) {
+            // Hosted on choony.app: the backend opens one Checkout for every line and, once it is paid,
+            // runs each line here through /api/paid; a refused line is refunded by itself.
+            const raw = JSON.stringify({ project: ha.project, lines: priced.map((x) => ({ command: x.command, input: x.input, amount: x.amount, label: x.label })), currency: priced[0]!.currency, label: "Basket", email: person?.email, lang: ["en", "fr", "es"].includes(body?.lang) ? body.lang : "en", at: Math.floor(Date.now() / 1000) });
+            const sig = yield* Effect.promise(() => sign(ha.secret, raw));
+            const r = yield* Effect.promise(() => fetch(ha.relay.replace(/\/app-mail$/, "/app-pay"), { method: "POST", headers: { "content-type": "application/json", "x-proof-sig": sig }, body: raw }).then(async (x) => ({ status: x.status, j: (await x.json().catch(() => ({}))) as any }), () => ({ status: 502, j: { ok: false, error: "payments_unavailable" } as any })));
+            return json(r.status === 200 ? { url: r.j.url, total } : r.j, r.status);
+          }
           if (!(yield* within(`pay:app:${Math.floor(Date.now() / 3600000)}`, 120, 3600))) return json({ ok: false, error: "too_many" }, 429);
           const id = crypto.randomUUID().replace(/-/g, ""), lang = ["en", "fr", "es"].includes(body?.lang) ? body.lang : "en";
           yield* kvPut(`pay:${id}`, { lines: priced, amount: total, currency: priced[0]!.currency, email: person?.email ?? "", lang, status: "pending", at: Date.now() });
