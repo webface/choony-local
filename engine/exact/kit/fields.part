@@ -25,7 +25,7 @@ section
             font="-exact-footnote" color="-exact-secondary-label" testId=`filestate-${f.key}`
         button press=pickFile(f.key) buttonStyle="bordered" disabled=(uploading != "") testId=`filebtn-${f.key}`
           text (draftOf(drafts, f.key) == "" ? t("choosePhoto") : t("changePhoto"))
-        input type="file" accept="image/*" id=`file-${f.key}` display="none"
+        input type="file" accept="image/jpeg,image/png,image/webp,image/gif" id=`file-${f.key}` display="none"
           change=filePicked(f.key) testId=`filepick-${f.key}`
     else
       // A typed field keeps its label above it, so it still says what it is once filled in.

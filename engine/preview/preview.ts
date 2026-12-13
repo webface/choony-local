@@ -137,9 +137,15 @@ const server = http.createServer(async (req, res) => {
       const chunks: Buffer[] = []; let size = 0;
       for await (const c of req) { size += c.length; if (size > 10 * 1024 * 1024) return send(res, 413, { error: "files up to 10 MB" }); chunks.push(c as Buffer); }
       if (!size) return send(res, 400, { error: "empty file" });
+      // As Choony's file store does: the bytes must be what the type says (an iPhone HEIC sent as JPEG is refused).
+      const buf = Buffer.concat(chunks), head = buf.subarray(0, 12);
+      const looks = ext === "jpg" ? head[0] === 0xff && head[1] === 0xd8 && head[2] === 0xff : ext === "png" ? head.subarray(0, 4).equals(Buffer.from([0x89, 0x50, 0x4e, 0x47]))
+        : ext === "gif" ? head.subarray(0, 4).toString("latin1") === "GIF8" : ext === "webp" ? head.subarray(0, 4).toString("latin1") === "RIFF" && head.subarray(8, 12).toString("latin1") === "WEBP" : head.subarray(0, 4).toString("latin1") === "%PDF";
+      if (!looks) return send(res, 415, { error: "photos (JPEG, PNG, WebP, GIF) or PDF only" });
       const name = `${randomUUID().replace(/-/g, "")}.${ext}`;
-      fs.mkdirSync(FILES_DIR, { recursive: true }); fs.writeFileSync(`${FILES_DIR}/${name}`, Buffer.concat(chunks));
-      return send(res, 200, { ok: true, url: `/files/${name}` });
+      fs.mkdirSync(FILES_DIR, { recursive: true }); fs.writeFileSync(`${FILES_DIR}/${name}`, buf);
+      // The same answer as the hosted file store: an address, its type and size (no "ok").
+      return send(res, 200, { url: `/files/${name}`, type, size });
     }
     const fl = p.match(/^\/files\/([a-f0-9]{32}\.(jpg|png|webp|gif|pdf))$/);
     if (fl && req.method === "GET" && FILES_DIR && fs.existsSync(`${FILES_DIR}/${fl[1]}`)) {
@@ -179,6 +185,9 @@ const server = http.createServer(async (req, res) => {
     if (iq && req.method === "POST") { if (!iap.has(iq[1]!)) return send(res, 404, { ok: false, error: "this action is not sold in the app" });
       const { jws: _j, ...fields } = (await bodyOf(req)) as any; const out = await runOne(iq[1]!, true, personOf(req), fields); return send(res, out.code, out.body); }
     const m = p.match(/^\/api\/(cmd|pay)\/([A-Za-z0-9_]+)$/);
+    // PREVIEW_CHECKOUT_URL: a paid action answers with a checkout address, as the live server's
+    // Stripe Checkout does, so the native app's browser path can be tested (no charge is made).
+    if (m && m[1] === "pay" && req.method === "POST" && process.env.PREVIEW_CHECKOUT_URL) { await bodyOf(req); if (manifest.signIn && !personOf(req)) return send(res, 401, { ok: false, error: "sign_in" }); return send(res, 200, { ok: true, url: process.env.PREVIEW_CHECKOUT_URL }); }
     if (m && req.method === "POST") { const out = await runOne(m[2]!, m[1] === "pay", personOf(req), await bodyOf(req)); return send(res, out.code, out.body); }
     if (p === "/api/checkout" && req.method === "POST") {
       // A basket, in test mode: every line runs in order through the same checks as a single payment;

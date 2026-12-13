@@ -164,7 +164,7 @@ component App
   mutation codeAsked as shape Reply then afterAsk
   mutation signedIn as shape Reply refreshes app then afterSignIn
   mutation signedOut as shape Reply refreshes app
-  mutation browser as shape BrowserResult refreshes app
+  mutation browser as shape BrowserResult refreshes app then afterBrowser
   mutation uploaded as shape Uploaded then afterUpload
   state uploading = ""
   // The cover until it has been seen, then (for an app with sign-in) the sign-in page until signed in.
@@ -230,10 +230,12 @@ component App
     if sendReply.ok
       drafts = drafts.filter(d => not d.key.startsWith(`${lastKey}/`))
       notice = sendReply.message
-      if top(nav).name.startsWith("do_")
-        nav = back(nav)
+      // A checkout opens over the sheet, and the sheet closes once the browser does: on iPhone a
+      // browser presented while its sheet is closing is closed with it (it slid in and vanished).
       if sendReply.url != ""
         send browser = openBrowser(url=sendReply.url)
+      else if top(nav).name.startsWith("do_")
+        nav = back(nav)
 #IAP       if sendReply.iap != ""
 #IAP         send bought = purchase(itemId=sendReply.iap)
     else
@@ -257,6 +259,9 @@ component App
 #IAP           formError = r.error
 #IAP       case none
 #IAP         notice = notice
+  action afterBrowser
+    if top(nav).name.startsWith("do_")
+      nav = back(nav)
   action manage
     send browser = openBrowser(url=webAddress())
   // A photo or PDF for a form: the system picker, then the app's own upload, whose address fills the field.
