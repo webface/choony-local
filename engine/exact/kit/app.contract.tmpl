@@ -195,7 +195,10 @@ component App
   // A notice or a refusal says its piece, then gets out of the way.
   task noticeShown when notice != "" key=notice
     after(4000, clearNotice)
-  // A refusal stays until the person changes the form, submits again or moves to another tab.
+  // A refusal under a form stays until the person changes the form, submits again or moves to another
+  // tab. A row button's refusal (the banner at the top, no form open) clears itself, like a notice.
+  task errorShown when formError != "" and lastKey.includes(".a") and not top(nav).name.startsWith("do_") key=formError
+    after(7000, clearError)
 
   action pull
     refresh app
