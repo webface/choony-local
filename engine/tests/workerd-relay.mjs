@@ -19,6 +19,8 @@ http.createServer(async (req, res) => {
     }, 50);
     return send(200, { url: "https://checkout.test/" + id });
   }
+  // Wallet passes: Choony's backend signs them; here the request is recorded and a stand-in zip comes back.
+  if (req.url === "/app-pass") { (log.passes ||= []).push(j); return send(200, { ok: true, pkpass: Buffer.from("PK\u0003\u0004 stand-in pass").toString("base64") }); }
   if (req.url === "/app-refund") { log.refunds.push(j); return send(200, { ok: true, refunded: 1 }); }
   if (req.url === "/app-notify" || req.url === "/app-mail") { log.mail.push(j); return send(200, { ok: true }); }
   if (req.url === "/app-portal") { log.portal.push(j); return send(200, { ok: true, url: "https://billing.test/portal" }); }

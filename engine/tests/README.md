@@ -18,7 +18,7 @@
   `alchemy dev` (workerd, its Durable Objects, KV and cron trigger, on this machine), with the relay
   standing in for Choony's hosted backend (checkout answers "paid" at once, refunds and emails are
   recorded). Put the app's secret in `.secret`, the app's `auth` in `server/rules.json` as
-  `{ "project": "local-studio", "secret": <it>, "relay": "http://127.0.0.1:8940/app-mail", "owner": "owner@kiln.test" }`,
+  `{ "project": "local-studio", "secret": <it>, "relay": "http://127.0.0.1:8940/app-mail", "owner": "owner@kiln.test", "wallet": true }`,
   start the relay and `npx alchemy dev --stage local`, then run the script from a fresh `.alchemy`
   state (the timer runs once per quarter hour, so a probe of the cron trigger uses up that period).
 - `studio-native.test.contract` and `studio-native-seed.mjs`: the studio app exported with

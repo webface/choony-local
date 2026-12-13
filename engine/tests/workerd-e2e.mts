@@ -142,4 +142,15 @@ await t("sign in with Apple: a made-up token and a reused or forged one-time val
   assert.equal((await req("/auth/apple", { body: { token: "a.b.c", nonce: n } })).j.error, "not_verified");
   assert.equal((await req("/auth/apple", { body: { token: "a.b.c", nonce: n.replace(/.$/, "0") + "x" } })).j.error, "expired");
 });
+await t("an Apple Wallet pass: asked of Choony's backend for the person's own ticket", async () => {
+  let mine: any[] = [];
+  for (const tok of [ann, bob, cat, dan]) { mine = (await req("/api/tickets", { tok })).j.tickets ?? []; if (mine.length) break; }
+  assert.ok(mine.length, "someone holds a ticket");
+  assert.equal((await req("/manifest.json")).j.wallet, true);
+  const r = await fetch(`${B}/api/ticket/${mine[0].code}.pkpass?lang=fr`);
+  assert.equal(r.status, 200); assert.equal(r.headers.get("content-type"), "application/vnd.apple.pkpass");
+  const p = (await relay()).passes?.at(-1);
+  assert.equal(p?.pass?.serial, mine[0].code); assert.equal(p?.pass?.lang, "fr"); assert.match(p?.pass?.url, new RegExp(`/t/${mine[0].code}$`)); assert.ok(p?.project);
+  assert.equal((await fetch(`${B}/api/ticket/AAAAAAAAAA.pkpass`)).status, 404, "no pass for a code that is not a ticket");
+});
 console.log(`\n${passed} passed${process.exitCode ? ", some FAILED" : ""}`);

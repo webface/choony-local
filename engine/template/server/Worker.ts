@@ -88,6 +88,8 @@ const manifest = {
   signInVia: (rules as any).auth?.relay && (rules as any).auth?.project ? `${String((rules as any).auth.relay).replace(/\/app-mail$/, "/oauth/start")}?project=${encodeURIComponent((rules as any).auth.project)}` : "",
   codes: [...pricesOf((rules as any).ui).values()].some((p) => !p.every),
   tickets: More.ticketsOf((rules as any).ui) ? { checkin: More.ticketsOf((rules as any).ui)!.checkin } : null,
+  // Apple Wallet passes: signed by Choony's backend, so only for apps that run on Choony's cloud.
+  wallet: !!More.ticketsOf((rules as any).ui) && !OWN && !!(rules as any).auth?.relay && (rules as any).auth?.wallet === true,
   brief: (rules as any).brief ?? "",
   rules: (rules as any).rules ?? [],
   proof: (rules as any).proof ?? [],
@@ -728,7 +730,7 @@ export default class AppWorker extends Cloudflare.Worker<AppWorker>()(
           if (!(yield* kvGet(`cal:${feed}`))) yield* kvPut(`cal:${feed}`, { h: person.handle }, 400 * 86400);
           return json({ ok: true, tickets: out.sort((a, b) => (a.at ?? 0) - (b.at ?? 0)), calendar: `${baseOf()}/api/calendar/${feed}.ics` });
         }
-        const tq = url.pathname.match(/^\/api\/ticket\/([A-Za-z0-9]{10})(\.png|\.svg|\.ics)?$/);
+        const tq = url.pathname.match(/^\/api\/ticket\/([A-Za-z0-9]{10})(\.png|\.svg|\.ics|\.pkpass)?$/);
         if (tq && request.method === "GET" && TICKETS) {
           const code = More.cleanTicket(tq[1]);
           if (tq[2] === ".png" || tq[2] === ".svg") {
@@ -742,6 +744,18 @@ export default class AppWorker extends Cloudflare.Worker<AppWorker>()(
           if (tq[2] === ".ics") {
             if (!t || t.at == null) return json({ ok: false, error: "no_ticket" }, 404);
             return HttpServerResponse.text(More.ics(brandName, [{ uid: code, title: t.title || brandName, at: t.at, end: t.end, url: `${baseOf()}/t/${code}` }]), { headers: { "content-type": "text/calendar; charset=utf-8", "content-disposition": `attachment; filename="${code}.ics"` } });
+          }
+          // Apple Wallet: Choony's backend checks this app and signs the pass with Choony's Pass Type ID.
+          if (tq[2] === ".pkpass") {
+            const ha = (rules as any).auth;
+            if (!t) return json({ ok: false, error: "no_ticket" }, 404);
+            if (OWN || !ha?.secret || !ha?.relay) return json({ ok: false, error: "wallet_unavailable" }, 404);
+            const lang = ["en", "fr", "es"].includes(url.searchParams.get("lang") ?? "") ? url.searchParams.get("lang") : More.appLangs((rules as any).ui)[0];
+            const raw = JSON.stringify({ project: ha.project, at: Math.floor(Date.now() / 1000), pass: { serial: code, title: t.title || brandName, org: brandName, at: t.at, detail: t.detail || "", who: t.who, url: `${baseOf()}/t/${code}`, accent: brandAccent, lang } });
+            const sig = yield* Effect.promise(() => sign(ha.secret, raw));
+            const r: any = yield* Effect.promise(() => fetch(ha.relay.replace(/\/app-mail$/, "/app-pass"), { method: "POST", headers: { "content-type": "application/json", "x-proof-sig": sig }, body: raw }).then((x) => x.json(), () => ({})));
+            if (!r?.pkpass) return json({ ok: false, error: r?.error === "not_configured" ? "wallet_unavailable" : "pass_failed" }, r?.error === "not_configured" ? 404 : 502);
+            return HttpServerResponse.uint8Array(Uint8Array.from(atob(r.pkpass), (c) => c.charCodeAt(0)), { headers: { "content-type": "application/vnd.apple.pkpass", "content-disposition": `attachment; filename="${code}.pkpass"`, "cache-control": "private, no-store" } });
           }
           if (!t) return json({ ok: true, valid: false });
           const inn: any = yield* kvGet(`in:${code}`);
