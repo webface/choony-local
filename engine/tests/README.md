@@ -21,3 +21,8 @@
   `{ "project": "local-studio", "secret": <it>, "relay": "http://127.0.0.1:8940/app-mail", "owner": "owner@kiln.test" }`,
   start the relay and `npx alchemy dev --stage local`, then run the script from a fresh `.alchemy`
   state (the timer runs once per quarter hour, so a probe of the cron trigger uses up that period).
+- `studio-native.test.contract` and `studio-native-seed.mjs`: the studio app exported with
+  `engine/exact/translate.mjs`, driven on the iOS Simulator and macOS (`bun exact.mjs test ios
+  behaviour.test.contract`): a member's ticket, an invite-only refusal, a discount code on a paid
+  booking, an owner's weekly series and a check-in at the door. Start the preview on 8933 with
+  `PREVIEW_OWNER=owner@kiln.test`, run the seed script, then the test from the exported app.

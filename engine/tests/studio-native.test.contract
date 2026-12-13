@@ -1,0 +1,68 @@
+// Behaviour of the generated Kiln Club app (engine/tests/studio-app) against its preview, seeded by
+// ../../apps/studio/seed.mjs: Bob has a ticket for "Wheel basics"; codes HALF (50% off) exists.
+
+test "a member sees their ticket with its code"
+  clock data
+  type "signin-email" "bob@kiln.test"
+  type "signin-name" "Bob"
+  tap "signin-ask"
+  clock data
+  type "signin-code" "TEST-CODE"
+  tap "signin-go"
+  clock data
+  clock settle
+  tap "tab-r___tickets"
+  clock data
+  expect text "title-__tickets.s0.r0" == "Wheel basics"
+  expect tree has "act-__tickets.s0.r0.a0"
+
+test "a stranger cannot sign in to an invite-only app"
+  clock data
+  type "signin-email" "eve@kiln.test"
+  type "signin-name" "Eve"
+  tap "signin-ask"
+  clock data
+  expect text "signin-error" == "This app is by invitation. Ask the person who runs it to invite your email."
+
+test "a discount code takes half off a booking"
+  clock data
+  type "signin-email" "cat@kiln.test"
+  type "signin-name" "Cat"
+  tap "signin-ask"
+  clock data
+  type "signin-code" "TEST-CODE"
+  tap "signin-go"
+  clock data
+  clock settle
+  tap "act-classes.s0.a0.r0"
+  clock settle
+  type "field-classes.s0.a0.r0/_code" "half"
+  tap "sheet-go"
+  clock data
+  clock settle
+  expect text "notice" == "Done. Test payment taken: CA$10."
+
+test "the owner adds a weekly series and checks someone in at the door"
+  clock data
+  type "signin-email" "owner@kiln.test"
+  type "signin-name" "Owner"
+  tap "signin-ask"
+  clock data
+  type "signin-code" "TEST-CODE"
+  tap "signin-go"
+  clock data
+  clock settle
+  type "field-classes.s2/classId" "glaze"
+  type "field-classes.s2/name" "Glaze night"
+  type "field-classes.s2/startsAt" "2027-03-02T19:00"
+  type "field-classes.s2/seats" "6"
+  type "field-classes.s2/_repeat" "3"
+  tap "submit-classes.s2"
+  clock data
+  expect text "notice" == "3 added."
+  tap "tab-r___door"
+  clock data
+  tap "act-__door.s1.r0.a0"
+  clock data
+  clock settle
+  expect text "notice" == "Checked in: Bob (0893)"
