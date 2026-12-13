@@ -125,6 +125,16 @@ await t("the time is the server's: a page cannot send an earlier one", async () 
   assert.equal(r.j.refused, "TooLateToCancel", JSON.stringify(r.j));
   assert.equal((await charges()).filter((c) => /Bob/.test(c.who) && c.refunded).length, was, "nothing refunded");
 });
+await t("a late cancel keeps the fee: half the money back", async () => {
+  // Bob's Tiny booking (CA$20) is now inside the last day.
+  assert.equal((await req("/api/cmd/Cancel", { tok: bob, body: { classId: "tiny" } })).j.refused, "TooLateToCancel");
+  const r = await req("/api/cmd/CancelLate", { tok: bob, body: { classId: "tiny" } });
+  assert.equal(r.j.ok, true, JSON.stringify(r.j));
+  const m = (await mail()).filter((x) => x.to === "bob@kiln.test" && /refunded/.test(x.line)).at(-1);
+  assert.equal(m.fields.refunded, "10.00");
+  const c: any = (await charges()).filter((x) => /Bob/.test(x.who) && x.refundedAmount === 1000);
+  assert.equal(c.length, 1);
+});
 await t("reminders go out a day before, once, to whoever holds the seat (the waitlisted person too), not to who cancelled", async () => {
   // Moving the clock to day 4 ran the timer: tiny (day 5) was due. The wheel class (day 3) passed with no tick and was dropped.
   const once = (await mail()).filter((x) => /tomorrow/.test(x.line)).map((x) => x.to).sort();

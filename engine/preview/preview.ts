@@ -126,7 +126,8 @@ async function after(tag: string, fields: any, email: string, paid?: { pay: stri
     const shared = cancelKeys.get(tag) ?? [];
     if (reminds.get(cx.of) && email) kv.reminders = (kv.reminders ?? []).filter((x: any) => !(x.c === cx.of && x.e === email && shared.every((f) => !(f in x.f) || String(x.f[f]) === String(fields[f]))));
     if (cx.refund) { const k = `paid:${await More.matchKey(cx.of, shared, fields)}`, ref = kv[k];
-      if (ref) { const c = charges.find((x) => x.id === ref.pay); if (c && !c.refunded) { c.refunded = true; saveCharges(); mailOut({ to: ref.email || email, line: "Your payment was refunded", fields: { ...fields, refunded: (ref.amount / 100).toFixed(2) } }); } delete kv[k]; } }
+      const back = ref ? More.refundBack(Number(ref.amount), cx) : 0;
+      if (ref && back > 0) { const c: any = charges.find((x) => x.id === ref.pay); if (c && !c.refunded) { c.refunded = true; c.refundedAmount = back; saveCharges(); mailOut({ to: ref.email || email, line: "Your payment was refunded", fields: { ...fields, refunded: (back / 100).toFixed(2) } }); } delete kv[k]; } }
   }
   const th = thens.get(tag);
   if (th) { const row = More.firstMatch(await readList(th.view, th.list), th.match, fields);

@@ -122,6 +122,25 @@
               }
             },
             {
+              "label": "Cancel late (half back)",
+              "command": "CancelLate",
+              "fill": {
+                "classId": "classId"
+              },
+              "fields": {
+                "by": {
+                  "me": true
+                },
+                "at": {
+                  "now": true
+                }
+              },
+              "cancels": "Book",
+              "refund": {
+                "keepPercent": 50
+              }
+            },
+            {
               "label": "Join the waitlist",
               "command": "Wait",
               "fill": {

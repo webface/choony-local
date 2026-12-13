@@ -305,9 +305,9 @@ export function uiCheck(spec, shape) {
           const nows = (o) => Object.entries(o?.fields ?? {}).filter(([, v]) => v?.now).map(([k]) => k);
           const shared = c.fields.map((f) => f.name).filter((n) => of.fields.some((f) => f.name === n) && !nows(a).includes(n));
           if (!shared.length) p.push(`${w}: "cancels" ${of.tag}, but the two share no field (the thing and the person), so the server cannot tell which ${of.tag} this undoes`);
-          if (a.refund !== undefined && a.refund !== true) p.push(`${w}: "refund" can only be true`);
+          if (a.refund !== undefined && a.refund !== true && !(a.refund && typeof a.refund === "object" && ((Number.isInteger(a.refund.keep) && a.refund.keep >= 0) || (Number.isInteger(a.refund.keepPercent) && a.refund.keepPercent >= 1 && a.refund.keepPercent <= 100)))) p.push(`${w}: "refund" is true (all the money back) or {"keep": cents} or {"keepPercent": 1 to 100} (a late-cancel fee kept)`);
           const paid = (spec.screens ?? []).some((s2) => (s2.sections ?? []).some((y) => [y, ...(y.actions ?? [])].some((b) => b.command === of.tag && b.price)));
-          if (a.refund === true && !paid) p.push(`${w}: "refund": true, but ${of.tag} has no price, so there is nothing to refund`);
+          if (a.refund !== undefined && !paid) p.push(`${w}: "refund": true, but ${of.tag} has no price, so there is nothing to refund`);
         }
       } else if (a.refund !== undefined) p.push(`${w}: "refund" goes with "cancels" (the paid action this one undoes)`);
       if (a.then !== undefined) {

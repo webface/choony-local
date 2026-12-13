@@ -25,6 +25,7 @@ export class NotStartedYet extends Domain.Rejection("NotStartedYet") {}
 export class AlreadyMember extends Domain.Rejection("AlreadyMember") {}
 export class NotMember extends Domain.Rejection("NotMember") {}
 export class NoCredits extends Domain.Rejection("NoCredits") {}
+export class NotLateYet extends Domain.Rejection("NotLateYet") {}
 
 export class ClassAdded extends Domain.Event("ClassAdded", { name: Schema.String, startsAt: Schema.Int, seats: Schema.Int }) {}
 export class ClassClosed extends Domain.Event("ClassClosed", {}) {}
@@ -44,6 +45,8 @@ export class CloseStarted extends Domain.Command("CloseStarted", { input: { clas
 export class Book extends Domain.Command("Book", { input: { classId: Id, by: Id, at: Time }, events: [SeatTaken, SeatHeld], rejects: [NoSuchClass, BookingClosed, AlreadyBooked, ClassFull] }) {}
 export class BookWithCredit extends Domain.Command("BookWithCredit", { input: { classId: Id, by: Id, at: Time }, events: [SeatTaken, SeatHeld, CreditUsed], rejects: [NoSuchClass, BookingClosed, AlreadyBooked, ClassFull, NotMember, NoCredits] }) {}
 export class Cancel extends Domain.Command("Cancel", { input: { classId: Id, by: Id, at: Time }, events: [SeatFreed, SeatLet], rejects: [NoSuchClass, NotBooked, TooLateToCancel] }) {}
+// Inside the last day the seat can still be given up, for half the money back (the screen keeps the fee).
+export class CancelLate extends Domain.Command("CancelLate", { input: { classId: Id, by: Id, at: Time }, events: [SeatFreed, SeatLet], rejects: [NoSuchClass, NotBooked, NotLateYet, BookingClosed] }) {}
 export class Wait extends Domain.Command("Wait", { input: { classId: Id, who: Id }, events: [WaitJoined], rejects: [NoSuchClass, SeatsLeft, AlreadyWaiting, AlreadyBooked] }) {}
 export class SeatFromWaitlist extends Domain.Command("SeatFromWaitlist", { input: { classId: Id, who: Id }, events: [SeatTaken, SeatHeld, WaitLeft], rejects: [NoSuchClass, NobodyWaiting, ClassFull] }) {}
 export class Join extends Domain.Command("Join", { input: { by: Id }, events: [Joined], rejects: [AlreadyMember] }) {}
@@ -154,6 +157,19 @@ export class Cancelling extends Domain.Decision(Cancel, {
   },
 }) {}
 
+export class LateCancelling extends Domain.Decision(CancelLate, {
+  reads: { klass: Klass, seat: Seat },
+  keyOf: (cmd) => ({ klass: cmd.classId, seat: pairKey(cmd.classId, cmd.by) }),
+  decide: ({ klass, seat }, cmd) => {
+    const s = klass.state;
+    if (s._tag !== "Open") return new NoSuchClass();
+    if (seat.state._tag !== "Held" || seat.state.classId !== cmd.classId || seat.state.by !== cmd.by || s.taken <= 0) return new NotBooked();
+    if (cmd.at < s.startsAt - 24 * HOUR) return new NotLateYet();
+    if (cmd.at >= s.startsAt) return new BookingClosed();
+    return [klass.record(new SeatFreed({ by: cmd.by })), seat.record(new SeatLet({ classId: cmd.classId, by: cmd.by }))];
+  },
+}) {}
+
 export class Waiting extends Domain.Decision(Wait, {
   reads: { klass: Klass, spot: WaitSpot, seat: Seat },
   keyOf: (cmd) => ({ klass: cmd.classId, spot: pairKey(cmd.classId, cmd.who), seat: pairKey(cmd.classId, cmd.who) }),
@@ -234,7 +250,7 @@ export class Members extends Domain.View("Members", {
 
 export class App extends Domain.Model("App", {
   aggregates: [Klass, Seat, WaitSpot, Member],
-  decisions: [Booking, CreditBooking, Cancelling, Waiting, Promoting],
+  decisions: [Booking, CreditBooking, Cancelling, LateCancelling, Waiting, Promoting],
   views: [Classes, Bookings, Waitlist, Members],
   sometimes: { AClassCanFill: (app) => app.Klass.some((c) => c.state._tag === "Open" && c.state.taken === c.state.seats) },
 }) {}

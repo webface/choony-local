@@ -65,7 +65,7 @@ await t("spec readers", () => {
   assert.deepEqual([...M.systemCmdsOf(ui)].sort(), ["AddCredits", "CloseDue", "EndMembership", "OfferSpot"]);
   assert.deepEqual(M.nowFieldsOf(ui).get("Book"), ["at"]);
   assert.deepEqual(M.nowFieldsOf(ui).get("CloseDue"), ["now"]);
-  assert.deepEqual(M.cancelsOf(ui).get("Cancel"), { of: "Book", refund: true });
+  assert.deepEqual(M.cancelsOf(ui).get("Cancel"), { of: "Book", refund: true, keep: 0, keepPercent: 0 });
   assert.equal(M.thensOf(ui).get("Cancel")!.tell, "who");
   assert.equal(M.repeatsOf(ui).get("AddSession")!.every, 7 * 86400000);
   assert.equal(M.remindsOf(ui).get("Book")!.before, 86400000);
@@ -97,3 +97,11 @@ await t("identity token: checked signature, issuer, audience, expiry and nonce",
   assert.equal(await M.verifyIdToken(`${h}.${b64u({ ...good, email: "eve@x.co" })}.${sg}`, o), null);
 });
 console.log(`${n} passed`);
+await t("late-cancel fees", () => {
+  assert.equal(M.refundBack(2000, { of: "B", refund: true, keep: 0, keepPercent: 0 }), 2000);
+  assert.equal(M.refundBack(2000, { of: "B", refund: true, keep: 500, keepPercent: 0 }), 1500);
+  assert.equal(M.refundBack(2000, { of: "B", refund: true, keep: 0, keepPercent: 50 }), 1000);
+  assert.equal(M.refundBack(400, { of: "B", refund: true, keep: 500, keepPercent: 0 }), 0);
+  assert.deepEqual(M.cancelsOf({ screens: [{ sections: [{ type: "list", actions: [{ command: "X", cancels: "B", refund: { keepPercent: 25 } }] }] }] }).get("X"), { of: "B", refund: true, keep: 0, keepPercent: 25 });
+});
+console.log(`${n} passed (with fees)`);

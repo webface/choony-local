@@ -94,12 +94,18 @@ export function reminderDue(row: any, r: Remind, now: number): "wait" | "send" |
 }
 
 // ---------- Cancelling, with or without the money back ----------
-export type Cancel = { of: string; refund: boolean };
+// refund: true gives all the money back; {"keep": cents} or {"keepPercent": n} keeps a late-cancel fee.
+export type Cancel = { of: string; refund: boolean; keep: number; keepPercent: number };
 export function cancelsOf(ui: any): Map<string, Cancel> {
   const out = new Map<string, Cancel>();
-  for (const { spec } of actionsOf(ui)) if (isCmd(spec.cancels) && spec.cancels !== spec.command) out.set(spec.command, { of: spec.cancels, refund: spec.refund === true });
+  for (const { spec } of actionsOf(ui)) if (isCmd(spec.cancels) && spec.cancels !== spec.command) {
+    const r = spec.refund, part = r && typeof r === "object";
+    out.set(spec.command, { of: spec.cancels, refund: r === true || !!part, keep: part ? Math.max(0, Math.round(Number(r.keep) || 0)) : 0, keepPercent: part ? Math.min(100, Math.max(0, Math.round(Number(r.keepPercent) || 0))) : 0 });
+  }
   return out;
 }
+// What comes back of a payment when a cancel keeps a fee.
+export const refundBack = (paid: number, c: Cancel) => Math.max(0, Math.round(paid - c.keep - (paid * c.keepPercent) / 100));
 // The fields an action and the one it cancels have in common (a class and a person): what ties a
 // cancel to its booking. Read from each command's JSON schema (the manifest's "schema").
 export function fieldNamesOf(doc: any): string[] {

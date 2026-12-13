@@ -309,18 +309,19 @@ export default class AppWorker extends Cloudflare.Worker<AppWorker>()(
     }) as any;
 
     // Refunds one earlier payment (a whole payment, or one line of a basket) for a cancel.
-    const refundRef = (ref: any): Effect.Effect<boolean> => Effect.gen(function* () {
+    // amount: less than what was paid when a cancel keeps a fee.
+    const refundRef = (ref: any, amount?: number): Effect.Effect<boolean> => Effect.gen(function* () {
       const ha = (rules as any).auth;
       if (!OWN) {
         if (!ha?.secret || !ha?.relay) return false;
-        const raw = JSON.stringify({ project: ha.project, at: Math.floor(Date.now() / 1000), pay: String(ref.pay), why: "cancelled" });
+        const raw = JSON.stringify({ project: ha.project, at: Math.floor(Date.now() / 1000), pay: String(ref.pay), why: "cancelled", ...(amount != null && amount < Number(ref.amount) ? { amount } : {}) });
         const sig = yield* Effect.promise(() => sign(ha.secret, raw));
         const r = yield* Effect.promise(() => fetch(ha.relay.replace(/\/app-mail$/, "/app-refund"), { method: "POST", headers: { "content-type": "application/json", "x-proof-sig": sig }, body: raw }).then((x) => x.json().then((j: any) => !!j?.ok || /already/.test(String(j?.error ?? ""))), () => false));
         return r;
       }
       const row: any = yield* kvGet(`pay:${ref.pay}`);
       if (!row?.intent) return false;
-      return yield* Effect.promise(() => stripe(sec, "POST", "/v1/refunds", { payment_intent: row.intent, amount: Number(ref.amount), metadata: { choony: "app-pay", pay: ref.pay, reason: "cancelled" } }, `cancel-refund-${ref.pay}-${ref.line ?? 0}`).then(() => true, () => false));
+      return yield* Effect.promise(() => stripe(sec, "POST", "/v1/refunds", { payment_intent: row.intent, amount: amount ?? Number(ref.amount), metadata: { choony: "app-pay", pay: ref.pay, reason: "cancelled" } }, `cancel-refund-${ref.pay}-${ref.line ?? 0}`).then(() => true, () => false));
     }) as any;
     // What follows an action that went through: its reminder, the refund a cancel brings, the follow-up.
     const after = (tag: string, fields: Record<string, unknown>, email: string, lang: string, paid?: { pay: string; line?: number; amount: number }): Effect.Effect<void> => Effect.gen(function* () {
@@ -345,11 +346,12 @@ export default class AppWorker extends Cloudflare.Worker<AppWorker>()(
         }
         if (cx.refund) {
           const k = `paid:${yield* Effect.promise(() => More.matchKey(cx.of, shared, fields))}`, ref: any = yield* kvGet(k);
-          if (ref) {
-            const ok = yield* refundRef(ref);
+          const back = ref ? More.refundBack(Number(ref.amount), cx) : 0;
+          if (ref && back > 0) {
+            const ok = yield* refundRef(ref, back);
             yield* kvPut(k, { ...ref, refunded: ok }, ok ? 86400 : 400 * 86400);
             if (ok && store) yield* Effect.asVoid(Effect.orElseSucceed(store.delete(k) as any, () => undefined));
-            const c = `${(Number(ref.amount) / 100).toFixed(2)}`;
+            const c = `${(back / 100).toFixed(2)}`;
             if (ok && (ref.email || email)) yield* Effect.promise(() => notifyMail({ to: "me", email: String(ref.email || email), line: "Your payment was refunded", fields: { ...fields, refunded: c }, lang }));
             if (!ok) yield* Effect.promise(() => notifyMail({ to: "owner", line: `Please refund by hand: "${tag}" went through but the automatic refund failed`, fields: { ...fields, amount: c, payment: String(ref.pay) }, lang }));
           }
