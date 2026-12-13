@@ -615,7 +615,7 @@ export default class AppWorker extends Cloudflare.Worker<AppWorker>()(
           return HttpServerResponse.uint8Array(f.bytes, { headers: { "content-type": f.type, "cache-control": "public, max-age=86400" } });
         }
         // ---------- Tickets: a QR code per booking, check-in at the door, calendars ----------
-        const baseOf = () => origin || `https://${String(request.headers["host"] ?? "")}`;
+        const baseOf = () => { if (origin) return origin; const host = String(request.headers["host"] ?? ""); return `${/^(localhost|127\.|\[::1\])/.test(host) ? "http" : "https"}://${host}`; };
         const tk = url.pathname.match(/^\/t\/([A-Za-z0-9]{10})$/);
         if (tk && request.method === "GET") return HttpServerResponse.text("", { status: 302, headers: { location: `/?ticket=${More.cleanTicket(tk[1])}`, "referrer-policy": "no-referrer" } });
         if (url.pathname === "/api/tickets" && TICKETS && auth) {

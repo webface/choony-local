@@ -70,6 +70,40 @@ await t("the timer (cron) closes started classes and sends due reminders, once",
   assert.deepEqual(rem, ["bob@kiln.test"], JSON.stringify(rem));
   await tick(); assert.equal((await relay()).mail.filter((m: any) => /tomorrow/.test(m.line)).length, 1, "once");
 });
+await t("tickets on the real server: QR, calendar, check-in once, staff only", async () => {
+  const mine = await req("/api/tickets", { tok: bob }); const tk = mine.j.tickets.find((x: any) => x.title === "tiny");
+  assert.ok(tk, JSON.stringify(mine.j));
+  const png = Buffer.from(await (await fetch(`${B}/api/ticket/${tk.code}.png`)).arrayBuffer()); assert.equal(png.subarray(1, 4).toString(), "PNG");
+  assert.match(await (await fetch(`${B}/api/ticket/${tk.code}.ics`)).text(), /BEGIN:VEVENT/);
+  assert.match(await (await fetch(mine.j.calendar)).text(), /BEGIN:VCALENDAR/);
+  assert.equal((await req("/api/checkin", { tok: cat, body: { code: tk.code } })).status, 403);
+  assert.equal((await req("/api/checkin", { tok: owner, body: { code: tk.code } })).j.ok, true);
+  assert.equal((await req("/api/checkin", { tok: owner, body: { code: tk.code } })).j.error, "already_in");
+});
+await t("a late cancel refunds less the fee, through the backend", async () => {
+  await req("/api/pay/Book", { tok: cat, body: { classId: "soon" } }); await wait(1500); const pay = (await relay()).pays.at(-1).id;
+  assert.equal((await req("/api/cmd/Cancel", { tok: cat, body: { classId: "soon" } })).j.refused, "TooLateToCancel");
+  assert.equal((await req("/api/cmd/CancelLate", { tok: cat, body: { classId: "soon" } })).j.ok, true);
+  const r = (await relay()).refunds.at(-1); assert.equal(r.pay, pay); assert.equal(r.amount, 1000);
+});
+await t("gift cards through checkout: the code reaches the person, and pays", async () => {
+  await req("/api/owner/settings", { tok: owner, body: { gift: { on: true, amounts: [2500] } } });
+  const g = await req("/api/gift", { tok: ann, body: { amount: 2500, to: "dan@kiln.test", message: "Enjoy" } });
+  assert.match(g.j.url, /checkout\.test/); await wait(1500);
+  const m = (await relay()).mail.filter((x: any) => x.email === "dan@kiln.test" && /gift card/.test(x.line)).at(-1);
+  assert.match(m.fields.code, /^GIFT-/); assert.equal(m.body, "Enjoy");
+  const b = await req("/api/pay/Book", { tok: dan, body: { classId: "wheel-2", code: m.fields.code } });
+  assert.equal(b.j.free, true, JSON.stringify(b.j));
+  assert.equal((await req("/api/owner/codes", { tok: owner })).j.codes.find((c: any) => c.code === m.fields.code).balance, 500);
+});
+await t("the owner messages a class and refunds everyone on it", async () => {
+  const ev = (await req("/api/checkins", { tok: owner })).j.tickets.find((x: any) => x.title === "tiny");
+  const before = (await relay()).refunds.length;
+  const r = await req("/api/owner/message", { tok: owner, body: { event: `${ev.title}|${ev.at}`, subject: "Tiny is cancelled", body: "Sorry: the kiln broke.", refund: true } });
+  assert.equal(r.j.ok, true, JSON.stringify(r.j)); assert.ok(r.j.sent >= 1);
+  const lg = await relay(); assert.ok(lg.refunds.length > before, "refunds asked for");
+  assert.ok(lg.mail.some((x: any) => x.line === "Tiny is cancelled" && x.body === "Sorry: the kiln broke."));
+});
 await t("a membership: first payment, renewal, manage page, end", async () => {
   assert.equal((await req("/api/pay/Join", { tok: dan, body: { code: "spring" } })).j.error, "code_not_for_membership");
   await req("/api/pay/Join", { tok: dan, body: {} }); await wait(1500);
