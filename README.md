@@ -130,12 +130,38 @@ is kept away from them: **[SECURITY.md](SECURITY.md)**.
   - **What Choony never does:** renew, transfer or delete a domain. Those stay on your Cloudflare dashboard.
 - **What's running.** The header shows how many apps are running; stop them there. An app nobody has used for 30 minutes stops by itself (`CHOONY_IDLE_MINUTES`), and opening it starts it again.
 
+## Native apps (iPhone, iPad, Mac)
+
+A finished app can also be exported as a native app built with [Exact](https://github.com/expo/exact),
+Expo's agent-native framework (a preview: pre-1.0, built from a checkout). Press **Export the native
+app** on the app's page, or run `./bin/choony exact <id>`.
+
+- **Same app, native controls.** The screens, rules, sign-in and payments come from the app's own
+  server while it runs, so a change made here reaches the native app without a new build (unless it
+  adds or removes a screen). Each platform draws its own controls: UIKit on iPhone and iPad, AppKit
+  on the Mac, plus a web build.
+- **Sign-in** is an eight-character code by email (a native app cannot take the web link's cookie).
+  The session is the same signed value the web cookie carries, sent as a bearer token.
+- **Payments** open Stripe Checkout in Safari's sheet, with Apple Pay where Stripe offers it. Apple's
+  guideline 3.1.3(e) requires this for real-world goods and services; anything that unlocks content
+  inside the app needs in-app purchase (3.1.1), which the export does not set up.
+- **Checked** with Exact's own compiler and the export's smoke tests (they only sign in and read).
+- **Continue in Expo:** each export carries Expo Build's files, a 1024 px icon and a README for
+  building and submitting to the App Store and Google Play on your own accounts.
+- **Needs** a checkout of github.com/expo/exact (`EXACT`, default `~/PROJECTS/tools/exact`) after
+  its `bun install` and `bun scripts/exact.mjs setup`. iPhone and Mac builds need Xcode 27 or later.
+
+Tested on three built apps (approvals with roles, a tool library priced by the day, a pottery studio
+with passes): the same 20 behaviour and smoke tests pass on the web, on macOS and on the iOS 27
+Simulator.
+
 ## From the terminal
 
 ```
 ./bin/choony doctor                          # model, Docker, sandbox image
 ./bin/choony build "A booking page for …"    # interview with the recommended answers, build, preview
 ./bin/choony list | open <id>
+./bin/choony exact <id> [--tests]           # the native app (iPhone, iPad, Mac) as an Exact project
 ```
 
 Settings can also come from the environment (see `.env.example`); an environment variable wins
@@ -153,6 +179,8 @@ over the wizard.
   `server/own.ts` sends its email and takes its payments on your keys; `server/page.html` is the
   app's page. Alchemy `2.0.0-beta.88`, Effect 4.2.1.
 - `engine/preview/preview.ts`: runs a built app locally with Alchemy's in-memory store
+- `engine/exact/`: the native export. `translate.mjs` writes the Exact project, `kit/` is the fixed
+  screen kit and client runtime it uses, `check.mjs` checks it with Exact's tools
 - `engine/Dockerfile`: the sandbox image `choony-local-engine:dev`
 - `data/`: projects, builds and previews (not in git). `~/.choony/`: settings and per-app secrets.
 
