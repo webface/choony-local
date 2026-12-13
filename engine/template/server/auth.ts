@@ -191,7 +191,7 @@ export function roleGate(cmd: string, body: any, roleCmds: Map<string, Set<strin
   }
   return { ok: true, fill };
 }
-export type ViewAccess = { who: "public" | "signedIn" | "owner" | "role"; mine: Record<string, string[]> | null; roles: string[] };
+export type ViewAccess = { who: "public" | "signedIn" | "owner" | "role"; mine: Record<string, string[]> | null; roles: string[]; hide?: Record<string, string[]> };
 export function viewAccessOf(ui: any): Map<string, ViewAccess> {
   const uses = new Map<string, any[]>();
   for (const sc of ui?.screens ?? []) for (const sec of sc?.sections ?? []) if ((sec?.type === "list" || sec?.type === "stat") && typeof sec.view === "string") uses.set(sec.view, [...(uses.get(sec.view) ?? []), sec]);
@@ -211,7 +211,12 @@ export function viewAccessOf(ui: any): Map<string, ViewAccess> {
     const mineAll = signed && lists.length > 0 && lists.every((s) => typeof s.mine === "string");
     const mine: Record<string, string[]> = {};
     if (mineAll) for (const s of lists) { const l = typeof s.list === "string" ? s.list : "items"; mine[l] = [...new Set([...(mine[l] ?? []), s.mine])]; }
-    out.set(view, { who: signed ? "signedIn" : "public", mine: mineAll ? mine : null, roles });
+    // A public list next to a "mine" list: the rows are everyone's to see, but the column naming the
+    // person a row belongs to is blanked on other people's rows (the page only shows it to that person;
+    // hosted Elm Street Tool Co-op returned who had every tool to anyone with curl).
+    const hide: Record<string, string[]> = {};
+    if (!mineAll) for (const s of lists) if (typeof s.mine === "string") { const l = typeof s.list === "string" ? s.list : "items"; hide[l] = [...new Set([...(hide[l] ?? []), s.mine])]; }
+    out.set(view, { who: signed ? "signedIn" : "public", mine: mineAll ? mine : null, roles, hide });
   }
   return out;
 }
@@ -221,7 +226,14 @@ export function viewFor(access: ViewAccess | undefined, state: any, person: { ha
   if (owner || (person && held.some((r) => a.roles.includes(r)))) return { status: 200, state };
   if (a.who === "owner" || a.who === "role") return { status: person ? 403 : 401 };
   if (a.who === "signedIn" && !person) return { status: 401 };
-  if (!a.mine) return { status: 200, state };
+  const yours = (r: any, cols: string[]) => !!person && cols.some((c) => String(r?.[c]) === String(person.handle));
+  if (!a.mine) {
+    if (!a.hide || !Object.keys(a.hide).length) return { status: 200, state };
+    const shown: any = { ...(state ?? {}) };
+    for (const [list, cols] of Object.entries(a.hide)) if (Array.isArray(state?.[list]))
+      shown[list] = state[list].map((r: any) => (r && typeof r === "object" && !yours(r, cols) ? { ...r, ...Object.fromEntries(cols.filter((c) => c in r).map((c) => [c, ""])) } : r));
+    return { status: 200, state: shown };
+  }
   const out: any = {};
   for (const [list, cols] of Object.entries(a.mine)) out[list] = (state?.[list] ?? []).filter((r: any) => cols.some((c) => String(r?.[c]) === String(person!.handle)));
   return { status: 200, state: out };
