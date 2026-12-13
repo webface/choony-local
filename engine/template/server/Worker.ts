@@ -446,7 +446,7 @@ export default class AppWorker extends Cloudflare.Worker<AppWorker>()(
         // The app's own address, for links in emails and Stripe's return pages. Pinned by the studio
         // after deploy (APP_BASE); before that, from the Host header (request.url is only a path here).
         if (OWN) { const host = String(request.headers["host"] ?? ""); origin = sec("APP_BASE") || (host ? `${/^(localhost|127\.|\[::1\])/.test(host) ? "http" : "https"}://${host}` : url.origin); }
-        if ((url.pathname === "/" || url.pathname === "/rules") && request.method === "GET")
+        if ((url.pathname === "/" || url.pathname === "/rules" || url.pathname === "/embed") && request.method === "GET")
           return HttpServerResponse.text(pageHtml, { headers: { "content-type": "text/html; charset=utf-8" } });
         if (url.pathname === "/app.webmanifest" && request.method === "GET")
           return HttpServerResponse.text(webManifest, { headers: { "content-type": "application/manifest+json", "cache-control": "public, max-age=3600" } });

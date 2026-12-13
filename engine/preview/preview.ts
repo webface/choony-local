@@ -231,7 +231,7 @@ const server = http.createServer(async (req, res) => {
   res.setHeader("access-control-allow-origin", "*"); res.setHeader("access-control-allow-headers", "authorization, content-type"); res.setHeader("access-control-allow-methods", "GET, POST, OPTIONS");
   if (req.method === "OPTIONS") { res.writeHead(204); return res.end(); }
   try {
-    if ((p === "/" || p === "/rules") && req.method === "GET") return send(res, 200, html);
+    if ((p === "/" || p === "/rules" || p === "/embed") && req.method === "GET") return send(res, 200, html);
     if (p === "/app.webmanifest" && req.method === "GET") { res.writeHead(200, { "content-type": "application/manifest+json" }); return res.end(webManifest); }
     if (p === "/manifest.json") return send(res, 200, manifest);
     const fm = p.match(/^\/fonts\/([a-z0-9-]+\.woff2)$/);
