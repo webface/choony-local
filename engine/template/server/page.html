@@ -507,12 +507,19 @@ function renderChrome() {
   for (const el of document.querySelectorAll("#tabs button, #bar button")) el.onclick = () => go(+el.dataset.i);
   // Sign-in (only when the app asks for it): who is signed in, or a button to sign in.
   $("who").innerHTML = !M.signIn ? "" : ME?.signedIn
-    ? `${icon("users", 15)}<span>${esc(ME.handle)}</span><button class="link" id="out">${esc(t.signOut)}</button>`
+    ? `${icon("users", 15)}<button class="link" id="acct">${esc(ME.handle)}</button><button class="link" id="out">${esc(t.signOut)}</button>`
     : `<button class="btn" id="signin">${esc(t.signIn)}</button>`;
   if ($("signin")) $("signin").onclick = openSignIn;
+  if ($("acct")) $("acct").onclick = openAccount;
   if ($("out")) $("out").onclick = async () => { await fetch("/auth/out", { method: "POST" }); ME = { signedIn: false }; renderChrome(); refresh(true); };
 }
-async function loadMe() { if (M.signIn) ME = await fetch("/auth/me").then((r) => r.json()).catch(() => ({ signedIn: false })); }
+async function loadMe() {
+  if (!M.signIn) return;
+  ME = await fetch("/auth/me").then((r) => r.json()).catch(() => ({ signedIn: false }));
+  // Signed in by email, with two-step on: the six-digit code from the authenticator app comes next.
+  if (ME.twoStep === "needed") setTimeout(askCode, 0);
+  if (ME.error === "not_invited") setTimeout(() => toast("no", XT.notInvited), 0);
+}
 function openSignIn() {
   openLayer(`<form class="f" id="sf"><h3>${esc(t.signIn)}</h3><p class="s">${esc(t.signInText)}</p><div class="grid2"><label class="fl">${esc(t.email)}<input name="email" type="email" autocomplete="email" required></label><label class="fl">${esc(t.yourName)}<input name="name" autocomplete="name" maxlength="40" required></label></div><div style="display:flex;gap:8px;flex-wrap:wrap"><button class="btn">${esc(t.sendLink)}</button><button type="button" class="btn ghost" data-close>${esc(t.cancel)}</button></div></form>`, t.signIn);
   $("sf").onsubmit = async (e) => {
@@ -522,8 +529,11 @@ function openSignIn() {
     f.querySelector(".inline-no")?.remove();
     if (r.ok) { f.innerHTML = `<h3>${esc(t.signIn)}</h3><p class="s" role="status">${esc(t.sent)}</p><div><button type="button" class="btn ghost" data-close>${esc(t.done)}</button></div>`; f.querySelector("button").focus(); return; }
     const box = document.createElement("div"); box.className = "inline-no"; box.setAttribute("role", "alert");
-    box.innerHTML = `<b>${esc(r.error === "too_many" ? t.tooMany : t.invalid)}</b>`; btn.parentElement.before(box);
+    box.innerHTML = `<b>${esc(r.error === "too_many" ? t.tooMany : r.error === "not_invited" ? XT.notInvited : t.invalid)}</b>`; btn.parentElement.before(box);
   };
+  // Other accounts: Choony's sign-in service checks the account, then lands back here signed in.
+  const via = (M.signInWith || []).filter(() => M.signInVia);
+  if (via.length) $("sf").insertAdjacentHTML("beforeend", `<div class="via"><span>${esc(XT.or)}</span>${via.map((p) => `<a class="btn ghost via-${p}" href="${esc(M.signInVia)}&provider=${p}&lang=${lang}&ret=${encodeURIComponent(location.origin)}">${esc(p === "apple" ? XT.withApple : XT.withGoogle)}</a>`).join("")}</div>`);
 }
 function go(i) { screen = i; renderChrome(); renderMain(); refresh(); scrollTo(0, 0); }
 // What an action costs: a fixed price, or the price held on the row it is about.
@@ -564,17 +574,25 @@ function formHTML(sec, prefill = {}) {
   // Fields marked "me" are filled by the server from the signed-in person: never typed.
   const mine = M.signIn ? c.fields.filter((f) => (sec.fields || {})[f.name]?.me).map((f) => f.name) : [];
   for (const n of mine) hidden.add(n);
+  // Fields marked "now" are the time, filled by the server: never typed.
+  const nowF = c.fields.filter((f) => (sec.fields || {})[f.name]?.now).map((f) => f.name);
+  for (const n of nowF) hidden.add(n);
   // Fields marked "myRole" are filled by the server with a role the person holds: chosen only when they hold several.
   const roleF = c.fields.filter((f) => (sec.fields || {})[f.name]?.myRole).map((f) => f.name);
   const allowed = roleList(sec.role), usable = (ME?.owner ? roleList(M.roles) : ME?.roles || []).filter((r) => !allowed.length || allowed.includes(r));
   for (const n of roleF) hidden.add(n);
   const rolePick = roleF.length && usable.length > 1 ? roleF.map((n) => `<label class="fl">${esc(t.asRole || "Acting as")}<select name="${esc(n)}">${usable.map((r) => `<option>${esc(r)}</option>`).join("")}</select></label>`).join("") : "";
   const as = (mine.length || roleF.length) && ME?.signedIn ? `<p class="as">${icon("users", 15)}${esc(t.as)} ${esc(ME.handle)}${roleF.length && usable.length === 1 ? ` · ${esc(usable[0])}` : ""}</p>` : "";
-  const pr = (M.prices || {})[c.tag], cost = pr ? (sec.about?.price || (pr.amount ? (pr.amount / 100).toLocaleString(undefined, { style: "currency", currency: pr.currency.toUpperCase() }) : "")) : "";
+  const pr = (M.prices || {})[c.tag], cost0 = pr ? (sec.about?.price || (pr.amount ? (pr.amount / 100).toLocaleString(undefined, { style: "currency", currency: pr.currency.toUpperCase() }) : "")) : "";
+  const cost = pr?.every && cost0 ? `${cost0} ${pr.every === "year" ? XT.perYear : XT.perMonth}` : cost0;
+  // An owner's form that adds a dated thing can make a weekly (or daily) series in one go.
+  const rep = sec.repeat ? `<label class="fl">${esc(sec.repeat.every === "day" ? XT.repeatDays : XT.repeatWeeks)}<input type="number" name="_repeat" data-t="number" min="1" max="${Number(sec.repeat.max) || 12}" step="1" value="1"></label>` : "";
+  // A discount code, for anything paid once (not a membership, not the basket, which has its own).
+  const code = pr && !pr.every && !pr.cart && M.codes ? `<details class="code"><summary>${esc(XT.haveCode)}</summary><label class="fl">${esc(XT.code)}<input name="code" autocomplete="off" autocapitalize="characters" maxlength="24"></label></details>` : "";
   const about = sec.about ? `<div class="about">${sec.about.img ? `<img src="${esc(sec.about.img)}" alt="">` : ""}<div><b>${esc(sec.about.title)}</b>${sec.about.sub ? `<span>${esc(sec.about.sub)}</span>` : ""}</div>${cost ? `<strong>${esc(cost)}</strong>` : ""}</div>` : "";
-  const payNote = pr ? `<p class="paynote">${icon("shield", 15)}${esc(t.payNote)}</p>` : "";
+  const payNote = pr ? `<p class="paynote">${icon("shield", 15)}${esc(pr.every ? XT.memberNote : t.payNote)}</p>` : "";
   const unit = pr ? (pr.amount || sec.about?.cents || 0) : 0;
-  return `<form class="f" data-cmd="${esc(c.tag)}" data-unit="${unit}" data-done="${esc(sec.done || "")}" data-mine="${esc(mine.join(","))}"><h3>${esc(sec.title || words(c.tag))}</h3>${sec.text ? `<p class="s">${esc(sec.text)}</p>` : ""}${about}${as}${rolePick}<div class="grid2">${c.fields.filter((f) => !hidden.has(f.name)).map((f) => fieldHTML(f, prefill, sec)).join("")}</div>${[...hidden].filter((h) => !mine.includes(h)).map((h) => `<input type="hidden" name="${esc(h)}" value="${esc(prefill[h] ?? "")}" data-t="${esc(c.fields.find((f) => f.name === h)?.type || "")}">`).join("")}${payNote}<div class="go"><button class="btn">${pr ? `${esc(sec.submit || t.pay)} ${esc(cost)}` : esc(sec.submit || t.send)}</button>${sec.sheet ? `<button type="button" class="btn ghost" data-close>${esc(t.cancel)}</button>` : ""}</div></form>`;
+  return `<form class="f" data-cmd="${esc(c.tag)}" data-unit="${unit}" data-done="${esc(sec.done || "")}" data-mine="${esc(mine.join(","))}"><h3>${esc(sec.title || words(c.tag))}</h3>${sec.text ? `<p class="s">${esc(sec.text)}</p>` : ""}${about}${as}${rolePick}<div class="grid2">${c.fields.filter((f) => !hidden.has(f.name)).map((f) => fieldHTML(f, prefill, sec)).join("")}${rep}</div>${code}${[...hidden].filter((h) => !mine.includes(h) && !nowF.includes(h)).map((h) => `<input type="hidden" name="${esc(h)}" value="${esc(prefill[h] ?? "")}" data-t="${esc(c.fields.find((f) => f.name === h)?.type || "")}">`).join("")}${payNote}<div class="go"><button class="btn">${pr ? (sec.submit && /\d/.test(sec.submit) ? esc(sec.submit) : `${esc(sec.submit || t.pay)} ${esc(cost)}`) : esc(sec.submit || t.send)}</button>${sec.sheet ? `<button type="button" class="btn ghost" data-close>${esc(t.cancel)}</button>` : ""}</div></form>`;
 }
 function sectionHTML(sec, si) {
   if (sec.type === "hero") return heroHTML(sec);
@@ -711,11 +729,60 @@ async function bindManage() {
   box.innerHTML = `${hasPay ? `<h2>${esc(MG.orders)}${orders.length ? `<span class="count">${orders.length}</span>` : ""}</h2>${o.test ? `<p class="s mg-note">${esc(MG.test)}</p>` : ""}
     ${orders.length ? `<p class="mg-took"><b>${esc(money2(took))}</b> ${esc(MG.taken)}</p><div class="mg-wrap"><table class="mg"><thead><tr><th>${esc(MG.when)}</th><th>${esc(MG.who)}</th><th>${esc(MG.items)}</th><th>${esc(MG.amount)}</th><th>${esc(MG.status)}</th><th></th></tr></thead><tbody>${orders.map((x) => `<tr><td>${esc(new Date(x.at).toLocaleString())}</td><td>${esc(x.email || "")}${x.shipTo ? `<small>${esc(x.shipTo)}</small>` : ""}</td><td>${(x.items || []).map((i) => `<div${i.refused ? ' class="mg-off"' : ""}>${esc(i.label)} · ${esc(money2(i.amount, x.currency))}</div>`).join("")}</td><td>${esc(money2(x.amount, x.currency))}${x.refunded ? `<small>−${esc(money2(x.refunded, x.currency))}</small>` : ""}</td><td><span class="chip ${x.status === "paid" ? "good" : "bad"}">${esc(x.status)}</span></td><td>${x.refunded < x.amount ? `<button class="btn quiet" data-refund="${esc(x.id)}">${esc(MG.refund)}</button>` : ""}</td></tr>`).join("")}</tbody></table></div>` : `<div class="empty"><p>${esc(MG.none)}</p></div>`}` : ""}
     <h2>${esc(MG.records)}</h2>${tables.map((tb, i) => { const cols = tb.cols.slice(0, 7); return `<div class="mg-block"><div class="mg-head"><b>${esc(tb.title)}</b><span>${tb.rows.length} ${esc(MG.rows)}</span><button class="btn quiet" data-csv="${i}">${esc(MG.csv)}</button></div>${tb.rows.length ? `<div class="mg-wrap"><table class="mg"><thead><tr>${cols.map((c) => `<th>${esc(words(c))}</th>`).join("")}</tr></thead><tbody>${tb.rows.slice(0, 200).map((r) => `<tr>${cols.map((c) => `<td>${esc(typeof r[c] === "boolean" ? (r[c] ? t.yes : t.no) : r[c] == null ? "" : fmt(c, r[c]))}</td>`).join("")}</tr>`).join("")}</tbody></table></div>` : ""}</div>`; }).join("") || `<div class="empty"><p>${esc(t.empty)}</p></div>`}`;
+  box.insertAdjacentHTML("beforeend", `<div id="mgMore"></div>`); ownerTools($("mgMore"));
   for (const b of box.querySelectorAll("[data-csv]")) b.onclick = () => { const tb = tables[+b.dataset.csv], a = document.createElement("a"); a.href = URL.createObjectURL(new Blob([csvOf(tb.rows, tb.cols)], { type: "text/csv" })); a.download = `${tb.title.replace(/\s+/g, "-").toLowerCase()}.csv`; a.click(); };
   for (const b of box.querySelectorAll("[data-refund]")) b.onclick = () => {
     const bg = openLayer(`<div class="f"><h3>${esc(MG.confirm)}</h3><div class="row2" style="display:flex;gap:10px;margin-top:14px"><button class="btn" id="mgYes">${esc(MG.refund)}</button><button type="button" class="btn ghost" data-close>${esc(t.cancel)}</button></div></div>`, MG.refund);
     $("mgYes").onclick = async () => { $("mgYes").disabled = true; const r = await fetch("/api/owner/refund", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ id: b.dataset.refund }) }).then((x) => x.json()).catch(() => ({})); closeLayer(); toast(r.ok ? "ok" : "no", r.ok ? MG.refunded : t.failed); delete box.dataset.on; bindManage(); };
   };
+}
+
+// ---------- Account, two-step sign-in, discount codes, invites (engine/template/server/more.ts) ----------
+const XT = ({ en: { perMonth: "a month", perYear: "a year", memberNote: "You pay by card on a secure Stripe page, again each period until you cancel. You can cancel from your account at any time.", repeatWeeks: "How many weeks", repeatDays: "How many days", made: "{n} added", skipped: "{n} skipped", haveCode: "Have a discount code?", code: "Code", code_unknown: "That code is not valid.", code_expired: "That code has expired.", code_used_up: "That code has been used up.", code_not_for_membership: "Codes don't apply to memberships.", freeWithCode: "Free with your code: done, nothing to pay.", notInvited: "This app is by invitation. Ask the person who runs it to invite your email.", or: "or", withApple: "Sign in with Apple", withGoogle: "Sign in with Google", account: "Your account", twoStep: "Two-step sign-in", twoStepOff: "After the email link, also ask for a six-digit code from an authenticator app (Apple Passwords, Google Authenticator, 1Password).", twoStepOn: "On: after the email link, this app asks for a code from your authenticator app.", turnOn: "Turn on", turnOff: "Turn off", setupStep: "Add this key to your authenticator app, then type the six-digit code it shows.", openApp: "Open in my authenticator app", keyLabel: "Key", codeLabel: "Six-digit code", confirm: "Confirm", wrongCode: "That code is not right. Codes change every 30 seconds.", askCode: "Enter the six-digit code from your authenticator app.", membership: "Membership", manageMembership: "Manage or cancel my membership", noMembership: "You have no membership yet.", staffNeeds: "Turn on two-step sign-in to do this: the person who runs the app asks staff to.", codesTitle: "Discount codes", percent: "Percent off", amountOff: "Amount off", maxUses: "Uses (blank: no limit)", until: "Good until (optional)", add: "Add", used: "used", off: "Off", on: "On", pause: "Pause", resume: "Resume", inviteTitle: "Who may sign in", inviteNote: "Only these emails (and your staff) can sign in. Each one gets an email saying they're invited.", invite: "Invite", remove: "Remove", securityTitle: "Security", staffTwoStep: "Staff and you must use two-step sign-in for owner and staff actions", usedUp: "Used up", saved: "Saved" },
+  fr: { perMonth: "par mois", perYear: "par an", memberNote: "Vous payez par carte sur une page Stripe sécurisée, à chaque période jusqu'à l'annulation. Vous pouvez annuler depuis votre compte à tout moment.", repeatWeeks: "Combien de semaines", repeatDays: "Combien de jours", made: "{n} ajoutés", skipped: "{n} ignorés", haveCode: "Un code promo ?", code: "Code", code_unknown: "Ce code n'est pas valide.", code_expired: "Ce code a expiré.", code_used_up: "Ce code a déjà été utilisé.", code_not_for_membership: "Les codes ne s'appliquent pas aux abonnements.", freeWithCode: "Gratuit avec votre code : c'est fait, rien à payer.", notInvited: "Cette application est sur invitation. Demandez à la personne qui la gère d'inviter votre courriel.", or: "ou", withApple: "Se connecter avec Apple", withGoogle: "Se connecter avec Google", account: "Votre compte", twoStep: "Connexion en deux étapes", twoStepOff: "Après le lien par courriel, demander aussi un code à six chiffres d'une application d'authentification (Mots de passe d'Apple, Google Authenticator, 1Password).", twoStepOn: "Activée : après le lien par courriel, l'application demande un code de votre application d'authentification.", turnOn: "Activer", turnOff: "Désactiver", setupStep: "Ajoutez cette clé à votre application d'authentification, puis tapez le code à six chiffres affiché.", openApp: "Ouvrir dans mon application d'authentification", keyLabel: "Clé", codeLabel: "Code à six chiffres", confirm: "Confirmer", wrongCode: "Ce code n'est pas bon. Les codes changent toutes les 30 secondes.", askCode: "Entrez le code à six chiffres de votre application d'authentification.", membership: "Abonnement", manageMembership: "Gérer ou annuler mon abonnement", noMembership: "Vous n'avez pas encore d'abonnement.", staffNeeds: "Activez la connexion en deux étapes pour faire cela : la personne qui gère l'application le demande au personnel.", codesTitle: "Codes promo", percent: "Pourcentage", amountOff: "Montant", maxUses: "Utilisations (vide : sans limite)", until: "Valable jusqu'au (facultatif)", add: "Ajouter", used: "utilisés", off: "Inactif", on: "Actif", pause: "Suspendre", resume: "Reprendre", inviteTitle: "Qui peut se connecter", inviteNote: "Seuls ces courriels (et votre personnel) peuvent se connecter. Chacun reçoit un courriel d'invitation.", invite: "Inviter", remove: "Retirer", securityTitle: "Sécurité", staffTwoStep: "Vous et le personnel devez utiliser la connexion en deux étapes pour les actions réservées", usedUp: "Épuisé", saved: "Enregistré" },
+  es: { perMonth: "al mes", perYear: "al año", memberNote: "Pagas con tarjeta en una página segura de Stripe, cada periodo hasta que canceles. Puedes cancelar desde tu cuenta cuando quieras.", repeatWeeks: "Cuántas semanas", repeatDays: "Cuántos días", made: "{n} añadidos", skipped: "{n} omitidos", haveCode: "¿Tienes un código de descuento?", code: "Código", code_unknown: "Ese código no es válido.", code_expired: "Ese código caducó.", code_used_up: "Ese código ya se usó.", code_not_for_membership: "Los códigos no se aplican a las membresías.", freeWithCode: "Gratis con tu código: hecho, nada que pagar.", notInvited: "Esta app es por invitación. Pide a quien la gestiona que invite tu correo.", or: "o", withApple: "Entrar con Apple", withGoogle: "Entrar con Google", account: "Tu cuenta", twoStep: "Acceso en dos pasos", twoStepOff: "Después del enlace por correo, pedir también un código de seis dígitos de una app de autenticación (Contraseñas de Apple, Google Authenticator, 1Password).", twoStepOn: "Activado: después del enlace por correo, la app pide un código de tu app de autenticación.", turnOn: "Activar", turnOff: "Desactivar", setupStep: "Añade esta clave a tu app de autenticación y escribe el código de seis dígitos que muestra.", openApp: "Abrir en mi app de autenticación", keyLabel: "Clave", codeLabel: "Código de seis dígitos", confirm: "Confirmar", wrongCode: "Ese código no es correcto. Los códigos cambian cada 30 segundos.", askCode: "Escribe el código de seis dígitos de tu app de autenticación.", membership: "Membresía", manageMembership: "Gestionar o cancelar mi membresía", noMembership: "Aún no tienes membresía.", staffNeeds: "Activa el acceso en dos pasos para hacer esto: quien gestiona la app lo pide al personal.", codesTitle: "Códigos de descuento", percent: "Porcentaje", amountOff: "Importe", maxUses: "Usos (vacío: sin límite)", until: "Válido hasta (opcional)", add: "Añadir", used: "usados", off: "Inactivo", on: "Activo", pause: "Pausar", resume: "Reanudar", inviteTitle: "Quién puede entrar", inviteNote: "Solo estos correos (y tu personal) pueden entrar. Cada uno recibe un correo de invitación.", invite: "Invitar", remove: "Quitar", securityTitle: "Seguridad", staffTwoStep: "Tú y el personal deben usar el acceso en dos pasos para las acciones reservadas", usedUp: "Agotado", saved: "Guardado" } })[typeof lang === "string" && ["fr", "es"].includes(lang) ? lang : "en"];
+const postJ = (u, b) => fetch(u, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify(b || {}) }).then((x) => x.json()).catch(() => ({}));
+const codeInput = `<label class="fl">${esc(XT.codeLabel)}<input name="code" inputmode="numeric" autocomplete="one-time-code" pattern="[0-9]{6}" maxlength="6" required></label>`;
+function askCode() {
+  openLayer(`<form class="f" id="tsf"><h3>${esc(XT.twoStep)}</h3><p class="s">${esc(XT.askCode)}</p>${codeInput}<div class="go"><button class="btn">${esc(XT.confirm)}</button><button type="button" class="btn ghost" data-close>${esc(t.cancel)}</button></div></form>`, XT.twoStep);
+  $("tsf").onsubmit = async (e) => { e.preventDefault(); const r = await postJ("/auth/2fa/verify", { code: e.currentTarget.elements.code.value });
+    if (r.ok) { closeLayer(); await loadMe(); renderChrome(); renderMain(); refresh(true); } else toast("no", r.error === "too_many" ? t.tooMany : XT.wrongCode); };
+}
+function openAccount() {
+  const member = Object.values(M.prices || {}).some((p) => p.every);
+  openLayer(`<div class="f acct"><h3>${esc(XT.account)}</h3><p class="as">${icon("users", 15)}${esc(ME?.handle || "")}</p>
+    <h4>${esc(XT.twoStep)}</h4><p class="s">${esc(ME?.twoStep ? XT.twoStepOn : XT.twoStepOff)}</p><div id="tsBox"><button class="btn${ME?.twoStep ? " ghost" : ""}" id="tsGo">${esc(ME?.twoStep ? XT.turnOff : XT.turnOn)}</button></div>
+    ${member ? `<h4>${esc(XT.membership)}</h4><button class="btn ghost" id="memGo">${esc(XT.manageMembership)}</button>` : ""}
+    <div class="go"><button type="button" class="btn ghost" data-close>${esc(t.close)}</button></div></div>`, XT.account);
+  if ($("memGo")) $("memGo").onclick = async () => { const r = await postJ("/api/membership"); if (r.url) location.href = r.url; else toast("no", r.error === "no_membership" ? XT.noMembership : t.failed); };
+  $("tsGo").onclick = async () => {
+    const box = $("tsBox");
+    if (ME?.twoStep) { box.innerHTML = `<form id="tsOff">${codeInput}<button class="btn">${esc(XT.turnOff)}</button></form>`;
+      $("tsOff").onsubmit = async (e) => { e.preventDefault(); const r = await postJ("/auth/2fa/off", { code: e.currentTarget.elements.code.value }); if (r.ok) { await loadMe(); closeLayer(); renderChrome(); toast("ok", XT.saved); } else toast("no", XT.wrongCode); }; return; }
+    const s = await postJ("/auth/2fa/setup"); if (!s.ok) { toast("no", t.failed); return; }
+    box.innerHTML = `<p class="s">${esc(XT.setupStep)}</p><p><a class="btn ghost" href="${esc(s.uri)}">${esc(XT.openApp)}</a></p><p class="key"><small>${esc(XT.keyLabel)}</small><code>${esc(s.secret.replace(/(.{4})/g, "$1 ").trim())}</code></p><form id="tsOn">${codeInput}<button class="btn">${esc(XT.confirm)}</button></form>`;
+    $("tsOn").onsubmit = async (e) => { e.preventDefault(); const r = await postJ("/auth/2fa/confirm", { code: e.currentTarget.elements.code.value }); if (r.ok) { await loadMe(); closeLayer(); renderChrome(); toast("ok", XT.saved, XT.twoStepOn); } else toast("no", XT.wrongCode); };
+  };
+}
+// The owner's tools in the back office: discount codes, the invite list, the staff two-step rule.
+async function ownerTools(box) {
+  if (!box || !ME?.owner) return;
+  const [codes, inv, set] = await Promise.all([M.codes ? fetch("/api/owner/codes").then((r) => r.json()).catch(() => null) : null, M.invite ? fetch("/api/owner/invites").then((r) => r.json()).catch(() => null) : null, fetch("/api/owner/settings").then((r) => r.json()).catch(() => null)]);
+  const c0 = Object.values(M.prices || {})[0]?.currency || "cad";
+  const draw = () => {
+    box.innerHTML = `${codes ? `<h2>${esc(XT.codesTitle)}</h2><form class="f" id="cdf"><div class="grid2"><label class="fl">${esc(XT.code)}<input name="code" required maxlength="24" autocapitalize="characters"></label><label class="fl">${esc(XT.percent)}<input name="percent" type="number" min="1" max="100" step="1"></label><label class="fl">${esc(XT.amountOff)} (${esc(c0.toUpperCase())})<input name="amount" type="number" min="1" step="0.01"></label><label class="fl">${esc(XT.maxUses)}<input name="max" type="number" min="1" step="1"></label><label class="fl">${esc(XT.until)}<input name="until" type="date"></label></div><div class="go"><button class="btn">${esc(XT.add)}</button></div></form>
+      ${(codes.codes || []).length ? `<div class="mg-wrap"><table class="mg"><tbody>${codes.codes.map((x) => `<tr><td><b>${esc(x.code)}</b></td><td>${x.percent ? `${x.percent}%` : esc(cur(x.cents, c0))}</td><td>${x.used}${x.max ? ` / ${x.max}` : ""} ${esc(XT.used)}</td><td>${x.until ? esc(new Date(x.until).toLocaleDateString()) : ""}</td><td><span class="chip ${x.off || (x.max && x.used >= x.max) ? "bad" : "good"}">${esc(x.off ? XT.off : x.max && x.used >= x.max ? XT.usedUp : XT.on)}</span></td><td><button class="btn quiet" data-code="${esc(x.code)}" data-to="${x.off ? "on" : "off"}">${esc(x.off ? XT.resume : XT.pause)}</button></td></tr>`).join("")}</tbody></table></div>` : ""}` : ""}
+    ${inv ? `<h2>${esc(XT.inviteTitle)}</h2><p class="s">${esc(XT.inviteNote)}</p><form class="f" id="ivf"><div class="grid2"><label class="fl">Email<input name="email" type="email" multiple required></label></div><div class="go"><button class="btn">${esc(XT.invite)}</button></div></form>${(inv.invited || []).length ? `<div class="mg-wrap"><table class="mg"><tbody>${inv.invited.map((e) => `<tr><td>${esc(e)}</td><td class="a"><button class="btn quiet" data-uninv="${esc(e)}">${esc(XT.remove)}</button></td></tr>`).join("")}</tbody></table></div>` : ""}` : ""}
+    ${set ? `<h2>${esc(XT.securityTitle)}</h2><label class="chip" style="cursor:pointer"><input type="checkbox" id="stsf" ${set.settings?.twoStepStaff ? "checked" : ""}> ${esc(XT.staffTwoStep)}</label>` : ""}`;
+    if ($("cdf")) $("cdf").onsubmit = async (e) => { e.preventDefault(); const fd = new FormData(e.currentTarget), amt = fd.get("amount"), u = fd.get("until");
+      const r = await postJ("/api/owner/codes", { code: fd.get("code"), percent: fd.get("percent") || undefined, cents: amt ? Math.round(Number(amt) * 100) : undefined, max: fd.get("max") || undefined, until: u ? new Date(u + "T23:59:59").getTime() : undefined });
+      if (r.ok) { codes.codes = r.codes; draw(); toast("ok", XT.saved); } else toast("no", t.invalid, r.error === "percent_or_amount" ? `${XT.percent} / ${XT.amountOff}` : ""); };
+    for (const b of box.querySelectorAll("[data-code]")) b.onclick = async () => { const r = await postJ("/api/owner/codes", { action: b.dataset.to, code: b.dataset.code }); if (r.ok) { codes.codes = r.codes; draw(); } };
+    if ($("ivf")) $("ivf").onsubmit = async (e) => { e.preventDefault(); const r = await postJ("/api/owner/invites", { email: e.currentTarget.elements.email.value, lang }); if (r.ok) { inv.invited = r.invited; draw(); toast("ok", XT.saved); } else toast("no", t.invalid); };
+    for (const b of box.querySelectorAll("[data-uninv]")) b.onclick = async () => { const r = await postJ("/api/owner/invites", { email: b.dataset.uninv, remove: true }); if (r.ok) { inv.invited = r.invited; draw(); } };
+    if ($("stsf")) $("stsf").onchange = async (e) => { const r = await postJ("/api/owner/settings", { twoStepStaff: e.currentTarget.checked }); toast(r.ok ? "ok" : "no", r.ok ? XT.saved : t.failed); };
+  };
+  draw();
 }
 
 // ---------- Basket (priced actions marked "cart": several items, one checkout) ----------
@@ -754,7 +821,7 @@ function openBasket(err) {
   const rows = BASKET.map((l, i) => `<li class="bl${err && err.line === i ? " bad" : ""}"><div class="bt"><b>${esc(l.title || words(l.command))}</b><span>${esc(cur(l.unit, l.currency))}${qtyField(l.command) ? " ×" : ""}</span>${err && err.line === i ? `<em>${esc(BK.gone)}</em>` : ""}</div>
     ${qtyField(l.command) ? `<div class="qty" aria-label="${esc(BK.qty)}"><button type="button" data-q="${i}:-1" aria-label="−">−</button><span>${lineQty(l)}</span><button type="button" data-q="${i}:1" aria-label="+">+</button></div>` : ""}
     <strong>${esc(cur(lineCents(l), l.currency))}</strong><button type="button" class="link" data-rm="${i}">${esc(BK.remove)}</button></li>`).join("");
-  const bg = openLayer(`<div class="f basket"><h3>${icon("cart", 20)} ${esc(BK.basket)}</h3><ul class="blist">${rows}</ul><p class="btot"><span>${esc(BK.total)}</span><b>${esc(cur(tot, BASKET[0]?.currency))}</b></p><p class="paynote">${icon("shield", 15)}${esc(BK.note)}</p><div class="row2"><button class="btn" id="bkGo">${esc(BK.checkout)}</button><button type="button" class="btn ghost" data-close>${esc(t.close)}</button></div></div>`, BK.basket);
+  const bg = openLayer(`<div class="f basket"><h3>${icon("cart", 20)} ${esc(BK.basket)}</h3><ul class="blist">${rows}</ul><p class="btot"><span>${esc(BK.total)}</span><b>${esc(cur(tot, BASKET[0]?.currency))}</b></p>${M.codes ? `<details class="code"><summary>${esc(XT.haveCode)}</summary><label class="fl">${esc(XT.code)}<input id="bkCode" autocomplete="off" maxlength="24"></label></details>` : ""}<p class="paynote">${icon("shield", 15)}${esc(BK.note)}</p><div class="row2"><button class="btn" id="bkGo">${esc(BK.checkout)}</button><button type="button" class="btn ghost" data-close>${esc(t.close)}</button></div></div>`, BK.basket);
   for (const b of bg.querySelectorAll("[data-q]")) b.onclick = () => { const [i, d] = b.dataset.q.split(":").map(Number), l = BASKET[i], q = qtyField(l.command); l.body[q] = Math.min(100, Math.max(1, lineQty(l) + d)); saveBasket(); openBasket(); };
   for (const b of bg.querySelectorAll("[data-rm]")) b.onclick = () => { BASKET.splice(+b.dataset.rm, 1); saveBasket(); BASKET.length ? openBasket() : closeLayer(); };
   $("bkGo").onclick = checkout;
@@ -762,8 +829,10 @@ function openBasket(err) {
 async function checkout() {
   if (M.signIn && !ME?.signedIn) { closeLayer(); openSignIn(); return; }
   const go = $("bkGo"); go.disabled = true;
-  const r = await fetch("/api/checkout", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ lines: BASKET.map((l) => ({ command: l.command, body: l.body })), lang }) }).then((x) => x.json()).catch(() => ({}));
+  const r = await fetch("/api/checkout", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ lines: BASKET.map((l) => ({ command: l.command, body: l.body })), lang, ...($("bkCode")?.value ? { code: $("bkCode").value } : {}) }) }).then((x) => x.json()).catch(() => ({}));
   go.disabled = false;
+  if (/^code_/.test(r.error || "")) { toast("no", XT[r.error] || XT.code_unknown); return; }
+  if (r.free) { BASKET = []; saveBasket(); closeLayer(); refresh(true); toast("ok", XT.freeWithCode); return; }
   if (r.url) { location.href = r.url; return; }
   if (r.error === "sign_in") { ME = { signedIn: false }; renderChrome(); closeLayer(); openSignIn(); return; }
   // The local preview charges in test mode: each line has already run (or been refused).
@@ -802,7 +871,8 @@ async function send(e) {
     btn.disabled = false;
     if (pr.url) { location.href = pr.url; return; }
     // The local preview charges in test mode: the command has already run (or been refused), so its answer is shown like any other.
-    if (pr.paid || pr.refused || pr.ok === false && pr.error !== "sign_in" && /role|owner/.test(pr.error || "")) { payDone = pr; }
+    if (pr.free || pr.paid || pr.refused || pr.ok === false && pr.error !== "sign_in" && /role|owner|two_step/.test(pr.error || "")) { payDone = pr; }
+    else if (/^code_/.test(pr.error || "")) { const box = document.createElement("div"); f.querySelector(".inline-no")?.remove(); box.className = "inline-no"; box.setAttribute("role", "alert"); box.innerHTML = `<b>${esc(XT[pr.error] || XT.code_unknown)}</b>`; f.querySelector(".btn").parentElement.before(box); return; }
     else {
     if (pr.error === "sign_in") { ME = { signedIn: false }; renderChrome(); openSignIn(); return; }
     toast("no", t.invalid, pr.error === "payouts_not_set_up" || pr.error === "payouts_not_ready" ? t.noPay : pr.error === "owner_only" ? t.ownerOnly : pr.error === "too_many" ? t.tooMany : ""); return;
@@ -811,11 +881,13 @@ async function send(e) {
   let r = payDone; if (!r) try { r = await (await fetch(`/api/cmd/${f.dataset.cmd}`, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ ...body, lang }) })).json(); } catch (err) { r = { ok: false, error: String(err) }; }
   btn.disabled = false;
   if (r.error === "sign_in") { ME = { signedIn: false }; renderChrome(); openSignIn(); return; }
-  if (r.ok) { toast("ok", f.dataset.done || t.done, r.paid ? `${(r.paid.amount / 100).toLocaleString(undefined, { style: "currency", currency: r.paid.currency.toUpperCase() })} · ${r.paid.label} · test payment` : undefined); delete f.dataset.dirty; if (f.closest(".sheet")) closeLayer(); else f.reset(); refresh(true); }
+  if (r.ok && r.made) { toast("ok", f.dataset.done || t.done, XT.made.replace("{n}", r.made) + (r.skipped?.length ? ` · ${XT.skipped.replace("{n}", r.skipped.length)}` : "")); delete f.dataset.dirty; if (f.closest(".sheet")) closeLayer(); else f.reset(); refresh(true); }
+  else if (r.ok) { toast("ok", f.dataset.done || t.done, r.free ? XT.freeWithCode : r.paid ? `${(r.paid.amount / 100).toLocaleString(undefined, { style: "currency", currency: r.paid.currency.toUpperCase() })} · ${r.paid.label} · test payment` : undefined); delete f.dataset.dirty; if (f.closest(".sheet")) closeLayer(); else f.reset(); refresh(true); }
   else {
     // A refusal is explained with the rule itself, in the words it was agreed in; anything else
     // gets a short message, never the library's own error text.
     const rule = r.refused ? ruleFor(r.refused) : null;
+    if (r.error === "two_step_required") { toast("no", t.refused, XT.staffNeeds); openAccount(); return; }
     const title = r.refused ? t.refused : (r.error === "owner_only" || r.error === "role_only" || r.error === "pick_role") ? t.refused : r.error === "invalid" ? t.invalid : t.failed;
     const text = r.refused ? (rule ? (rule.always || rule.story) : words(r.refused)) : r.error === "owner_only" ? t.ownerOnly : r.error === "role_only" ? (t.roleOnly || "Your role does not allow that. The person who runs this app can give you a role.") : r.error === "pick_role" ? (t.pickRole || "Choose which of your roles you are acting in.") : "";
     if (f.closest(".sheet")) {
@@ -856,6 +928,11 @@ function total(f) {
 }
 </script>
 <style>.ptotal{margin:4px 0 0;font-weight:750;font-size:16px}
+details.code{margin:6px 0 0}details.code summary{cursor:pointer;font-weight:650;color:var(--accent);padding:6px 0;min-height:44px;display:flex;align-items:center}
+.via{display:flex;flex-direction:column;gap:8px;margin-top:14px}.via span{text-align:center;opacity:.6;font-size:14px}.via .btn{justify-content:center;text-decoration:none}
+.acct h4{margin:18px 0 4px;font-size:16px}.acct .key code{display:block;font-size:17px;letter-spacing:.08em;word-break:break-all;padding:10px 12px;border-radius:10px;background:var(--line2,rgba(0,0,0,.06))}.acct form{display:flex;gap:10px;align-items:flex-end;flex-wrap:wrap}
+.acct a.btn{text-decoration:none}table.mg td.a{text-align:right;width:1%;white-space:nowrap}
+#who .link{border:0;background:none;color:inherit;font:inherit;cursor:pointer;padding:6px 4px;min-height:44px}
 .basket-btn{position:fixed;right:16px;bottom:calc(84px + env(safe-area-inset-bottom));z-index:25;display:flex;align-items:center;gap:10px;min-height:52px;padding:10px 18px;border:0;border-radius:999px;background:var(--accent);color:var(--accent-ink);font:inherit;font-weight:750;box-shadow:0 14px 36px -12px rgba(0,0,0,.45);cursor:pointer}
 .basket-btn b{padding-left:10px;border-left:1px solid currentColor}
 @media (min-width:900px){.basket-btn{bottom:24px;right:24px}}

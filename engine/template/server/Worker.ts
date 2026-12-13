@@ -75,12 +75,14 @@ const manifest = {
   title: (rules as any).title ?? "App",
   signIn,
   ownerOnly: [...ownerCmds],
-  prices: Object.fromEntries([...prices].map(([k, v]) => [k, { ...(v.from && !v.from.lookup ? { column: v.from.column } : { amount: v.amount }), currency: v.currency, per: v.per, ...(v.cart && (OWN || !!(rules as any).auth?.secret) ? { cart: true } : {}) }])),
+  prices: Object.fromEntries([...prices].map(([k, v]) => [k, { ...(v.from && !v.from.lookup ? { column: v.from.column } : { amount: v.amount }), currency: v.currency, per: v.per, ...(v.every ? { every: v.every } : {}), ...(v.cart && (OWN || !!(rules as any).auth?.secret) ? { cart: true } : {}) }])),
   iap: Object.fromEntries(iap),
   // Sign-in extras the page and the phone app offer: invite-only, two-step, other accounts, discount codes.
   invite: More.inviteOnly((rules as any).ui),
   twoStep: !!(rules as any).ui?.signIn,
   signInWith: ((rules as any).auth?.oauth ?? []).filter((x: unknown) => x === "google" || x === "apple"),
+  // Where those sign-ins start on the web: Choony's own sign-in service, which ends on this app's /auth/link.
+  signInVia: (rules as any).auth?.relay && (rules as any).auth?.project ? `${String((rules as any).auth.relay).replace(/\/app-mail$/, "/oauth/start")}?project=${encodeURIComponent((rules as any).auth.project)}` : "",
   codes: [...pricesOf((rules as any).ui).values()].some((p) => !p.every),
   brief: (rules as any).brief ?? "",
   rules: (rules as any).rules ?? [],

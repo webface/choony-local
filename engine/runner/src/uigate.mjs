@@ -57,6 +57,11 @@ export function uiCheck(spec, shape) {
         else if (field && field.type !== "string") p.push(`${where}: ${c.tag}.${k} is marked "normalize" but is not text`);
         if (o.me || o.file || o.myRole) p.push(`${where}: ${c.tag}.${k} cannot be "normalize" and also "me", "file" or "myRole"`);
       }
+      if (o?.now !== undefined) {
+        if (o.now !== true) p.push(`${where}: "now" can only be true`);
+        else if (field && field.type !== "integer" && field.type !== "number") p.push(`${where}: ${c.tag}.${k} is marked "now" but is not a whole number (the server fills the time in milliseconds)`);
+        if (o.me || o.file || o.myRole || o.normalize || o.from) p.push(`${where}: ${c.tag}.${k} cannot be "now" and also "me", "file", "myRole", "normalize" or "from"`);
+      }
       if (o?.me !== undefined) {
         usesMe = true;
         if (o.me !== true) p.push(`${where}: "me" can only be true`);
@@ -232,9 +237,95 @@ export function uiCheck(spec, shape) {
     }
     if (usesMyRole && !known.size) p.push(`fields are marked "myRole" but there is no top-level "roles" list`);
   }
+  // What the app does by itself (engine/template/server/more.ts): each reference is checked like the rest.
+  const auto = new Set();
+  { const listCols = (vn, ln) => shape.views.find((v) => v.name === vn)?.state?.lists?.[ln];
+    const intCol = (cols, n) => cols?.some((f) => f.name === n && (f.type === "integer" || f.type === "number"));
+    const isCmd = (t) => typeof t === "string" && !!cmd(t);
+    const allFilled = (c, names, w) => { const miss = c.fields.map((f) => f.name).filter((n) => !names.includes(n)); if (miss.length) p.push(`${w}: ${c.tag} needs every field filled by the server, but ${miss.join(", ")} ${miss.length > 1 ? "are" : "is"} not in "fill" or "now"`); };
+    const nowList = (x) => (Array.isArray(x) ? x : typeof x === "string" ? [x] : []);
+    if (spec.invite !== undefined) { if (spec.invite !== true) p.push(`"invite" can only be true`); else if (spec.signIn !== true) p.push(`"invite": true needs "signIn": true (only the people the owner invites may sign in)`); }
+    if (spec.schedule !== undefined) {
+      if (!Array.isArray(spec.schedule) || spec.schedule.length > 10) p.push(`"schedule" must be a list of up to 10 scheduled actions`);
+      else for (const [i, s] of spec.schedule.entries()) {
+        const w = `schedule[${i}]`, c = cmd(s?.command);
+        if (!c) { p.push(`${w}: unknown command "${s?.command}"`); continue; }
+        auto.add(c.tag);
+        if (!["15min", "hour", "day", undefined].includes(s.every)) p.push(`${w}: "every" is "15min", "hour" or "day"`);
+        const nows = nowList(s.now);
+        for (const n of nows) if (!c.fields.some((f) => f.name === n && (f.type === "integer" || f.type === "number"))) p.push(`${w}: "now" names ${c.tag}.${n}, which is not a whole-number field`);
+        if (s.rows === undefined) { allFilled(c, nows, w); continue; }
+        const cols = listCols(s.rows?.view, s.rows?.list);
+        if (!cols) { p.push(`${w}: rows.view/rows.list "${s.rows?.view}.${s.rows?.list}" is not a list of a view`); continue; }
+        for (const [f, col] of Object.entries(s.rows.fill ?? {})) { if (!c.fields.some((x) => x.name === f)) p.push(`${w}: ${c.tag} has no field "${f}"`); if (!cols.some((x) => x.name === col)) p.push(`${w}: "${col}" is not a column of ${s.rows.view}.${s.rows.list}`); }
+        allFilled(c, [...Object.keys(s.rows.fill ?? {}), ...nows], w);
+        if (s.rows.due !== undefined && !intCol(cols, s.rows.due?.column)) p.push(`${w}: rows.due.column must be a whole-number time column of ${s.rows.view}.${s.rows.list}`);
+      }
+    }
+    for (const s of spec.screens ?? []) for (const x of s.sections ?? []) for (const a of x.type === "form" ? [x] : (x.actions ?? [])) {
+      const c = cmd(a.command), w = a.command ?? x.type;
+      if (!c) continue;
+      if (a.remind !== undefined) {
+        const r = a.remind, cols = listCols(r?.view, r?.list);
+        if (spec.signIn !== true) p.push(`${w}: "remind" needs "signIn": true (the reminder goes to the person's email)`);
+        if (!cols) p.push(`${w}: remind.view/remind.list "${r?.view}.${r?.list}" is not a list of a view`);
+        else {
+          if (!r.match || !Object.keys(r.match).length) p.push(`${w}: remind.match pairs ${c.tag}'s fields with the list's columns ({"classId": "classId"}), so the server finds the row`);
+          for (const [f, col] of Object.entries(r.match ?? {})) { if (!c.fields.some((x2) => x2.name === f)) p.push(`${w}: remind.match: ${c.tag} has no field "${f}"`); if (!cols.some((x2) => x2.name === col)) p.push(`${w}: remind.match: "${col}" is not a column of ${r.view}.${r.list}`); }
+          if (!intCol(cols, r.at)) p.push(`${w}: remind.at must be the list's whole-number time column (when the thing happens)`);
+        }
+        if (r?.before !== undefined && !(Number.isInteger(r.before) && r.before >= 0 && r.before <= 366 * 86400000)) p.push(`${w}: remind.before is milliseconds before that time (86400000 is a day)`);
+      }
+      if (a.cancels !== undefined) {
+        const of = cmd(a.cancels);
+        if (!of) p.push(`${w}: "cancels" names "${a.cancels}", which is not a command`);
+        else {
+          const nows = (o) => Object.entries(o?.fields ?? {}).filter(([, v]) => v?.now).map(([k]) => k);
+          const shared = c.fields.map((f) => f.name).filter((n) => of.fields.some((f) => f.name === n) && !nows(a).includes(n));
+          if (!shared.length) p.push(`${w}: "cancels" ${of.tag}, but the two share no field (the thing and the person), so the server cannot tell which ${of.tag} this undoes`);
+          if (a.refund !== undefined && a.refund !== true) p.push(`${w}: "refund" can only be true`);
+          const paid = (spec.screens ?? []).some((s2) => (s2.sections ?? []).some((y) => [y, ...(y.actions ?? [])].some((b) => b.command === of.tag && b.price)));
+          if (a.refund === true && !paid) p.push(`${w}: "refund": true, but ${of.tag} has no price, so there is nothing to refund`);
+        }
+      } else if (a.refund !== undefined) p.push(`${w}: "refund" goes with "cancels" (the paid action this one undoes)`);
+      if (a.then !== undefined) {
+        const th = a.then, tc = cmd(th?.command), cols = listCols(th?.view, th?.list), tw = `${w}: then`;
+        if (!tc) p.push(`${tw}: unknown command "${th?.command}"`);
+        if (!cols) p.push(`${tw}: then.view/then.list "${th?.view}.${th?.list}" is not a list of a view`);
+        if (tc && cols) {
+          auto.add(tc.tag);
+          if (!th.match || !Object.keys(th.match).length) p.push(`${tw}: "match" pairs the list's columns with ${c.tag}'s fields ({"classId": "classId"}), so the server picks the first matching row`);
+          for (const [col, f] of Object.entries(th.match ?? {})) { if (!cols.some((x2) => x2.name === col)) p.push(`${tw}: match: "${col}" is not a column of ${th.view}.${th.list}`); if (!c.fields.some((x2) => x2.name === f)) p.push(`${tw}: match: ${c.tag} has no field "${f}"`); }
+          for (const [f, col] of Object.entries(th.fill ?? {})) { if (!tc.fields.some((x2) => x2.name === f)) p.push(`${tw}: fill: ${tc.tag} has no field "${f}"`); if (!cols.some((x2) => x2.name === col)) p.push(`${tw}: fill: "${col}" is not a column of ${th.view}.${th.list}`); }
+          allFilled(tc, [...Object.keys(th.fill ?? {}), ...nowList(th.now)], tw);
+          if (th.tell !== undefined && !cols.some((x2) => x2.name === th.tell)) p.push(`${tw}: "tell" must be the column naming the person to email`);
+        }
+      }
+      if (a.repeat !== undefined) {
+        const r = a.repeat;
+        if (a !== x || a.owner !== true) p.push(`${w}: "repeat" goes on a form only the owner uses ("owner": true)`);
+        if (!c.fields.some((f) => f.name === r?.date && (f.type === "integer" || f.type === "number"))) p.push(`${w}: repeat.date must be ${c.tag}'s whole-number date field`);
+        if (!c.fields.some((f) => f.name === r?.id && f.type === "string")) p.push(`${w}: repeat.id must be ${c.tag}'s text id field (each copy gets "-2", "-3" added)`);
+        if (r?.every !== undefined && r.every !== "week" && r.every !== "day") p.push(`${w}: repeat.every is "week" or "day"`);
+      }
+      const pr = a.price;
+      if (pr?.every !== undefined) {
+        if (pr.every !== "month" && pr.every !== "year") p.push(`${w}: price.every is "month" or "year"`);
+        if (pr.perDay !== undefined || pr.times !== undefined || pr.column !== undefined || pr.lookup !== undefined || a.cart !== undefined || pr.iap !== undefined) p.push(`${w}: a membership ("every") has one fixed "amount": no perDay, times, column, lookup, cart or iap`);
+        if (spec.signIn !== true) p.push(`${w}: a membership needs "signIn": true (it belongs to the person)`);
+        for (const k of ["ends", "renews"]) if (pr[k] !== undefined) {
+          const e = cmd(pr[k]);
+          if (!e) { p.push(`${w}: price.${k} names "${pr[k]}", which is not a command`); continue; }
+          auto.add(e.tag);
+          const miss = e.fields.map((f) => f.name).filter((n) => !c.fields.some((f) => f.name === n));
+          if (miss.length) p.push(`${w}: price.${k} runs ${e.tag} with ${c.tag}'s fields, but ${c.tag} has no ${miss.join(", ")}`);
+        }
+      } else if (pr && (pr.ends !== undefined || pr.renews !== undefined)) p.push(`${w}: price.ends and price.renews are for a membership ("every": "month" or "year")`);
+    }
+  }
   // Every command must be reachable from some screen, or the app has parts nobody can use
-  // (a list with no way to add to it).
-  const used = new Set();
+  // (a list with no way to add to it). A command the server runs by itself counts as reachable.
+  const used = new Set(auto);
   for (const s of spec.screens ?? []) for (const x of s.sections ?? []) { if (x.type === "form" && x.command) used.add(x.command); for (const a of x.actions ?? []) if (a.command) used.add(a.command); }
   const missing = shape.commands.map((c) => c.tag).filter((tag) => !used.has(tag));
   if (missing.length) p.push(`these commands are on no screen, so nobody can use them: ${missing.join(", ")}. Give each a form or a list action (for example a screen for the person who runs the app).`);
