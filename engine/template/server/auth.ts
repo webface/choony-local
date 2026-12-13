@@ -4,7 +4,13 @@
 export type Person = { email: string; name: string; handle: string };
 // relay: the hosted service that sends the email. sendLink: own-keys mode, where the app sends it
 // itself (server/own.ts). secret may be read at request time (a Worker secret), hence a function.
-type Config = { project: string; secret: string | (() => string); relay?: string; sendLink?: (o: { email: string; name: string; exp: number; token: string; lang: string }) => Promise<{ ok: boolean; status: number }> } | null | undefined;
+type Config = { project: string; secret: string | (() => string); relay?: string; sendLink?: (o: { email: string; name: string; exp: number; token: string; lang: string }) => Promise<{ ok: boolean; status: number }>;
+  sendCode?: (o: { email: string; name: string; code: string; lang: string }) => Promise<{ ok: boolean; status: number }> } | null | undefined;
+// Native apps (iPhone, Mac) cannot receive the link's cookie, so they sign in with a code sent by
+// email instead. The code is an HMAC of the person and a ten-minute window: nothing is stored. It is
+// accepted in its own window and the one after, so it lives 10 to 20 minutes. Eight characters from an
+// alphabet without look-alikes (32^8, about 10^12) because hosted apps have no store to count guesses in.
+const CODE_WINDOW = 600, CODE_ABC = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789";
 
 const enc = new TextEncoder();
 const hex = (b: ArrayBuffer) => [...new Uint8Array(b)].map((x) => x.toString(16).padStart(2, "0")).join("");
@@ -25,8 +31,41 @@ export function makeAuth(cfg: Config) {
     return `${name} (${String(((h[0] << 8) | h[1]) % 10000).padStart(4, "0")})`;
   };
   const cleanName = (n: unknown) => String(n ?? "").replace(/[\u0000-\u001f<>]/g, "").trim().slice(0, 40);
+  // The session is the same signed value whether it travels as the pf_s cookie (web) or a bearer token (native).
+  const session = async (email: string, name: string) => {
+    const payload = b64u(JSON.stringify({ e: email, n: name, x: Math.floor(Date.now() / 1000) + 30 * DAY }));
+    return `${payload}.${await mac(`s|${payload}`)}`;
+  };
+  const codeFor = async (email: string, name: string, slot: number) => {
+    const h = await mac(`c|${email}|${name}|${slot}`);
+    let out = ""; for (let i = 0; i < 8; i++) out += CODE_ABC[parseInt(h.slice(i * 2, i * 2 + 2), 16) % 32];
+    return out;
+  };
 
   return {
+    // Native sign-in, step one: email a code. The relay or own mailer sends it; the code never comes back here.
+    async startCode(body: any, lang: string): Promise<{ ok: boolean; error?: string }> {
+      const email = String(body?.email ?? "").trim().toLowerCase(), name = cleanName(body?.name);
+      if (!EMAIL.test(email) || email.length > 200) return { ok: false, error: "bad_email" };
+      if (!name) return { ok: false, error: "bad_name" };
+      const slot = Math.floor(Date.now() / 1000 / CODE_WINDOW), code = await codeFor(email, name, slot);
+      if (cfg.sendCode) { const s = await cfg.sendCode({ email, name, code, lang }); return s.ok ? { ok: true } : { ok: false, error: s.status === 429 ? "too_many" : "mail_failed" }; }
+      if (!cfg.relay) return { ok: false, error: "mail_failed" };
+      const exp = (slot + 2) * CODE_WINDOW, token = await mac(`l|${email}|${name}|${exp}`);
+      const raw = JSON.stringify({ project: cfg.project, email, name, exp, lang, token, kind: "code", code });
+      const r = await fetch(cfg.relay, { method: "POST", headers: { "content-type": "application/json", "x-proof-sig": await mac(raw) }, body: raw }).catch(() => null);
+      if (!r) return { ok: false, error: "mail_failed" };
+      if (r.status === 429) return { ok: false, error: "too_many" };
+      return r.ok ? { ok: true } : { ok: false, error: "mail_failed" };
+    },
+    // Native sign-in, step two: the code for this person in this window or the last one gives a session token.
+    async verifyCode(body: any): Promise<string | null> {
+      const email = String(body?.email ?? "").trim().toLowerCase(), name = cleanName(body?.name), code = String(body?.code ?? "").replace(/[\s-]+/g, "").toUpperCase();
+      if (!EMAIL.test(email) || !name || !/^[A-Z2-9]{8}$/.test(code)) return null;
+      const slot = Math.floor(Date.now() / 1000 / CODE_WINDOW);
+      for (const s of [slot, slot - 1]) if (same(code, await codeFor(email, name, s))) return session(email, name);
+      return null;
+    },
     async start(body: any, lang: string): Promise<{ ok: boolean; error?: string }> {
       const email = String(body?.email ?? "").trim().toLowerCase(), name = cleanName(body?.name);
       if (!EMAIL.test(email) || email.length > 200) return { ok: false, error: "bad_email" };
@@ -46,8 +85,7 @@ export function makeAuth(cfg: Config) {
       const email = String(q.get("e") ?? "").toLowerCase(), name = cleanName(q.get("n")), exp = Number(q.get("x") ?? 0), t = String(q.get("t") ?? "");
       if (!EMAIL.test(email) || !name || !(exp > Date.now() / 1000)) return null;
       if (!same(t, await mac(`l|${email}|${name}|${exp}`))) return null;
-      const payload = b64u(JSON.stringify({ e: email, n: name, x: Math.floor(Date.now() / 1000) + 30 * DAY }));
-      return `pf_s=${payload}.${await mac(`s|${payload}`)}; Path=/; HttpOnly; Secure; SameSite=Lax; Max-Age=${30 * DAY}`;
+      return `pf_s=${await session(email, name)}; Path=/; HttpOnly; Secure; SameSite=Lax; Max-Age=${30 * DAY}`;
     },
     async person(cookies: Readonly<Record<string, string>>): Promise<Person | null> {
       const [payload, sig] = String(cookies.pf_s ?? "").split(".");
@@ -60,6 +98,13 @@ export function makeAuth(cfg: Config) {
     },
     signOut: () => "pf_s=; Path=/; HttpOnly; Secure; SameSite=Lax; Max-Age=0",
   };
+}
+
+// The session a request carries: a native app's `Authorization: Bearer <session>` stands in for the
+// pf_s cookie (the same signed value), so every check that reads the cookie reads either.
+export function sessionCookies(cookies: Readonly<Record<string, string>>, authorization: unknown): Readonly<Record<string, string>> {
+  const m = /^Bearer\s+([A-Za-z0-9_-]+\.[a-f0-9]{64})$/.exec(String(authorization ?? ""));
+  return m ? { ...cookies, pf_s: m[1]! } : cookies;
 }
 
 // Which fields of which command are filled from the signed-in person (marked "me" in ui/app.json).

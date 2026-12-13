@@ -49,6 +49,21 @@ export function sendSignInLink(sec: Secrets, o: { to: string; link: string; titl
   return resend(sec, o.to, T.subject, html, o.title);
 }
 
+// A native app's sign-in: the code to type, not a link (the app cannot take a link's cookie).
+export function sendSignInCode(sec: Secrets, o: { to: string; code: string; title: string; lang: string }) {
+  const shown = o.code.slice(0, 4) + "-" + o.code.slice(4);
+  const T = {
+    en: { subject: shown + " is your code for " + o.title, hi: "Type this code in the " + o.title + " app to sign in. It works for 10 minutes.", ignore: "If you didn't ask for this, you can ignore this email." },
+    fr: { subject: shown + " est votre code pour " + o.title, hi: "Tapez ce code dans l'app " + o.title + " pour vous connecter. Il est valable 10 minutes.", ignore: "Si vous n'avez rien demandé, ignorez ce courriel." },
+    es: { subject: shown + " es tu código para " + o.title, hi: "Escribe este código en la app " + o.title + " para entrar. Sirve durante 10 minutos.", ignore: "Si no lo pediste, puedes ignorar este correo." },
+  }[L(o.lang)];
+  const html = '<div style="font-family:-apple-system,Segoe UI,Roboto,sans-serif;max-width:480px;margin:0 auto;padding:24px;color:#0f1a24">'
+    + `<p style="font-size:16px;line-height:1.5">${esc(T.hi)}</p>`
+    + `<p style="margin:28px 0;font:600 30px/1.2 ui-monospace,SFMono-Regular,Menlo,monospace;letter-spacing:4px">${esc(shown)}</p>`
+    + `<p style="font-size:13px;color:#5b6b78">${esc(T.ignore)}</p></div>`;
+  return resend(sec, o.to, T.subject, html, o.title);
+}
+
 export function sendNotice(sec: Secrets, o: { to: string; line: string; fields: Record<string, unknown>; base: string; title: string; lang: string }) {
   const line = String(o.line || "").replace(/[\r\n\t]+/g, " ").trim().slice(0, 160);
   const rows = Object.entries(o.fields || {}).slice(0, 12).map(([k, v]) => `<tr><td style="color:#5b6b78;padding:4px 12px 4px 0">${esc(String(k).slice(0, 40))}</td><td style="padding:4px 0">${esc(String(v).slice(0, 200))}</td></tr>`).join("");

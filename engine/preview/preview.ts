@@ -50,7 +50,8 @@ const manifest = {
   commands: commands.map((c: any) => ({ tag: c.tag ?? c.identifier, schema: Schema.toJsonSchemaDocument(c), rejects: (c.rejects ?? []).map((r: any) => r.identifier ?? r.name), events: (c.events ?? []).map((e: any) => e.identifier ?? e.name) })),
 };
 const handleOf = (email: string, name: string) => { const h = createHash("sha256").update(email).digest(); return `${name} (${String(((h[0] << 8) | h[1]) % 10000).padStart(4, "0")})`; };
-const personOf = (req: http.IncomingMessage) => { const m = /(?:^|;\s*)pv=([^;]+)/.exec(req.headers.cookie ?? ""); if (!m) return null;
+// A native app (iPhone, Mac) sends the same simulated session as a bearer token instead of the cookie.
+const personOf = (req: http.IncomingMessage) => { const m = /(?:^|;\s*)pv=([^;]+)/.exec(req.headers.cookie ?? "") ?? /^Bearer\s+([A-Za-z0-9_-]+)$/.exec(String(req.headers.authorization ?? "")); if (!m) return null;
   try { const s = JSON.parse(Buffer.from(m[1], "base64url").toString()); return { email: s.e, name: s.n, handle: handleOf(s.e, s.n) }; } catch { return null; } };
 const banner = `<div onclick="this.remove()" title="Tap to hide" style="position:fixed;top:calc(env(safe-area-inset-top) + 64px);right:8px;z-index:9999;max-width:min(320px,calc(100vw - 16px));background:#111;color:#fff;font:11.5px/1.35 system-ui;padding:6px 11px;border-radius:12px;opacity:.88;cursor:pointer">Local preview · built on this machine · sign-in simulated (owner: ${OWNER}) · tap to hide</div>
 <script>{const f=window.fetch;window.fetch=async(u,o)=>{const r=await f(u,o);if(String(u).includes("/auth/start")&&r.ok)setTimeout(()=>location.reload(),250);return r}}</script>`;
@@ -105,6 +106,9 @@ async function runOne(tag: string, paying: boolean, person: any, body0: any): Pr
 }
 const server = http.createServer(async (req, res) => {
   const url = new URL(req.url ?? "/", "http://localhost"), p = url.pathname;
+  // Exact's web test runner serves the native app's screens from another local origin.
+  res.setHeader("access-control-allow-origin", "*"); res.setHeader("access-control-allow-headers", "authorization, content-type"); res.setHeader("access-control-allow-methods", "GET, POST, OPTIONS");
+  if (req.method === "OPTIONS") { res.writeHead(204); return res.end(); }
   try {
     if ((p === "/" || p === "/rules") && req.method === "GET") return send(res, 200, html);
     if (p === "/manifest.json") return send(res, 200, manifest);
@@ -140,7 +144,13 @@ const server = http.createServer(async (req, res) => {
       return send(res, 200, { ok: true, roles: ROLES, team: Object.entries(team).map(([email, roles]) => ({ email, roles })) }); }
     if (p === "/auth/start" && req.method === "POST") { const b = await bodyOf(req); const e = String(b.email ?? "").trim().toLowerCase(), n = String(b.name ?? "").trim().slice(0, 40);
       if (!/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(e)) return send(res, 400, { ok: false, error: "bad_email" }); if (!n) return send(res, 400, { ok: false, error: "bad_name" });
+      // A native app gets a code by email on the real server; here sign-in is simulated, so no email goes out.
+      if (b.client === "native") return send(res, 200, { ok: true });
       return send(res, 200, { ok: true }, { "set-cookie": `pv=${Buffer.from(JSON.stringify({ e, n })).toString("base64url")}; Path=/; HttpOnly; SameSite=Lax` }); }
+    // Simulated: any well-formed eight-character code signs the person in.
+    if (p === "/auth/code" && req.method === "POST") { const b = await bodyOf(req); const e = String(b.email ?? "").trim().toLowerCase(), n = String(b.name ?? "").trim().slice(0, 40), c = String(b.code ?? "").replace(/[\s-]+/g, "").toUpperCase();
+      if (!/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(e) || !n || !/^[A-Z2-9]{8}$/.test(c)) return send(res, 400, { ok: false, error: "bad_code" });
+      return send(res, 200, { ok: true, token: Buffer.from(JSON.stringify({ e, n })).toString("base64url") }); }
     if (p === "/auth/out") return send(res, 200, { ok: true }, { "set-cookie": "pv=; Path=/; Max-Age=0" });
     const v = p.match(/^\/api\/view\/([A-Za-z0-9_]+)\/([^/]+)$/);
     if (v) { if (!viewNames.has(v[1])) return send(res, 404, { error: "no such view" });

@@ -11,8 +11,8 @@ import { App } from "../src/App.model.ts";
 import { AppApi } from "./Api.ts";
 import { page, rules, fonts } from "./assets.ts";
 import { shapeOf } from "./shape.ts";
-import { sendSignInLink, sendNotice, stripe, stripeEventFrom, useCloudflareMail, type Secrets } from "./own.ts";
-import { makeAuth, normFieldsOf, normalized, meFieldsOf, mailOf, sendMail, pricesOf, unitsOf, sign, same, ownerCmdsOf, viewAccessOf, viewFor, rolesOf, roleCmdsOf, myRoleFieldsOf, roleGate } from "./auth.ts";
+import { sendSignInLink, sendSignInCode, sendNotice, stripe, stripeEventFrom, useCloudflareMail, type Secrets } from "./own.ts";
+import { makeAuth, normFieldsOf, normalized, meFieldsOf, mailOf, sendMail, pricesOf, unitsOf, sign, same, ownerCmdsOf, viewAccessOf, viewFor, rolesOf, roleCmdsOf, myRoleFieldsOf, roleGate, sessionCookies } from "./auth.ts";
 
 const AppLive = App.layer(Layer.empty).pipe(Layer.provide(DomainCloudflare.layerDurableObjects()));
 
@@ -35,7 +35,8 @@ let origin = "";
 const appTitle = String((rules as any).title ?? "App");
 const authCfg = OWN && (rules as any).auth ? { project: String((rules as any).auth.project ?? "app"), secret: () => sec("CHOONY_APP_SECRET"),
   sendLink: (o: { email: string; name: string; exp: number; token: string; lang: string }) => sendSignInLink(sec, { to: o.email, title: appTitle, lang: o.lang,
-    link: `${origin}/auth/link?e=${encodeURIComponent(o.email)}&n=${encodeURIComponent(o.name)}&x=${o.exp}&t=${o.token}` }) } : (rules as any).auth;
+    link: `${origin}/auth/link?e=${encodeURIComponent(o.email)}&n=${encodeURIComponent(o.name)}&x=${o.exp}&t=${o.token}` }),
+  sendCode: (o: { email: string; name: string; code: string; lang: string }) => sendSignInCode(sec, { to: o.email, code: o.code, title: appTitle, lang: o.lang }) } : (rules as any).auth;
 // Sign-in: on when the screen spec asks for it and the app has a signing secret.
 const auth = makeAuth(authCfg);
 const signIn = !!auth && (rules as any).ui?.signIn === true;
@@ -201,7 +202,7 @@ export default class AppWorker extends Cloudflare.Worker<AppWorker>()(
         // Uploads go to Choony's file store under this app's own key; the page then sends the
         // returned address as the field's value.
         if (url.pathname === "/api/upload" && request.method === "POST" && bucket) {
-          if (signIn && auth && !(yield* Effect.promise(() => auth.person(request.cookies)))) return json({ ok: false, error: "sign_in" }, 401);
+          if (signIn && auth && !(yield* Effect.promise(() => auth.person(sessionCookies(request.cookies, request.headers["authorization"]))))) return json({ ok: false, error: "sign_in" }, 401);
           const type = String(request.headers["content-type"] ?? "").split(";")[0]!.trim().toLowerCase(), ext = UPLOAD_TYPES[type];
           if (!ext) return json({ ok: false, error: "photos (jpg, png, webp, gif) or pdf only" }, 415);
           if (!(yield* within(`up:${new Date().toISOString().slice(0, 13)}`, 500, 3600))) return json({ ok: false, error: "too_many" }, 429);
@@ -221,7 +222,7 @@ export default class AppWorker extends Cloudflare.Worker<AppWorker>()(
         }
         if (url.pathname === "/api/upload" && request.method === "POST") {
           if (!files?.key) return json({ error: "uploads are off" }, 404);
-          if (signIn && auth && !(yield* Effect.promise(() => auth.person(request.cookies)))) return json({ ok: false, error: "sign_in" }, 401);
+          if (signIn && auth && !(yield* Effect.promise(() => auth.person(sessionCookies(request.cookies, request.headers["authorization"]))))) return json({ ok: false, error: "sign_in" }, 401);
           const type = String(request.headers["content-type"] ?? "");
           const body = yield* Effect.orElseSucceed(request.arrayBuffer, () => new ArrayBuffer(0));
           if (!body.byteLength || body.byteLength > 10 * 1024 * 1024) return json({ error: "files up to 10 MB" }, 413);
@@ -231,7 +232,7 @@ export default class AppWorker extends Cloudflare.Worker<AppWorker>()(
         if (url.pathname.startsWith("/auth/")) {
           if (!signIn || !auth) return json({ error: "sign-in is off" }, 404);
           if (url.pathname === "/auth/me") {
-            const p = yield* Effect.promise(() => auth.person(request.cookies));
+            const p = yield* Effect.promise(() => auth.person(sessionCookies(request.cookies, request.headers["authorization"])));
             return json(p ? { signedIn: true, name: p.name, handle: p.handle, owner: isOwner(p), roles: yield* heldBy(p.email) } : { signedIn: false });
           }
           if (url.pathname === "/auth/start" && request.method === "POST") {
@@ -242,8 +243,17 @@ export default class AppWorker extends Cloudflare.Worker<AppWorker>()(
               const e = String(body?.email ?? "").trim().toLowerCase().slice(0, 200), now = Math.floor(Date.now() / 1000);
               if (!(yield* within(`mail:${e}:${Math.floor(now / 600)}`, 4, 600)) || !(yield* within(`mail:app:${Math.floor(now / 3600)}`, 200, 3600))) return json({ ok: false, error: "too_many" }, 429);
             }
-            const r = yield* Effect.promise(() => auth.start(body, lang));
+            // A native app (iPhone, Mac) asks for a code by email instead of a link: it cannot take the link's cookie.
+            const r = yield* Effect.promise(() => body?.client === "native" ? auth.startCode(body, lang) : auth.start(body, lang));
             return json(r, r.ok ? 200 : r.error === "too_many" ? 429 : 400);
+          }
+          if (url.pathname === "/auth/code" && request.method === "POST") {
+            const body: any = yield* Effect.orElseSucceed(request.json, () => ({}));
+            // Guesses are counted where the app has a store (own keys); the code is long enough to need no count elsewhere.
+            const e = String(body?.email ?? "").trim().toLowerCase().slice(0, 200), now = Math.floor(Date.now() / 1000);
+            if (!(yield* within(`code:${e}:${Math.floor(now / 600)}`, 8, 600))) return json({ ok: false, error: "too_many" }, 429);
+            const token = yield* Effect.promise(() => auth.verifyCode(body));
+            return token ? json({ ok: true, token }) : json({ ok: false, error: "bad_code" }, 400);
           }
           if (url.pathname === "/auth/link" && request.method === "GET") {
             const cookie = yield* Effect.promise(() => auth.link(url.searchParams));
@@ -255,7 +265,7 @@ export default class AppWorker extends Cloudflare.Worker<AppWorker>()(
         }
         // The team: only the owner reads or changes who holds which role; nobody can give themselves one.
         if (url.pathname === "/api/team" && teamKv) {
-          const me = signIn && auth ? yield* Effect.promise(() => auth.person(request.cookies)) : null;
+          const me = signIn && auth ? yield* Effect.promise(() => auth.person(sessionCookies(request.cookies, request.headers["authorization"]))) : null;
           if (!me) return json({ ok: false, error: "sign_in" }, 401);
           if (!isOwner(me)) return json({ ok: false, error: "owner_only" }, 403);
           const team = yield* teamOf();
@@ -281,7 +291,7 @@ export default class AppWorker extends Cloudflare.Worker<AppWorker>()(
             const client: any = yield* AppApi.clientInProcess;
             const state = yield* client[v[1]].get(decodeURIComponent(v[2]));
             // Lists marked owner, private or mine are not readable by everyone (and "mine" returns only your rows).
-            const person = signIn && auth ? yield* Effect.promise(() => auth.person(request.cookies)) : null;
+            const person = signIn && auth ? yield* Effect.promise(() => auth.person(sessionCookies(request.cookies, request.headers["authorization"]))) : null;
             const r = viewFor(viewAccess.get(v[1]), state, person, isOwner(person), yield* heldBy(person?.email));
             return r.status === 200 ? json({ ok: true, state: r.state }) : json({ ok: false, error: r.status === 401 ? "sign_in" : "owner_only" }, r.status);
           }).pipe(
@@ -294,7 +304,7 @@ export default class AppWorker extends Cloudflare.Worker<AppWorker>()(
         if (pay && request.method === "POST") {
           const a = (rules as any).auth;
           if (!prices.get(pay[1]) || !byTag.get(pay[1]) || !(OWN ? store : a?.secret)) return json({ error: "this action has no price" }, 404);
-          const person = signIn && auth ? yield* Effect.promise(() => auth.person(request.cookies)) : null;
+          const person = signIn && auth ? yield* Effect.promise(() => auth.person(sessionCookies(request.cookies, request.headers["authorization"]))) : null;
           if (signIn && !person) return json({ ok: false, error: "sign_in" }, 401);
           const body: any = yield* Effect.orElseSucceed(request.json, () => ({}));
           const q = yield* quote(pay[1], body, person);
@@ -325,7 +335,7 @@ export default class AppWorker extends Cloudflare.Worker<AppWorker>()(
         }
         if (url.pathname.startsWith("/api/owner/")) {
           // The owner's back office: orders and refunds (own keys), checked against the owner's email.
-          const person = auth ? yield* Effect.promise(() => auth.person(request.cookies)) : null;
+          const person = auth ? yield* Effect.promise(() => auth.person(sessionCookies(request.cookies, request.headers["authorization"]))) : null;
           if (!isOwner(person)) return json({ ok: false, error: person ? "owner_only" : "sign_in" }, person ? 403 : 401);
           // Hosted on choony.app: the payments live in Choony's backend; ask it, signed with this app's secret.
           const ha = (rules as any).auth;
@@ -364,7 +374,7 @@ export default class AppWorker extends Cloudflare.Worker<AppWorker>()(
           // which items and how many.
           const ha = (rules as any).auth;
           if (OWN ? !store : !(ha?.secret && ha?.relay)) return json({ ok: false, error: "payments_unavailable" }, 404);
-          const person = signIn && auth ? yield* Effect.promise(() => auth.person(request.cookies)) : null;
+          const person = signIn && auth ? yield* Effect.promise(() => auth.person(sessionCookies(request.cookies, request.headers["authorization"]))) : null;
           if (signIn && !person) return json({ ok: false, error: "sign_in" }, 401);
           const body: any = yield* Effect.orElseSucceed(request.json, () => ({}));
           const lines: any[] = Array.isArray(body?.lines) ? body.lines : [];
@@ -476,7 +486,7 @@ export default class AppWorker extends Cloudflare.Worker<AppWorker>()(
           if (!cmd) return json({ error: "no such command" }, 404);
           // With sign-in on, every command needs a signed-in person, and "me" fields are theirs:
           // whatever the page sent for them is replaced, so nobody can act in someone else's name.
-          const person = signIn && auth ? yield* Effect.promise(() => auth.person(request.cookies)) : null;
+          const person = signIn && auth ? yield* Effect.promise(() => auth.person(sessionCookies(request.cookies, request.headers["authorization"]))) : null;
           if (signIn && !person) return json({ ok: false, error: "sign_in" }, 401);
           if (ownerCmds.has(m[1]) && !isOwner(person)) return json({ ok: false, error: "owner_only" }, 403);
           return yield* Effect.gen(function* () {
