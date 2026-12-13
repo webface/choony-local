@@ -402,3 +402,96 @@ export function appLangs(ui: any): string[] {
   }
   return [main, ...(Array.isArray(ui?.langs) ? ui.langs.map(ok).filter((l: string) => l && l !== main) : [])].filter((l, i, a) => a.indexOf(l) === i);
 }
+
+// ---------- Passkeys (WebAuthn Level 2) ----------
+// Registration takes "none" attestation (the key is trusted for what it signs, not for who made it), so
+// only the authenticator data is read. ES256 and RS256 keys. The challenge is a signed one-time value.
+type Cbor = any;
+export function cbor(b: Uint8Array): Cbor {
+  let i = 0;
+  const len = (ai: number) => { if (ai < 24) return ai; let n = 0, k = ai === 24 ? 1 : ai === 25 ? 2 : ai === 26 ? 4 : ai === 27 ? 8 : -1; if (k < 0) throw new Error("cbor: length"); while (k--) n = n * 256 + b[i++]!; return n; };
+  const item = (): Cbor => {
+    if (i >= b.length) throw new Error("cbor: end");
+    const ib = b[i++]!, mt = ib >> 5, ai = ib & 31;
+    if (mt === 7) { if (ai === 20) return false; if (ai === 21) return true; if (ai === 22 || ai === 23) return null; throw new Error("cbor: simple"); }
+    const n = len(ai);
+    if (mt === 0) return n;
+    if (mt === 1) return -1 - n;
+    if (mt === 2) { const v = b.slice(i, i + n); i += n; return v; }
+    if (mt === 3) { const v = new TextDecoder().decode(b.slice(i, i + n)); i += n; return v; }
+    if (mt === 4) { const a = []; for (let k = 0; k < n; k++) a.push(item()); return a; }
+    if (mt === 5) { const m = new Map(); for (let k = 0; k < n; k++) { const key = item(); m.set(key, item()); } return m; }
+    if (mt === 6) return item();
+    throw new Error("cbor: type");
+  };
+  const v = item();
+  return Object.assign(v instanceof Map || typeof v === "object" ? v : { v }, { [Symbol.for("cbor.end")]: i });
+}
+// How many bytes one CBOR item takes (the credential key sits inside the authenticator data, extensions may follow).
+function cborLength(b: Uint8Array) { return (cbor(b) as any)[Symbol.for("cbor.end")] as number; }
+export function authData(b: Uint8Array) {
+  if (b.length < 37) return null;
+  const flags = b[32]!, counter = ((b[33]! << 24) | (b[34]! << 16) | (b[35]! << 8) | b[36]!) >>> 0;
+  const out: { rpIdHash: Uint8Array; up: boolean; uv: boolean; counter: number; credId?: Uint8Array; cose?: Map<number, any> } = { rpIdHash: b.slice(0, 32), up: !!(flags & 1), uv: !!(flags & 4), counter };
+  if (flags & 0x40) {
+    if (b.length < 55) return null;
+    const n = (b[53]! << 8) | b[54]!; out.credId = b.slice(55, 55 + n);
+    const rest = b.slice(55 + n); out.cose = cbor(rest.slice(0, cborLength(rest)));
+  }
+  return out;
+}
+const b64uBytes = (s: string) => unb64url(String(s ?? ""));
+export function coseJwk(cose: Map<number, any> | undefined): { jwk: JsonWebKey; alg: -7 | -257 } | null {
+  if (!(cose instanceof Map)) return null;
+  const kty = cose.get(1), alg = cose.get(3);
+  if (kty === 2 && alg === -7 && cose.get(-1) === 1 && cose.get(-2) instanceof Uint8Array && cose.get(-3) instanceof Uint8Array) return { jwk: { kty: "EC", crv: "P-256", x: b64url(cose.get(-2)), y: b64url(cose.get(-3)), ext: true }, alg: -7 };
+  if (kty === 3 && alg === -257 && cose.get(-1) instanceof Uint8Array && cose.get(-2) instanceof Uint8Array) return { jwk: { kty: "RSA", n: b64url(cose.get(-1)), e: b64url(cose.get(-2)), alg: "RS256", ext: true }, alg: -257 };
+  return null;
+}
+// An ES256 signature arrives DER-encoded; WebCrypto wants the two 32-byte halves.
+export function derToRaw(der: Uint8Array): Uint8Array | null {
+  if (der[0] !== 0x30) return null;
+  let p = 2; const out = new Uint8Array(64);
+  for (let k = 0; k < 2; k++) {
+    if (der[p] !== 0x02) return null;
+    let n = der[p + 1]!, v = der.slice(p + 2, p + 2 + n); p += 2 + n;
+    while (v.length > 32 && v[0] === 0) v = v.slice(1);
+    if (v.length > 32) return null;
+    out.set(v, k * 32 + 32 - v.length);
+  }
+  return out;
+}
+const sha = async (b: Uint8Array | string) => new Uint8Array(await crypto.subtle.digest("SHA-256", (typeof b === "string" ? new TextEncoder().encode(b) : b) as BufferSource));
+const eqBytes = (a: Uint8Array, b: Uint8Array) => a.length === b.length && a.every((x, k) => x === b[k]);
+function clientOk(raw: Uint8Array, want: { type: string; challenge: string; origins: string[] }) {
+  try { const c = JSON.parse(new TextDecoder().decode(raw)); return c.type === want.type && c.challenge === want.challenge && want.origins.includes(c.origin) ? c : null; } catch { return null; }
+}
+export type Passkey = { id: string; jwk: JsonWebKey; alg: -7 | -257; counter: number; email: string; name: string; at: number; label?: string };
+export async function passkeyRegister(resp: any, want: { challenge: string; origins: string[]; rpId: string }): Promise<Omit<Passkey, "email" | "name" | "at"> | null> {
+  try {
+    const cd = b64uBytes(resp?.response?.clientDataJSON); if (!clientOk(cd, { type: "webauthn.create", ...want })) return null;
+    const att = cbor(b64uBytes(resp?.response?.attestationObject)) as Map<string, any>, ad = att instanceof Map ? att.get("authData") : null;
+    const d = ad instanceof Uint8Array ? authData(ad) : null;
+    if (!d || !d.up || !d.credId || !eqBytes(d.rpIdHash, await sha(want.rpId))) return null;
+    const k = coseJwk(d.cose); if (!k) return null;
+    await crypto.subtle.importKey("jwk", k.jwk, k.alg === -7 ? { name: "ECDSA", namedCurve: "P-256" } : { name: "RSASSA-PKCS1-v1_5", hash: "SHA-256" }, false, ["verify"]);
+    const id = b64url(d.credId); if (id !== String(resp?.id ?? id)) return null;
+    return { id, jwk: k.jwk, alg: k.alg, counter: d.counter };
+  } catch { return null; }
+}
+export async function passkeyAssert(resp: any, key: Pick<Passkey, "jwk" | "alg" | "counter">, want: { challenge: string; origins: string[]; rpId: string }): Promise<{ counter: number } | null> {
+  try {
+    const cd = b64uBytes(resp?.response?.clientDataJSON); if (!clientOk(cd, { type: "webauthn.get", ...want })) return null;
+    const ad = b64uBytes(resp?.response?.authenticatorData), d = authData(ad);
+    if (!d || !d.up || !eqBytes(d.rpIdHash, await sha(want.rpId))) return null;
+    // A counter that does not move forward (when the key keeps one) is a cloned key.
+    if ((d.counter || key.counter) && d.counter <= key.counter) return null;
+    const data = new Uint8Array([...ad, ...(await sha(cd))]), sig = b64uBytes(resp?.response?.signature);
+    const ck = await crypto.subtle.importKey("jwk", key.jwk, key.alg === -7 ? { name: "ECDSA", namedCurve: "P-256" } : { name: "RSASSA-PKCS1-v1_5", hash: "SHA-256" }, false, ["verify"]);
+    const ok = key.alg === -7 ? await (async () => { const raw = derToRaw(sig); return !!raw && crypto.subtle.verify({ name: "ECDSA", hash: "SHA-256" }, ck, raw as BufferSource, data as BufferSource); })() : await crypto.subtle.verify("RSASSA-PKCS1-v1_5", ck, sig as BufferSource, data as BufferSource);
+    return ok ? { counter: d.counter } : null;
+  } catch { return null; }
+}
+// The user handle given to the authenticator: not the email itself (the browser may show it to other sites' code).
+export const b64urlText = (s: string) => b64url(new TextEncoder().encode(s));
+export const passkeyUser = async (email: string) => b64url((await sha(`choony-user|${email.toLowerCase()}`)).slice(0, 16));

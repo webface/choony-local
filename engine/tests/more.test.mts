@@ -114,3 +114,46 @@ await t("the app's language", () => {
   assert.deepEqual(M.appLangs({}), ["en"]);
 });
 console.log(`${n} passed (with language)`);
+await t("passkeys: register and sign in (ES256 and RS256), wrong origin, replay, other site", async () => {
+  const enc = (x: any): number[] => {
+    const head = (mt: number, n: number) => n < 24 ? [mt << 5 | n] : n < 256 ? [mt << 5 | 24, n] : [mt << 5 | 25, n >> 8, n & 255];
+    if (typeof x === "number") return x >= 0 ? head(0, x) : head(1, -1 - x);
+    if (typeof x === "string") { const b = [...new TextEncoder().encode(x)]; return [...head(3, b.length), ...b]; }
+    if (x instanceof Uint8Array) return [...head(2, x.length), ...x];
+    if (x instanceof Map) return [...head(5, x.size), ...[...x].flatMap(([k, v]) => [...enc(k), ...enc(v)])];
+    throw new Error("enc");
+  };
+  const b64u = (b: Uint8Array) => Buffer.from(b).toString("base64url");
+  const sha = async (s: string | Uint8Array) => new Uint8Array(await crypto.subtle.digest("SHA-256", typeof s === "string" ? new TextEncoder().encode(s) : s));
+  const toDer = (raw: Uint8Array) => { const part = (v: Uint8Array) => { let i = 0; while (i < 31 && v[i] === 0) i++; let w = [...v.slice(i)]; if (w[0]! & 0x80) w = [0, ...w]; return [2, w.length, ...w]; }; const body = [...part(raw.slice(0, 32)), ...part(raw.slice(32))]; return new Uint8Array([0x30, body.length, ...body]); };
+  const rpId = "kiln.choony.app", origin = "https://kiln.choony.app", challenge = "CH1";
+  for (const kind of ["ec", "rsa"] as const) {
+    const kp: any = await crypto.subtle.generateKey(kind === "ec" ? { name: "ECDSA", namedCurve: "P-256" } : { name: "RSASSA-PKCS1-v1_5", modulusLength: 2048, publicExponent: new Uint8Array([1, 0, 1]), hash: "SHA-256" }, true, ["sign", "verify"]);
+    const jwk: any = await crypto.subtle.exportKey("jwk", kp.publicKey), B = (s: string) => new Uint8Array(Buffer.from(s, "base64url"));
+    const cose = kind === "ec" ? new Map<number, any>([[1, 2], [3, -7], [-1, 1], [-2, B(jwk.x)], [-3, B(jwk.y)]]) : new Map<number, any>([[1, 3], [3, -257], [-1, B(jwk.n)], [-2, B(jwk.e)]]);
+    const credId = crypto.getRandomValues(new Uint8Array(20)), rpHash = await sha(rpId);
+    const authReg = new Uint8Array([...rpHash, 0x45, 0, 0, 0, 0, ...new Uint8Array(16), 0, credId.length, ...credId, ...enc(cose)]);
+    const cdReg = new TextEncoder().encode(JSON.stringify({ type: "webauthn.create", challenge, origin }));
+    const att = new Uint8Array(enc(new Map<string, any>([["fmt", "none"], ["attStmt", new Map()], ["authData", authReg]])));
+    const reg = { id: b64u(credId), response: { clientDataJSON: b64u(cdReg), attestationObject: b64u(att) } };
+    const key = await M.passkeyRegister(reg, { challenge, origins: [origin], rpId });
+    assert.ok(key && key.id === b64u(credId), kind + " registers");
+    assert.equal(await M.passkeyRegister(reg, { challenge: "OTHER", origins: [origin], rpId }), null);
+    assert.equal(await M.passkeyRegister(reg, { challenge, origins: ["https://evil.example"], rpId }), null);
+    assert.equal(await M.passkeyRegister(reg, { challenge, origins: [origin], rpId: "other.choony.app" }), null);
+    const assertion = async (counter: number, ch = "CH2", o = origin) => {
+      const ad = new Uint8Array([...rpHash, 0x05, 0, 0, 0, counter]), cd = new TextEncoder().encode(JSON.stringify({ type: "webauthn.get", challenge: ch, origin: o }));
+      const data = new Uint8Array([...ad, ...(await sha(cd))]);
+      const sig = new Uint8Array(await crypto.subtle.sign(kind === "ec" ? { name: "ECDSA", hash: "SHA-256" } : "RSASSA-PKCS1-v1_5", kp.privateKey, data));
+      return { id: key!.id, response: { clientDataJSON: b64u(cd), authenticatorData: b64u(ad), signature: b64u(kind === "ec" ? toDer(sig) : sig) } };
+    };
+    const ok = await M.passkeyAssert(await assertion(1), key!, { challenge: "CH2", origins: [origin], rpId });
+    assert.deepEqual(ok, { counter: 1 }, kind + " signs in");
+    assert.equal(await M.passkeyAssert(await assertion(1), { ...key!, counter: 1 }, { challenge: "CH2", origins: [origin], rpId }), null, "counter must move");
+    assert.equal(await M.passkeyAssert(await assertion(2, "CH2", "https://evil.example"), key!, { challenge: "CH2", origins: [origin], rpId }), null);
+    const tampered = await assertion(3); tampered.response.authenticatorData = b64u(new Uint8Array([...rpHash, 0x05, 0, 0, 0, 9]));
+    assert.equal(await M.passkeyAssert(tampered, key!, { challenge: "CH2", origins: [origin], rpId }), null, "tampered data");
+  }
+  assert.notEqual(await M.passkeyUser("a@x.co"), await M.passkeyUser("b@x.co"));
+});
+console.log(`${n} passed (with passkeys)`);

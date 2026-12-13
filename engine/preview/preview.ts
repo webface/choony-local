@@ -320,6 +320,36 @@ const server = http.createServer(async (req, res) => {
     if (p === "/auth/apple" && req.method === "POST") { const b: any = await bodyOf(req); const m = /^preview:([^@\s]+@[^@\s]+\.[^@\s]+)$/.exec(String(b.token ?? ""));
       if (!m) return send(res, 400, { ok: false, error: "not_verified" }); const e = m[1]!.toLowerCase(); if (!mayEnter(e)) return send(res, 403, { ok: false, error: "not_invited" });
       return send(res, 200, { ok: true, token: tokenOf(e, String(b.name ?? "").trim().slice(0, 40) || e.split("@")[0]!) }); }
+    // Passkeys, checked for real (WebAuthn) as on the cloud server; the address is this preview's host.
+    if (p.startsWith("/auth/passkey/") && req.method === "POST") { const b: any = await bodyOf(req);
+      const host = String(req.headers.host ?? "localhost"), rpId = host.replace(/:\d+$/, ""), origins = [`http://${host}`, `https://${host}`];
+      const spent = (c: string) => { if (!c || !kv[`pkc:${c}`]) return false; delete kv[`pkc:${c}`]; return true; };
+      const challenge = () => { const c = randomUUID(); kv[`pkc:${c}`] = 1; kvSave(); return c; };
+      if (p === "/auth/passkey/options") return send(res, 200, { ok: true, challenge: challenge(), rpId });
+      if (p === "/auth/passkey/login") { const id = String(b?.credential?.id ?? ""), key = kv[`pk:${id}`];
+        if (!key) return send(res, 400, { ok: false, error: "unknown_passkey" });
+        if (!spent(String(b?.challenge ?? ""))) return send(res, 400, { ok: false, error: "expired" });
+        const r = await More.passkeyAssert(b.credential, key, { challenge: More.b64urlText(String(b.challenge)), origins, rpId });
+        if (!r) return send(res, 400, { ok: false, error: "not_verified" });
+        kv[`pk:${id}`] = { ...key, counter: r.counter, used: clock() }; kvSave();
+        if (!mayEnter(key.email)) return send(res, 403, { ok: false, error: "not_invited" });
+        const token = tokenOf(key.email, key.name, true);
+        return send(res, 200, { ok: true, ...(b?.client === "native" ? { token } : {}) }, { "set-cookie": `pv=${token}; Path=/; HttpOnly; SameSite=Lax` }); }
+      const raw: any = personOf(req);
+      if (!raw || (kv[`2fa:${raw.email}`]?.on && !raw.twoStep)) return send(res, 401, { ok: false, error: "sign_in" });
+      const email = String(raw.email).toLowerCase(), mine: string[] = kv[`pks:${email}`] ?? [];
+      if (p === "/auth/passkey/new") return send(res, 200, { ok: true, challenge: challenge(), rp: { id: rpId, name: brandName }, user: { id: await More.passkeyUser(email), name: email, displayName: String(raw.name || email) }, exclude: mine });
+      if (p === "/auth/passkey/add") { if (mine.length >= 10) return send(res, 400, { ok: false, error: "too_many" });
+        if (!spent(String(b?.challenge ?? ""))) return send(res, 400, { ok: false, error: "expired" });
+        const k = await More.passkeyRegister(b?.credential, { challenge: More.b64urlText(String(b.challenge)), origins, rpId });
+        if (!k) return send(res, 400, { ok: false, error: "not_verified" });
+        if (kv[`pk:${k.id}`]) return send(res, 400, { ok: false, error: "already_added" });
+        kv[`pk:${k.id}`] = { ...k, email, name: String(raw.name ?? ""), at: clock(), label: String(b?.label ?? "").slice(0, 60) }; kv[`pks:${email}`] = [...mine, k.id]; kvSave();
+        return send(res, 200, { ok: true, count: mine.length + 1 }); }
+      if (p === "/auth/passkey/list") return send(res, 200, { ok: true, passkeys: mine.map((id) => kv[`pk:${id}`]).filter(Boolean).map((k: any) => ({ id: k.id, at: k.at, used: k.used ?? null, label: k.label || "" })) });
+      if (p === "/auth/passkey/remove") { const id = String(b?.id ?? ""); if (!mine.includes(id)) return send(res, 404, { ok: false, error: "not_yours" });
+        delete kv[`pk:${id}`]; kv[`pks:${email}`] = mine.filter((x) => x !== id); kvSave(); return send(res, 200, { ok: true }); }
+      return send(res, 404, { ok: false, error: "no such route" }); }
     // Two-step sign-in with an authenticator app: real six-digit codes (RFC 6238), as on the cloud server.
     if (p.startsWith("/auth/2fa/") && req.method === "POST") { const b: any = await bodyOf(req); const raw: any = personOf(req);
       if (!raw) return send(res, 401, { ok: false, error: "sign_in" });

@@ -544,6 +544,55 @@ export default class AppWorker extends Cloudflare.Worker<AppWorker>()(
             const token = yield* Effect.promise(() => auth.issue(id.email, String(b?.name ?? "")));
             return json({ ok: true, token });
           }
+          // Passkeys: Face ID, Touch ID, a phone or a security key instead of an emailed link. A passkey is
+          // tied to this address (its host), counts as both steps, and still meets invite-only.
+          if (url.pathname.startsWith("/auth/passkey/") && request.method === "POST") {
+            if (!store) return json({ ok: false, error: "unavailable" }, 404);
+            const b: any = yield* Effect.orElseSucceed(request.json, () => ({}));
+            const rpId = url.hostname, origins = [url.origin];
+            const spent = (c: string) => Effect.gen(function* () { if (!c || !(yield* Effect.promise(() => More.nonceOk(auth.mac, c))) || (yield* kvGet(`nonce:${c}`))) return false; yield* kvPut(`nonce:${c}`, 1, 900); return true; });
+            if (url.pathname === "/auth/passkey/options") return json({ ok: true, challenge: yield* Effect.promise(() => More.makeNonce(auth.mac)), rpId });
+            if (url.pathname === "/auth/passkey/login") {
+              const id = String(b?.credential?.id ?? ""), key: any = /^[\w-]{8,400}$/.test(id) ? yield* kvGet(`pk:${id}`) : null;
+              if (!key) return json({ ok: false, error: "unknown_passkey" }, 400);
+              if (!(yield* spent(String(b?.challenge ?? "")))) return json({ ok: false, error: "expired" }, 400);
+              const r = yield* Effect.promise(() => More.passkeyAssert(b.credential, key, { challenge: More.b64urlText(String(b.challenge)), origins, rpId }));
+              if (!r) return json({ ok: false, error: "not_verified" }, 400);
+              yield* kvPut(`pk:${id}`, { ...key, counter: r.counter, used: Date.now() }, 3650 * 86400);
+              if (!(yield* mayEnter(key.email))) return json({ ok: false, error: "not_invited" }, 403);
+              const token = yield* Effect.promise(() => auth.issue(key.email, key.name, true));
+              return HttpServerResponse.jsonUnsafe({ ok: true, ...(b?.client === "native" ? { token } : {}) }, { headers: { "set-cookie": auth.cookieFor(token) } });
+            }
+            // Adding, listing and removing one's passkeys needs the whole sign-in (both steps when two-step is on).
+            const raw: any = yield* rawPerson(request);
+            if (!raw || ((yield* twoStepOf(raw.email)) && !raw.twoStep)) return json({ ok: false, error: "sign_in" }, 401);
+            const email = String(raw.email).toLowerCase(), mine: string[] = (yield* kvGet(`pks:${email}`)) ?? [];
+            if (url.pathname === "/auth/passkey/new") {
+              return json({ ok: true, challenge: yield* Effect.promise(() => More.makeNonce(auth.mac)), rp: { id: rpId, name: brandName },
+                user: { id: yield* Effect.promise(() => More.passkeyUser(email)), name: email, displayName: String(raw.name || email) }, exclude: mine });
+            }
+            if (url.pathname === "/auth/passkey/add") {
+              if (mine.length >= 10) return json({ ok: false, error: "too_many" }, 400);
+              if (!(yield* spent(String(b?.challenge ?? "")))) return json({ ok: false, error: "expired" }, 400);
+              const k = yield* Effect.promise(() => More.passkeyRegister(b?.credential, { challenge: More.b64urlText(String(b.challenge)), origins, rpId }));
+              if (!k) return json({ ok: false, error: "not_verified" }, 400);
+              if (yield* kvGet(`pk:${k.id}`)) return json({ ok: false, error: "already_added" }, 400);
+              yield* kvPut(`pk:${k.id}`, { ...k, email, name: String(raw.name ?? ""), at: Date.now(), label: String(b?.label ?? "").slice(0, 60) }, 3650 * 86400);
+              yield* kvPut(`pks:${email}`, [...mine, k.id], 3650 * 86400);
+              return json({ ok: true, count: mine.length + 1 });
+            }
+            if (url.pathname === "/auth/passkey/list") {
+              const keys = (yield* Effect.all(mine.map((id) => kvGet(`pk:${id}`)))).filter(Boolean);
+              return json({ ok: true, passkeys: keys.map((k: any) => ({ id: k.id, at: k.at, used: k.used ?? null, label: k.label || "" })) });
+            }
+            if (url.pathname === "/auth/passkey/remove") {
+              const id = String(b?.id ?? ""); if (!mine.includes(id)) return json({ ok: false, error: "not_yours" }, 404);
+              yield* Effect.asVoid(Effect.orElseSucceed(store.delete(`pk:${id}`) as any, () => undefined));
+              yield* kvPut(`pks:${email}`, mine.filter((x) => x !== id), 3650 * 86400);
+              return json({ ok: true });
+            }
+            return json({ ok: false, error: "no such route" }, 404);
+          }
           // Two-step sign-in: an authenticator app's six-digit code after the email.
           if (url.pathname.startsWith("/auth/2fa/") && request.method === "POST") {
             if (!store) return json({ ok: false, error: "unavailable" }, 404);
