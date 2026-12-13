@@ -52,6 +52,19 @@ export function uiCheck(spec, shape) {
         if (o.file !== true) p.push(`${where}: "file" can only be true`);
         else if (field && field.type !== "string") p.push(`${where}: ${c.tag}.${k} is a file field but is not text (it stores the file's address)`);
       }
+      // A seat map: a text field, a map with rows and seats per row, and a list that holds the seats taken.
+      if (o?.seatMap !== undefined) {
+        const m = o.seatMap, [vn, ln, col] = String(m?.from ?? "").split(".");
+        if (field && field.type !== "string") p.push(`${where}: ${c.tag}.${k} has a seat map but is not text (a seat is "C7")`);
+        if (!(Array.isArray(m?.rows) ? m.rows.length : Number(m?.rows) >= 1) || !(Number(m?.per) >= 1 && Number(m?.per) <= 60)) p.push(`${where}: "seatMap" needs "rows" (a number up to 24, or the row names) and "per" (seats per row, 1 to 60)`);
+        const lv = view(vn), cols = lv?.state?.lists?.[ln];
+        if (!lv || !cols) p.push(`${where}: "seatMap.from" must be "<View>.<list>.<seat column>" of a view that lists the seats taken (got "${m?.from ?? ""}")`);
+        else {
+          if (!cols.some((f) => f.name === col)) p.push(`${where}: ${vn}.${ln} has no column "${col}" for the seat`);
+          for (const [lc, fld] of Object.entries(m?.match ?? {})) { if (!cols.some((f) => f.name === lc)) p.push(`${where}: ${vn}.${ln} has no column "${lc}" (seatMap.match)`); if (!c.fields.some((f) => f.name === fld)) p.push(`${where}: ${c.tag} has no field "${fld}" (seatMap.match)`); }
+          if (!Object.keys(m?.match ?? {}).length) p.push(`${where}: "seatMap.match" must say which show the seats belong to, for example {"showId": "showId"}`);
+        }
+      }
       if (o?.normalize !== undefined) {
         if (o.normalize !== true) p.push(`${where}: "normalize" can only be true`);
         else if (field && field.type !== "string") p.push(`${where}: ${c.tag}.${k} is marked "normalize" but is not text`);
