@@ -17,7 +17,9 @@ const T: Record<Lang, Record<string, string>> = {
     badEmail: 'Enter a valid email.', badName: 'Enter your name.', badCode: 'That code is not right, or it has expired.', mailFailed: 'The email could not be sent. Try again.',
     fileWeb: 'Add files on the web version of this app.', testPaid: 'Test payment taken', pay: 'Pay', more: 'more', perDay: '/ day', photoHint: 'A photo, up to 10 MB.', tooBig: 'That file is over 10 MB.', jpegOnly: 'Choose a JPEG or PNG photo (HEIC photos are not accepted here).', uploadFailed: 'The file could not be uploaded. Try again.',
     repeatWeeks: 'How many weeks', repeatDays: 'How many days', made: '{n} added.', code: 'Discount code (optional)', codeUnknown: 'That discount code is not valid.', codeExpired: 'That discount code has expired.', codeUsedUp: 'That discount code has been used up.', codeMember: 'Discount codes don’t apply to memberships.', freeWithCode: 'Free with your code: nothing to pay.',
-    notInvited: 'This app is by invitation. Ask the person who runs it to invite your email.', twoStep: 'Two-step sign-in is on: type the six-digit code from your authenticator app in the code box, then sign in again.', badTwoStep: 'That six-digit code is not right. Codes change every 30 seconds.', staffTwoStep: 'Turn on two-step sign-in (Manage on the web, then your account) to do this.', perMonth: '/ month', perYear: '/ year' },
+    notInvited: 'This app is by invitation. Ask the person who runs it to invite your email.', twoStep: 'Two-step sign-in is on: type the six-digit code from your authenticator app in the code box, then sign in again.', badTwoStep: 'That six-digit code is not right. Codes change every 30 seconds.', staffTwoStep: 'Turn on two-step sign-in (Manage on the web, then your account) to do this.', perMonth: '/ month', perYear: '/ year',
+    myTickets: 'My tickets', showAtDoor: 'Show the code at the door.', noTickets: 'No tickets yet. Book something and your ticket appears here.', showTicket: 'Show ticket', addCal: 'Add to calendar', checkedIn: 'Checked in', places: 'places',
+    door: 'Check-in', ticketCode: 'Ticket code', admit: 'Check in', admittedAs: 'Checked in: {who}', alreadyIn: 'Already checked in', notTicket: 'That is not a valid ticket.', noShow: 'Did not come', inCount: '{n} of {m} in', cancelledSignIn: 'Sign-in was cancelled.', tryAgain: 'Try again.' },
   fr: { yes: 'Oui', no: 'Non', empty: 'Rien pour l’instant.', needSignIn: 'Connectez-vous pour voir ceci.', loading: 'Chargement…', as: 'En tant que', acting: 'En tant que',
     choose: 'Choisir…', noneYet: 'Rien à choisir pour l’instant', fill: 'Remplissez', payNote: 'Vous payez sur une page Stripe sécurisée. Si l’app ne peut pas le faire, vous êtes remboursé.',
     done: 'C’est fait.', refused: 'Impossible.', roleOnly: 'Votre rôle ne le permet pas. La personne qui gère cette app peut vous donner un rôle.',
@@ -26,7 +28,9 @@ const T: Record<Lang, Record<string, string>> = {
     badEmail: 'Entrez un courriel valide.', badName: 'Entrez votre nom.', badCode: 'Ce code n’est pas bon, ou il a expiré.', mailFailed: 'Le courriel n’a pas pu partir. Réessayez.',
     fileWeb: 'Ajoutez les fichiers sur la version web de cette app.', testPaid: 'Paiement test reçu', pay: 'Payer', more: 'de plus', perDay: '/ jour', photoHint: 'Une photo, 10 Mo au plus.', tooBig: 'Ce fichier dépasse 10 Mo.', jpegOnly: 'Choisissez une photo JPEG ou PNG (les photos HEIC ne sont pas acceptées ici).', uploadFailed: 'Le fichier n’a pas pu être envoyé. Réessayez.',
     repeatWeeks: 'Combien de semaines', repeatDays: 'Combien de jours', made: '{n} ajoutés.', code: 'Code promo (facultatif)', codeUnknown: 'Ce code promo n’est pas valide.', codeExpired: 'Ce code promo a expiré.', codeUsedUp: 'Ce code promo a déjà été utilisé.', codeMember: 'Les codes promo ne s’appliquent pas aux abonnements.', freeWithCode: 'Gratuit avec votre code : rien à payer.',
-    notInvited: 'Cette app est sur invitation. Demandez à la personne qui la gère d’inviter votre courriel.', twoStep: 'La connexion en deux étapes est activée : tapez le code à six chiffres de votre application d’authentification dans la case du code, puis connectez-vous à nouveau.', badTwoStep: 'Ce code à six chiffres n’est pas bon. Les codes changent toutes les 30 secondes.', staffTwoStep: 'Activez la connexion en deux étapes (Gérer sur le web, puis votre compte) pour faire cela.', perMonth: '/ mois', perYear: '/ an' },
+    notInvited: 'Cette app est sur invitation. Demandez à la personne qui la gère d’inviter votre courriel.', twoStep: 'La connexion en deux étapes est activée : tapez le code à six chiffres de votre application d’authentification dans la case du code, puis connectez-vous à nouveau.', badTwoStep: 'Ce code à six chiffres n’est pas bon. Les codes changent toutes les 30 secondes.', staffTwoStep: 'Activez la connexion en deux étapes (Gérer sur le web, puis votre compte) pour faire cela.', perMonth: '/ mois', perYear: '/ an',
+    myTickets: 'Mes billets', showAtDoor: 'Montrez le code à l’entrée.', noTickets: 'Pas encore de billet. Réservez et votre billet apparaîtra ici.', showTicket: 'Voir le billet', addCal: 'Ajouter au calendrier', checkedIn: 'Entré', places: 'places',
+    door: 'Entrée', ticketCode: 'Code du billet', admit: 'Faire entrer', admittedAs: 'Entré : {who}', alreadyIn: 'Déjà entré', notTicket: 'Ce billet n’est pas valide.', noShow: 'Absent', inCount: '{n} sur {m} entrés', cancelledSignIn: 'Connexion annulée.', tryAgain: 'Réessayez.' },
   es: { yes: 'Sí', no: 'No', empty: 'Nada por ahora.', needSignIn: 'Entra para ver esto.', loading: 'Cargando…', as: 'Como', acting: 'Actuando como',
     choose: 'Elegir…', noneYet: 'Nada que elegir todavía', fill: 'Rellena', payNote: 'Pagas en una página segura de Stripe. Si la app no puede hacerlo, se te devuelve el dinero.',
     done: 'Hecho.', refused: 'No se puede hacer.', roleOnly: 'Tu rol no lo permite. Quien lleva esta app puede darte un rol.',
@@ -35,7 +39,9 @@ const T: Record<Lang, Record<string, string>> = {
     badEmail: 'Escribe un correo válido.', badName: 'Escribe tu nombre.', badCode: 'Ese código no es correcto, o caducó.', mailFailed: 'No se pudo enviar el correo. Vuelve a intentarlo.',
     fileWeb: 'Añade archivos en la versión web de esta app.', testPaid: 'Pago de prueba recibido', pay: 'Pagar', more: 'más', perDay: '/ día', photoHint: 'Una foto, hasta 10 MB.', tooBig: 'Ese archivo pasa de 10 MB.', jpegOnly: 'Elige una foto JPEG o PNG (aquí no se aceptan fotos HEIC).', uploadFailed: 'No se pudo subir el archivo. Vuelve a intentarlo.',
     repeatWeeks: 'Cuántas semanas', repeatDays: 'Cuántos días', made: '{n} añadidos.', code: 'Código de descuento (opcional)', codeUnknown: 'Ese código de descuento no es válido.', codeExpired: 'Ese código de descuento caducó.', codeUsedUp: 'Ese código de descuento ya se usó.', codeMember: 'Los códigos no se aplican a las membresías.', freeWithCode: 'Gratis con tu código: nada que pagar.',
-    notInvited: 'Esta app es por invitación. Pide a quien la gestiona que invite tu correo.', twoStep: 'El acceso en dos pasos está activado: escribe el código de seis dígitos de tu app de autenticación en la casilla del código y vuelve a entrar.', badTwoStep: 'Ese código de seis dígitos no es correcto. Los códigos cambian cada 30 segundos.', staffTwoStep: 'Activa el acceso en dos pasos (Gestionar en la web y luego tu cuenta) para hacer esto.', perMonth: '/ mes', perYear: '/ año' },
+    notInvited: 'Esta app es por invitación. Pide a quien la gestiona que invite tu correo.', twoStep: 'El acceso en dos pasos está activado: escribe el código de seis dígitos de tu app de autenticación en la casilla del código y vuelve a entrar.', badTwoStep: 'Ese código de seis dígitos no es correcto. Los códigos cambian cada 30 segundos.', staffTwoStep: 'Activa el acceso en dos pasos (Gestionar en la web y luego tu cuenta) para hacer esto.', perMonth: '/ mes', perYear: '/ año',
+    myTickets: 'Mis entradas', showAtDoor: 'Muestra el código en la entrada.', noTickets: 'Aún no tienes entradas. Reserva algo y tu entrada aparecerá aquí.', showTicket: 'Ver la entrada', addCal: 'Añadir al calendario', checkedIn: 'Dentro', places: 'plazas',
+    door: 'Entrada', ticketCode: 'Código de la entrada', admit: 'Dejar pasar', admittedAs: 'Dentro: {who}', alreadyIn: 'Ya entró', notTicket: 'Esa entrada no es válida.', noShow: 'No vino', inCount: '{n} de {m} dentro', cancelledSignIn: 'Se canceló el acceso.', tryAgain: 'Inténtalo de nuevo.' },
 };
 
 // A screen's tab route and path, exactly as engine/exact/translate.mjs writes them into app.contract.
@@ -50,7 +56,11 @@ declare const exactHost: undefined | (() => string);
 // The App Store side of in-app purchases, passed in by app.ts only for apps that sell any (@exact/purchases).
 type Purchases = { unfinishedPurchases: () => Promise<Any[]>; consume: (o: { purchaseToken: string }) => Promise<unknown> };
 
-export function makeAnswer(API: string, purchases?: Purchases) {
+// Sign in with Apple and Google in the native app (only for apps Choony offers them to): passed in by app.ts.
+type Siw = { credentials: Any; bundleId: string; openAuthSession: (url: string, o: Any) => Promise<string>; authCallback: () => string };
+export function makeAnswer(API: string, purchases?: Purchases, siw?: Siw) {
+  // Apple's sheet must open at the press with nothing awaited before it: its one-time value is fetched beforehand.
+  let readyNonce: string | null = null;
   let M: Any = null; // the manifest, fetched once per launch
   let lang: Lang = 'en';
   let t = T.en;
@@ -192,6 +202,7 @@ export function makeAnswer(API: string, purchases?: Purchases) {
     lang = (['en', 'fr', 'es'].includes(wanted) ? wanted : 'en') as Lang; t = T[lang];
     if (!M) { const m = await get(store, '/manifest.json'); if (m.status !== 200) throw new Error('The app could not be loaded.'); M = m.body; }
     ME = { signedIn: false };
+    if (siw && M.signIn && !store.get('session') && (M.signInWith || []).includes('apple') && !readyNonce) await prepareNonce(store);
     if (M.signIn && store.get('session')) {
       const me = await get(store, '/auth/me');
       if (me.status === 200 && me.body.signedIn) ME = me.body; else if (me.status === 200) store.forget('session');
@@ -240,6 +251,32 @@ export function makeAnswer(API: string, purchases?: Purchases) {
       const needsSignIn = !!M.signIn && !ME?.signedIn && sections.some((x: Any) => x.visible && (x.needSignIn || x.forms.some((f: Any) => f.needSignIn) || x.rows.some((r: Any) => r.actions.length > 0)));
       return { id: sc.id, route: routeOf(sc.id), title: sc.title || words(sc.id), icon: `symbol:${ICONS[sc.icon] || 'list'}`, visible: main.length === 0 || main.some((x: Any) => x.visible), needsSignIn, sections };
     });
+    // Tickets (the app's "tickets"): the person's own, with their QR code, and the door for the owner and staff.
+    if (M.tickets && M.signIn) {
+      const section = (key: string, extra: Any) => ({ key, type: 'list', layout: 'cards', title: '', text: '', headline: '', kicker: '', ctaLabel: '', ctaScreen: '', image: '', empty: t.empty, needSignIn: false, visible: true, rows: [] as Any[], groups: [] as Any[], stat: '', forms: [] as Any[], ...extra });
+      const row = (key: string, x: Any) => ({ key, title: '', subtitle: '', image: '', initial: '', meter: -1, chips: [] as Any[], cells: [] as Any[], group: '', day: '', amount: '', amountSign: '', actions: [] as Any[], ...x });
+      const button = (key: string, label: string, form: Any) => { FORMS.set(key, form); return { key, label, sheet: false, href: `${pathOf(key.startsWith('__door') ? '__door' : '__tickets', false)}/do/${key}`, forms: [{ key, command: form.command, title: label, text: '', submit: label, done: '', paid: false, needSignIn: false, note: '', asLine: '', blocked: '', fields: [] }] }; };
+      const mine = ME?.signedIn ? await get(store, '/api/tickets') : { status: 401, body: {} };
+      const tix: Any[] = mine.status === 200 && mine.body.ok ? mine.body.tickets : [];
+      screens.push({ id: '__tickets', route: routeOf('__tickets'), title: t.myTickets, icon: 'symbol:star', visible: !!ME?.signedIn, needsSignIn: !ME?.signedIn, sections: [section('__tickets.s0', {
+        title: t.myTickets, text: tix.length ? t.showAtDoor : '', empty: t.noTickets, needSignIn: !ME?.signedIn,
+        rows: tix.map((x, i) => row(`__tickets.s0.r${i}`, { title: x.title, subtitle: x.at ? stamp(x.at) : '', image: `${API}/api/ticket/${x.code}.png`,
+          chips: [{ text: x.code, tone: '' }, ...(x.count > 1 ? [{ text: `${x.count} ${t.places}`, tone: '' }] : []), ...(x.admitted ? [{ text: t.checkedIn, tone: 'good' }] : [])],
+          actions: [button(`__tickets.s0.r${i}.a0`, t.showTicket, { command: '__open', url: `${API}/t/${x.code}` }), ...(x.at ? [button(`__tickets.s0.r${i}.a1`, t.addCal, { command: '__open', url: `${API}/api/ticket/${x.code}.ics` })] : [])] })),
+      })] });
+      const staff = !!ME?.owner || roleList(M.tickets.checkin).some((r) => (ME?.roles || []).includes(r));
+      const all = staff ? await get(store, '/api/checkins') : { status: 403, body: {} };
+      const list: Any[] = all.status === 200 && all.body.ok ? all.body.tickets : [];
+      FORMS.set('__door.s0', { command: '__checkin', fields: [{ name: 'code', type: 'string' }], spec: { code: { label: t.ticketCode } }, prefill: {}, dayFields: [], done: '' });
+      const now = Date.now();
+      screens.push({ id: '__door', route: routeOf('__door'), title: t.door, icon: 'symbol:lock', visible: staff, needsSignIn: false, sections: [
+        { ...section('__door.s0', { type: 'form', title: t.door }), forms: [{ key: '__door.s0', command: '__checkin', title: t.door, text: '', submit: t.admit, done: '', paid: false, needSignIn: false, note: '', asLine: '', blocked: '',
+          fields: [{ key: '__door.s0/code', name: 'code', label: t.ticketCode, hint: '', placeholder: 'ABCDE FGHJK', required: true, options: [], kind: 'text' }] }] },
+        section('__door.s1', { title: t.door, layout: 'table', rows: list.map((x, i) => row(`__door.s1.r${i}`, { title: `${x.who}${x.count > 1 ? ` · ${x.count}` : ''}`, subtitle: `${x.title}${x.at ? ` · ${stamp(x.at)}` : ''}`,
+          chips: x.admitted ? [{ text: t.checkedIn, tone: 'good' }] : x.at && x.at + 3600000 < now ? [{ text: t.noShow, tone: 'bad' }] : [],
+          actions: x.admitted ? [] : [button(`__door.s1.r${i}.a0`, t.admit, { command: '__admit', code: x.code })] })) }),
+      ] });
+    }
     // The cover: the first screen's hero, shown full screen at first launch.
     const hero = (UI.screens?.[0]?.sections || []).find((x: Any) => x.type === 'hero');
     const cover = { image: M.assets?.hero ? abs(M.assets.hero) : '', headline: hero?.headline || UI.brand?.name || M.title || '', kicker: UI.brand?.tagline || '', text: hero?.text || '' };
@@ -247,7 +284,7 @@ export function makeAnswer(API: string, purchases?: Purchases) {
     const th = UI.brand?.theme || {}, LOOK_R: Record<string, number> = { editorial: 3, bold: 0, night: 18, soft: 28, ledger: 6, market: 14, civic: 4, gallery: 0 };
     const r = ({ sharp: 0, soft: 10, round: 26 } as Record<string, number>)[th.corners] ?? LOOK_R[th.look] ?? 24; // no look: the original web look's rounded cards
     const corners = r === 0 ? { thumb: 0, image: 0 } : r <= 6 ? { thumb: 4, image: 6 } : r <= 14 ? { thumb: 10, image: 12 } : { thumb: 16, image: 20 };
-    return { title: M.title || UI.brand?.name || 'App', tagline: UI.brand?.tagline || '', signIn: !!M.signIn, cover, corners,
+    return { title: M.title || UI.brand?.name || 'App', tagline: UI.brand?.tagline || '', signIn: !!M.signIn, signInWith: siw ? roleList(M.signInWith).filter((x) => x === 'apple' || (x === 'google' && !!M.signInVia)) : [], cover, corners,
       me: { signedIn: !!ME?.signedIn, name: String(ME?.handle ?? ''), owner: !!ME?.owner, roles: roleList(ME?.roles) }, screens };
   }
 
@@ -280,6 +317,16 @@ export function makeAnswer(API: string, purchases?: Purchases) {
     : b.error === 'not_invited' ? t.notInvited : b.error === 'two_step_required' ? t.staffTwoStep
     : b.error === 'role_only' ? t.roleOnly : b.error === 'owner_only' ? t.ownerOnly : b.error === 'sign_in' ? t.signIn : b.error === 'too_many' ? t.tooMany : b.error === 'invalid' || b.error === 'please check this' ? t.invalid : t.failed;
 
+  const prepareNonce = async (store: Any) => { try { const r = await post(store, '/auth/nonce', {}); readyNonce = typeof r.body.nonce === 'string' ? r.body.nonce : null; } catch (e) { if ((e as { code?: string })?.code === 'bake') throw e; } };
+  // A session token from any sign-in: kept, unless two-step sign-in still needs the authenticator's code.
+  const afterToken = async (store: Any, token: unknown) => {
+    if (typeof token !== 'string') return { ok: false, error: t.failed, url: '', message: '' };
+    store.set('session', token);
+    const me = await get(store, '/auth/me');
+    if (me.status === 200 && me.body.twoStep === 'needed') { store.forget('session'); store.set('pending', token); return { ok: false, error: t.twoStep, url: '', message: '' }; }
+    if (me.status === 200 && me.body.error === 'not_invited') { store.forget('session'); return { ok: false, error: t.notInvited, url: '', message: '' }; }
+    return { ok: true, error: '', url: '', message: '' };
+  };
   const UPLOAD_TYPES = ['image/jpeg', 'image/png', 'image/webp', 'image/gif', 'application/pdf'];
   const sources: Record<string, (args: Any[], store: Any, storage: Any) => Promise<Any>> = {
     // A picked photo or PDF goes to the app's own /api/upload, as the web page sends it; its address fills the field.
@@ -331,6 +378,38 @@ export function makeAnswer(API: string, purchases?: Purchases) {
         return { ok: true, error: '', url: '', message: '' };
       } catch (e) { return offline(e); }
     },
+    // Sign in with Apple (the system sheet; the app's server checks Apple's token against this app's bundle id)
+    // or Google (Choony's sign-in service in the system browser, back with the same code an email would carry).
+    signInWith: async ([provider], store) => {
+      if (!siw) return { ok: false, error: t.failed, url: '', message: '' };
+      try {
+        if (provider === 'apple') {
+          const nonce = readyNonce;
+          if (!nonce) { await prepareNonce(store); return { ok: false, error: t.tryAgain, url: '', message: '' }; }
+          readyNonce = null;
+          let cred: Any;
+          try { cred = await siw.credentials.get({ identity: { mode: 'active', providers: [{ configURL: 'https://appleid.apple.com', clientId: siw.bundleId, params: { nonce } }] } }); }
+          catch (e) { await prepareNonce(store); return { ok: false, error: ['NetworkError', 'NotAllowedError', 'AbortError'].includes(String((e as Any)?.name)) ? t.cancelledSignIn : t.failed, url: '', message: '' }; }
+          const u = cred?.token?.user, nm = [u?.name?.firstName, u?.name?.lastName].filter(Boolean).join(' ');
+          const r = await post(store, '/auth/apple', { token: cred?.token?.authorization?.id_token ?? '', nonce, name: nm });
+          await prepareNonce(store);
+          if (!r.body.ok) return { ok: false, error: r.body.error === 'not_invited' ? t.notInvited : t.failed, url: '', message: '' };
+          return afterToken(store, r.body.token);
+        }
+        if (provider === 'google' && M.signInVia) {
+          const state = Array.from(crypto.getRandomValues(new Uint8Array(18)), (b) => 'abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789'[b % 62]).join('');
+          let back: URL;
+          try { back = new URL(await siw.openAuthSession(`${M.signInVia}&provider=google&client=native&state=${state}&lang=${lang}`, { callback: siw.authCallback(), state })); }
+          catch { return { ok: false, error: t.cancelledSignIn, url: '', message: '' }; }
+          const q = back.searchParams;
+          if (q.get('error') || !q.get('c')) return { ok: false, error: q.get('error') === 'not_verified' ? t.failed : t.cancelledSignIn, url: '', message: '' };
+          const r = await post(store, '/auth/code', { email: q.get('e'), name: q.get('n'), code: q.get('c') });
+          if (!r.body.ok) return { ok: false, error: r.body.error === 'not_invited' ? t.notInvited : t.failed, url: '', message: '' };
+          return afterToken(store, r.body.token);
+        }
+        return { ok: false, error: t.failed, url: '', message: '' };
+      } catch (e) { return offline(e); }
+    },
     // Bought on the App Store and not yet delivered: each goes to the app's server with its signed
     // transaction; once the app has it (or refused it), the purchase is finished so it is never sent twice.
     deliver: async (_args, store) => {
@@ -364,6 +443,17 @@ export function makeAnswer(API: string, purchases?: Purchases) {
     signOut: async (_args, store) => { store.forget('session'); store.forget('pending'); ME = { signedIn: false }; return { ok: true, error: '', url: '', message: '' }; },
     submit: async ([key, drafts], store) => {
       const form = FORMS.get(key); if (!form) return { ok: false, error: t.failed, url: '', message: '' };
+      // The app's own screens: a ticket page or calendar file to open, and check-in at the door.
+      if (form.command === '__open') return { ok: true, error: '', url: String(form.url), message: '' };
+      if (form.command === '__admit' || form.command === '__checkin') {
+        const code = form.command === '__admit' ? form.code : String((drafts || []).find((d: Any) => d.key === `${key}/code`)?.value ?? '').trim();
+        if (!code) return { ok: false, error: `${t.fill}: ${t.ticketCode}`, url: '', message: '' };
+        try {
+          const r = await post(store, '/api/checkin', { code });
+          if (r.body.ok) return { ok: true, error: '', url: '', message: t.admittedAs.replace('{who}', String(r.body.who)) };
+          return { ok: false, error: r.body.error === 'already_in' ? `${t.alreadyIn}: ${r.body.who ?? ''}` : r.body.error === 'not_a_ticket' ? t.notTicket : explain(r.body), url: '', message: '' };
+        } catch (e) { return offline(e); }
+      }
       const b = bodyOf(form, drafts || [], key); if (b.error) return { ok: false, error: b.error, url: '', message: '' };
       try {
         const body = { ...b.body, lang };
@@ -390,7 +480,7 @@ export function makeAnswer(API: string, purchases?: Purchases) {
     },
   };
   // Every reply the view reads as a Reply carries iap (empty unless the App Store should take over).
-  const REPLY = new Set(['askCode', 'signIn', 'signOut', 'submit', 'deliver', 'handoff']);
+  const REPLY = new Set(['askCode', 'signIn', 'signInWith', 'signOut', 'submit', 'deliver', 'handoff']);
   return (source: string, args: Any[], store: Any, storage?: Any) => REPLY.has(source)
     ? sources[source]!(args, store, storage).then((r: Any) => ({ iap: '', ...r }))
     : sources[source]!(args, store, storage);

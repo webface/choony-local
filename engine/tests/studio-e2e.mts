@@ -102,6 +102,17 @@ await t("gift cards: the owner turns them on, someone buys one, it pays in parts
   assert.equal((await req("/api/owner/codes", { tok: owner })).j.codes.find((c: any) => c.code === code).balance, 0);
   assert.equal((await req("/api/pay/Book", { tok: ann, body: { classId: "gala", code } })).j.error, "code_used_up");
 });
+await t("notifications: a device subscribes, an email to the person lands in its inbox once", async () => {
+  assert.match((await req("/api/push")).j.publicKey, /^B[A-Za-z0-9_-]{80,}$/);
+  assert.equal((await req("/api/push", { tok: cat, body: { web: { endpoint: "https://evil.example/x" } } })).j.error, "bad_subscription");
+  assert.equal((await req("/api/push", { tok: cat, body: { web: { endpoint: "https://fcm.googleapis.com/fcm/send/test-device" } } })).j.devices, 1);
+  await req("/api/owner/invites", { tok: owner, body: { email: "cat@kiln.test" } }); // an email to Cat ("you're invited" again is skipped: already in) — send a real one:
+  await req("/api/owner/message", { tok: owner, body: { event: "all", subject: "Studio closed Monday", body: "Back Tuesday." } });
+  await new Promise((r) => setTimeout(r, 800));
+  const box = (await req("/api/push/inbox", { tok: cat })).j.items;
+  assert.ok(box.some((x: any) => x.title === "Studio closed Monday"), JSON.stringify(box));
+  assert.equal((await req("/api/push/inbox", { tok: cat })).j.items.length, 0, "shown once");
+});
 await t("tickets: QR code, calendar file and link; staff admit once; a cancelled booking's ticket is void", async () => {
   const mine = await req("/api/tickets", { tok: bob });
   const tk = mine.j.tickets.find((x: any) => x.title === "Tiny");

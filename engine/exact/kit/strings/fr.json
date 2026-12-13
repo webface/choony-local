@@ -37,5 +37,8 @@
   "purchasePending": "En attente d’approbation.",
   "account": "Compte",
   "pickDateTime": "Choisir une date et une heure",
-  "working": "Un instant…"
+  "working": "Un instant…",
+  "tabTickets": "Billets",
+  "tabDoor": "Entrée",
+  "withGoogle": "Continuer avec Google"
 }

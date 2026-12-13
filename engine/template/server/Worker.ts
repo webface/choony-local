@@ -109,6 +109,13 @@ const webManifest = JSON.stringify({ name: brandName, short_name: shortName, sta
 const pageHtml = page.replace("<title>App</title>", `<title>${htmlEsc(brandName)}</title>`).replace("</head>",
   `<link rel="manifest" href="/app.webmanifest"><meta name="theme-color" content="${brandAccent}"><meta name="mobile-web-app-capable" content="yes"><meta name="apple-mobile-web-app-capable" content="yes"><meta name="apple-mobile-web-app-title" content="${htmlEsc(shortName)}">${homeIconUrl ? `<link rel="apple-touch-icon" href="${homeIconUrl}"><link rel="icon" href="${homeIconUrl}">` : ""}</head>`);
 const byTag = new Map(commands.map((c: any) => [c.tag ?? c.identifier, c]));
+// The page's service worker: a push wakes it, it asks the app what to show, and a tap opens the app.
+const SW_JS = `self.addEventListener("push", (e) => e.waitUntil(fetch("/api/push/inbox", { credentials: "include" }).then((r) => r.json()).catch(() => ({ items: [] })).then((j) => {
+  const items = (j && j.items) || [];
+  if (!items.length) return self.registration.showNotification(${JSON.stringify(String((rules as any).ui?.brand?.name || (rules as any).title || "App"))}, { body: "", tag: "app" });
+  return Promise.all(items.map((x) => self.registration.showNotification(x.title, { body: x.body, tag: x.id, data: { url: "/" } })));
+})));
+self.addEventListener("notificationclick", (e) => { e.notification.close(); e.waitUntil(self.clients.matchAll({ type: "window" }).then((ws) => ws.length ? ws[0].focus() : self.clients.openWindow("/"))); });`;
 const fieldNames = new Map(manifest.commands.map((c) => [c.tag, More.fieldNamesOf(c.schema)]));
 // A cancel and the paid action it undoes are tied by the fields they share (the class and the person).
 const cancelKeys = new Map([...cancels].map(([c, x]) => [c, More.sharedFields(fieldNames.get(c) ?? [], fieldNames.get(x.of) ?? [], [...(nowFields.get(c) ?? []), ...(nowFields.get(x.of) ?? [])])]));
@@ -166,11 +173,39 @@ export default class AppWorker extends Cloudflare.Worker<AppWorker>()(
     }) as any;
     const kvPut = (k: string, v: unknown, ttl = 90 * 86400): Effect.Effect<void> => store ? Effect.asVoid(Effect.orElseSucceed(store.put(k, JSON.stringify(v), { expirationTtl: ttl }) as any, () => undefined)) as any : Effect.void;
     // The app's emails: through the hosted relay, or (own keys) straight from Resend.
-    const notifyMail = (m: { to: "me" | "owner"; email?: string; line: string; fields: Record<string, unknown>; lang: string; body?: string }) => {
+    const mailOnly = (m: { to: "me" | "owner"; email?: string; line: string; fields: Record<string, unknown>; lang: string; body?: string }) => {
       if (!OWN) return sendMail((rules as any).auth, m);
       const to = m.to === "owner" ? ownerEmail : String(m.email ?? "");
       return to ? sendNotice(sec, { to, line: m.line, fields: m.fields, base: origin, title: appTitle, lang: m.lang, ...(m.body ? { body: m.body } : {}) }).then(() => undefined) : Promise.resolve();
     };
+    // ---------- Notifications on phones (Web Push from the app's own key, and Expo for the native apps) ----------
+    const vapidKey = (): Effect.Effect<JsonWebKey | null> => Effect.gen(function* () {
+      if (!store) return null;
+      const k: any = yield* kvGet("vapid");
+      if (k?.d) return k;
+      const fresh = yield* Effect.promise(() => More.newVapid());
+      yield* kvPut("vapid", fresh, 3650 * 86400);
+      return fresh;
+    }) as any;
+    // A notification for one person: kept in their inbox (what their phone shows), then each of their devices is woken.
+    const pushTo = (email: string, title: string, body: string): Effect.Effect<void> => Effect.gen(function* () {
+      if (!store || !email) return;
+      const e = email.toLowerCase(), subs: any = yield* kvGet(`push:${e}`);
+      if (!subs || (!subs.web?.length && !subs.expo?.length)) return;
+      const inbox: any[] = (yield* kvGet(`inbox:${e}`)) ?? [];
+      yield* kvPut(`inbox:${e}`, [...inbox, { id: crypto.randomUUID().slice(0, 8), title: title.slice(0, 120), body: body.slice(0, 240), at: Date.now() }].slice(-20), 14 * 86400);
+      const jwk = yield* vapidKey(), gone: string[] = [];
+      for (const s of subs.web ?? []) {
+        const r = yield* Effect.promise(() => More.vapidHeader(jwk!, s.endpoint).then((auth) => fetch(s.endpoint, { method: "POST", headers: { authorization: auth, ttl: "86400", "content-length": "0", urgency: "normal" } })).then((x) => x.status, () => 0));
+        if (r === 404 || r === 410) gone.push(s.endpoint);
+      }
+      if (subs.expo?.length) yield* Effect.promise(() => fetch("https://exp.host/--/api/v2/push/send", { method: "POST", headers: { "content-type": "application/json", accept: "application/json" },
+        body: JSON.stringify(subs.expo.map((to: string) => ({ to, title: title.slice(0, 120), body: body.slice(0, 240), sound: "default" }))) }).then(() => undefined, () => undefined));
+      if (gone.length) yield* kvPut(`push:${e}`, { ...subs, web: subs.web.filter((s: any) => !gone.includes(s.endpoint)) }, 400 * 86400);
+    }).pipe(Effect.catch(() => Effect.void)) as any;
+    // Every email to a person also reaches their phone, when they turned notifications on.
+    const notifyMail = (m: { to: "me" | "owner"; email?: string; line: string; fields: Record<string, unknown>; lang: string; body?: string }) =>
+      mailOnly(m).then(() => (m.to === "me" && m.email ? Effect.runPromise(pushTo(m.email, m.line, m.body ?? Object.entries(m.fields ?? {}).filter(([, v]) => typeof v === "string" || typeof v === "number").slice(0, 3).map(([k, v]) => `${k}: ${v}`).join(" · ")) as any) : undefined), () => undefined);
     const teamOf = (): Effect.Effect<Record<string, string[]>> =>
       teamKv ? teamKv.get("team", "text").pipe(Effect.map((t) => { try { return t ? JSON.parse(t) : {}; } catch { return {}; } }), Effect.orElseSucceed(() => ({}))) as any : Effect.succeed({});
     const heldBy = (email?: string) => Effect.map(teamOf(), (t) => (email ? (t[email.toLowerCase()] ?? []).filter((r) => ROLES.includes(r)) : []));
@@ -692,6 +727,29 @@ export default class AppWorker extends Cloudflare.Worker<AppWorker>()(
             Effect.catch((e: any) => Effect.succeed(json({ ok: false, error: String(e?._tag ?? e?.message ?? e) }, 400))),
             Effect.scoped,
           ) as Effect.Effect<HttpServerResponse.HttpServerResponse>;
+        }
+        // ---------- Notifications: the service worker, the app's public key, a device's subscription, its inbox ----------
+        if (url.pathname === "/sw.js" && request.method === "GET") return HttpServerResponse.text(SW_JS, { headers: { "content-type": "text/javascript; charset=utf-8", "cache-control": "no-cache", "service-worker-allowed": "/" } });
+        if (url.pathname === "/api/push" && store && signIn) {
+          if (request.method === "GET") { const jwk = yield* vapidKey(); return json({ ok: true, publicKey: jwk ? More.vapidPublic(jwk) : "" }); }
+          const person = yield* who(request);
+          if (!person) return json({ ok: false, error: "sign_in" }, 401);
+          const b: any = yield* Effect.orElseSucceed(request.json, () => ({}));
+          const k = `push:${person.email.toLowerCase()}`, cur: any = (yield* kvGet(k)) ?? { web: [], expo: [] };
+          if (b?.off === true) { yield* kvPut(k, { web: (cur.web ?? []).filter((s: any) => s.endpoint !== b?.endpoint), expo: (cur.expo ?? []).filter((x: string) => x !== b?.expo) }, 400 * 86400); return json({ ok: true }); }
+          const sub = b?.web ? More.cleanSubscription(b.web) : null;
+          if (sub) cur.web = [...(cur.web ?? []).filter((s: any) => s.endpoint !== sub.endpoint), sub].slice(-5);
+          else if (More.isExpoToken(b?.expo)) cur.expo = [...(cur.expo ?? []).filter((x: string) => x !== b.expo), b.expo].slice(-5);
+          else return json({ ok: false, error: "bad_subscription" }, 400);
+          yield* kvPut(k, cur, 400 * 86400);
+          return json({ ok: true, devices: (cur.web?.length ?? 0) + (cur.expo?.length ?? 0) });
+        }
+        if (url.pathname === "/api/push/inbox" && store && signIn) {
+          const person = yield* who(request);
+          if (!person) return json({ ok: true, items: [] });
+          const k = `inbox:${person.email.toLowerCase()}`, items: any[] = (yield* kvGet(k)) ?? [];
+          if (items.length) yield* kvPut(k, [], 14 * 86400);
+          return json({ ok: true, items });
         }
         // Gift cards: on when the owner turns them on, at the amounts they chose.
         if (url.pathname === "/api/gift" && prices.size) {

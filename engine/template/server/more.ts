@@ -351,3 +351,30 @@ export function giftCode() {
 export function giftAmounts(x: unknown): number[] {
   return (Array.isArray(x) ? x : []).map((n) => Math.round(Number(n))).filter((n) => n >= 500 && n <= 100000).slice(0, 6);
 }
+
+// ---------- Notifications on phones ----------
+// Web Push (RFC 8030) with VAPID (RFC 8292): the app's own key pair, made once and kept in its store. A
+// push carries no data; the phone's service worker then fetches what to show from the app (its inbox),
+// so nothing needs encrypting. Native apps register an Expo push token instead (exp.host).
+const b64url = (b: Uint8Array) => btoa(String.fromCharCode(...b)).replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/, "");
+const unb64url = (s: string) => Uint8Array.from(atob(s.replace(/-/g, "+").replace(/_/g, "/") + "===".slice((s.length + 3) % 4)), (c) => c.charCodeAt(0));
+export async function newVapid(): Promise<JsonWebKey> {
+  const k = await crypto.subtle.generateKey({ name: "ECDSA", namedCurve: "P-256" }, true, ["sign", "verify"]);
+  return crypto.subtle.exportKey("jwk", (k as CryptoKeyPair).privateKey);
+}
+export const vapidPublic = (jwk: JsonWebKey) => b64url(new Uint8Array([4, ...unb64url(jwk.x!), ...unb64url(jwk.y!)]));
+export async function vapidHeader(jwk: JsonWebKey, endpoint: string, contact = "https://choony.app") {
+  const aud = new URL(endpoint).origin, now = Math.floor(Date.now() / 1000);
+  const enc = (o: unknown) => b64url(new TextEncoder().encode(JSON.stringify(o)));
+  const data = `${enc({ typ: "JWT", alg: "ES256" })}.${enc({ aud, exp: now + 12 * 3600, sub: contact })}`;
+  const key = await crypto.subtle.importKey("jwk", { ...jwk, key_ops: ["sign"] }, { name: "ECDSA", namedCurve: "P-256" }, false, ["sign"]);
+  const sig = new Uint8Array(await crypto.subtle.sign({ name: "ECDSA", hash: "SHA-256" }, key, new TextEncoder().encode(data)));
+  return `vapid t=${data}.${b64url(sig)}, k=${vapidPublic(jwk)}`;
+}
+// A subscription the browser gave the page: only the push services of the big browsers are accepted.
+export function cleanSubscription(x: any): { endpoint: string } | null {
+  const e = String(x?.endpoint ?? "");
+  try { const u = new URL(e); if (u.protocol !== "https:" || !/(^|\.)(googleapis\.com|push\.apple\.com|mozilla\.com|mozaws\.net|windows\.com|notify\.windows\.com)$/.test(u.hostname)) return null; } catch { return null; }
+  return { endpoint: e };
+}
+export const isExpoToken = (x: unknown) => typeof x === "string" && /^Expo(nent)?PushToken\[[A-Za-z0-9_-]{10,}\]$/.test(x);

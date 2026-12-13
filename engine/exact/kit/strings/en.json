@@ -37,5 +37,8 @@
   "purchasePending": "Waiting for approval.",
   "account": "Account",
   "pickDateTime": "Choose a date and time",
-  "working": "Working…"
+  "working": "Working…",
+  "tabTickets": "Tickets",
+  "tabDoor": "Check-in",
+  "withGoogle": "Continue with Google"
 }

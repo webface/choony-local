@@ -37,5 +37,8 @@
   "purchasePending": "Esperando aprobación.",
   "account": "Cuenta",
   "pickDateTime": "Elegir fecha y hora",
-  "working": "Un momento…"
+  "working": "Un momento…",
+  "tabTickets": "Entradas",
+  "tabDoor": "Entrada",
+  "withGoogle": "Continuar con Google"
 }

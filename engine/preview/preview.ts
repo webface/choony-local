@@ -41,7 +41,15 @@ const kvSave = () => { if (STORE_FILE) try { fs.writeFileSync(STORE_FILE, JSON.s
 // Emails the cloud app would send: kept here (and in /data/outbox.jsonl) instead.
 const outbox: any[] = [];
 const OUTBOX = process.env.PREVIEW_DATA ? process.env.PREVIEW_DATA + "/outbox.jsonl" : "";
-const mailOut = (m: { to: string; line: string; fields?: any }) => { const x = { ...m, at: new Date(clock()).toISOString() }; outbox.push(x); if (OUTBOX) try { fs.appendFileSync(OUTBOX, JSON.stringify(x) + "\n"); } catch {} console.log("mail", m.to, m.line); };
+// Every email to a person also wakes their phones and browsers that turned notifications on (real Web Push, from here).
+const pushTo = async (email: string, title: string, body: string) => {
+  const subs = kv[`push:${email}`]; if (!subs?.web?.length) return;
+  kv[`inbox:${email}`] = [...(kv[`inbox:${email}`] ?? []), { id: randomUUID().slice(0, 8), title, body, at: clock() }].slice(-20); kvSave();
+  if (!kv.vapid) { kv.vapid = await More.newVapid(); kvSave(); }
+  for (const s of subs.web) { const r = await More.vapidHeader(kv.vapid, s.endpoint).then((auth) => fetch(s.endpoint, { method: "POST", headers: { authorization: auth, ttl: "86400", "content-length": "0" } })).then((x) => x.status, () => 0); console.log("push", email, r); }
+};
+const mailOut = (m: { to: string; line: string; fields?: any }) => { const x = { ...m, at: new Date(clock()).toISOString() }; outbox.push(x); if (OUTBOX) try { fs.appendFileSync(OUTBOX, JSON.stringify(x) + "\n"); } catch {} console.log("mail", m.to, m.line);
+  pushTo(String(m.to).toLowerCase(), m.line, Object.entries(m.fields ?? {}).filter(([, v]) => typeof v === "string" || typeof v === "number").slice(0, 3).map(([k, v]) => `${k}: ${v}`).join(" · ")).catch(() => {}); };
 const TOTP_SECRET = "preview-two-step";
 const TICKETS = More.ticketsOf(R.ui);
 const pmac = async (x: string) => createHmac("sha256", "preview-tickets").update(x).digest("hex");
@@ -296,6 +304,16 @@ const server = http.createServer(async (req, res) => {
       if (cal) { const f = kv[`cal:${cal[1]}`]; if (!f) return send(res, 404, { ok: false, error: "no_calendar" }); res.writeHead(200, { "content-type": "text/calendar; charset=utf-8" });
         return res.end(More.ics(brandName, all.filter((x) => x.who === f.h && x.at != null).map((x) => ({ uid: x.code, title: x.title || brandName, at: x.at!, end: x.end!, url: `${base}/t/${x.code}` })))); }
     }
+    if (p === "/sw.js") { res.writeHead(200, { "content-type": "text/javascript; charset=utf-8", "cache-control": "no-cache" }); return res.end(`self.addEventListener("push", (e) => e.waitUntil(fetch("/api/push/inbox", { credentials: "include" }).then((r) => r.json()).catch(() => ({ items: [] })).then((j) => { const items = (j && j.items) || []; if (!items.length) return self.registration.showNotification(${JSON.stringify(brandName)}, { body: "", tag: "app" }); return Promise.all(items.map((x) => self.registration.showNotification(x.title, { body: x.body, tag: x.id, data: { url: "/" } }))); })));\nself.addEventListener("notificationclick", (e) => { e.notification.close(); e.waitUntil(self.clients.matchAll({ type: "window" }).then((ws) => ws.length ? ws[0].focus() : self.clients.openWindow("/"))); });`); }
+    if (p === "/api/push" && manifest.signIn) {
+      if (req.method === "GET") { if (!kv.vapid) { kv.vapid = await More.newVapid(); kvSave(); } return send(res, 200, { ok: true, publicKey: More.vapidPublic(kv.vapid) }); }
+      const me = who(req); if (!me) return send(res, 401, { ok: false, error: "sign_in" });
+      const b: any = await bodyOf(req), k = `push:${me.email}`, cur = kv[k] ?? { web: [], expo: [] };
+      if (b.off === true) { cur.web = cur.web.filter((s: any) => s.endpoint !== b.endpoint); kv[k] = cur; kvSave(); return send(res, 200, { ok: true }); }
+      const sub = b.web ? More.cleanSubscription(b.web) : null;
+      if (sub) cur.web = [...cur.web.filter((s: any) => s.endpoint !== sub.endpoint), sub].slice(-5); else if (More.isExpoToken(b.expo)) cur.expo = [...(cur.expo ?? []), b.expo].slice(-5); else return send(res, 400, { ok: false, error: "bad_subscription" });
+      kv[k] = cur; kvSave(); return send(res, 200, { ok: true, devices: cur.web.length + (cur.expo?.length ?? 0) }); }
+    if (p === "/api/push/inbox") { const me = who(req); if (!me) return send(res, 200, { ok: true, items: [] }); const items = kv[`inbox:${me.email}`] ?? []; kv[`inbox:${me.email}`] = []; kvSave(); return send(res, 200, { ok: true, items }); }
     if (p === "/auth/nonce" && req.method === "POST") return send(res, 200, { ok: true, nonce: `${Math.floor(clock() / 1000) + 600}.${randomUUID().slice(0, 8)}.preview` });
     // Sign in with Apple, simulated: the preview cannot reach Apple, so a token "preview:<email>" stands for a checked one.
     if (p === "/auth/apple" && req.method === "POST") { const b: any = await bodyOf(req); const m = /^preview:([^@\s]+@[^@\s]+\.[^@\s]+)$/.exec(String(b.token ?? ""));

@@ -4,6 +4,7 @@
 use Badge, EmptyState from "exact:content"
 use openBrowser, BrowserResult from "@exact/in-app-browser"
 #IAP use purchase, unfinishedPurchases, PurchaseDetails from "@exact/purchases"
+#SIW use getIdentityCapabilities, IdentityCapabilities from "@exact/sign-in"
 
 routes nav
 __ROUTES__
@@ -123,6 +124,7 @@ shape AppData
   corners: Corners
   tagline: string
   signIn: bool
+  signInWith: string[]
   cover: Cover
   me: Me
   screens: Screen[]
@@ -179,6 +181,8 @@ component App
   derive sendReply = match sent { case some(r) => r, case none => Reply(ok=true, error="", url="", message="", iap="") }
 #IAP   // In-app purchases (App Store guideline 3.1.1): the store takes the payment, the delivery loop sends
 #IAP   // each purchased transaction to the app's server, and finishes it once the app has it.
+#SIW   // Sign in with Apple (the system sheet) and Google (through Choony's sign-in service, in the system browser).
+#SIW   resource identities = getIdentityCapabilities() as shape IdentityCapabilities
 #IAP   mutation bought as shape PurchaseDetails then afterBuy
 #IAP   resource queue = unfinishedPurchases() as shape PurchaseDetails[] else empty()
 #IAP   mutation delivered as shape Reply refreshes app, queue then afterDeliver
@@ -322,6 +326,14 @@ component App
       codeSent = false
       notice = t("signedIn")
       refresh app
+#SIW   action appleSignIn
+#SIW     if not pending(signedIn)
+#SIW       signInError = ""
+#SIW       send signedIn = signInWith("apple")
+#SIW   action googleSignIn
+#SIW     if not pending(signedIn)
+#SIW       signInError = ""
+#SIW       send signedIn = signInWith("google")
   action restartSignIn
     codeSent = false
     code = ""
@@ -374,6 +386,11 @@ component App
                   button press=askCode buttonStyle="filled" disabled=(email.trim() == "" or name.trim() == "" or pending(codeAsked)) testId="signin-ask"
                     text t("sendCode")
                   text t("emailNote") font="-exact-footnote" color="-exact-secondary-label"
+#SIW                   if app.signInWith.includes("apple") and identities.providers.apple.active
+#SIW                     exact-sign-in-button provider="apple" press=appleSignIn testId="apple-sign-in" width="100%" height=44 flex-shrink=0
+#SIW                   if app.signInWith.includes("google")
+#SIW                     button press=googleSignIn buttonStyle="bordered" disabled=pending(signedIn) testId="google-sign-in"
+#SIW                       text t("withGoogle")
                 if signInError != ""
                   text signInError color="-exact-system-red" testId="signin-error"
       else
