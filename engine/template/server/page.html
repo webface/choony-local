@@ -179,7 +179,7 @@ label.fl small { font-weight:400 }
 .seat-key span { display:inline-flex; align-items:center; gap:6px } .seat-key .k { width:14px; height:14px; border-radius:4px; border:1px solid var(--line); background:var(--card); display:inline-block }
 .seat-key .k.taken { background:rgba(var(--i),.10); border-color:transparent } .seat-key .k.on { background:var(--accent); border-color:var(--accent) }
 .tix-detail { font-weight:700; font-size:18px; letter-spacing:.02em }
-.sms-f { display:flex; gap:8px; flex-wrap:wrap } .sms-f input { flex:1 1 180px; min-width:0 }
+.sms-f { display:flex; gap:10px; flex-wrap:wrap; align-items:flex-end; margin-bottom:10px } .sms-f .fl { flex:1 1 200px; min-width:0; margin:0 }
 </style>
 <style id="looks">
 /* ---------- Looks: each app picks one design language (brand.theme.look) ---------- */
@@ -965,7 +965,7 @@ function openAccount() {
   const member = Object.values(M.prices || {}).some((p) => p.every);
   openLayer(`<div class="f acct"><h3>${esc(XT.account)}</h3><p class="as">${icon("users", 15)}${esc(ME?.handle || "")}</p>
     <h4>${esc(XT.twoStep)}</h4><p class="s">${esc(ME?.twoStep ? XT.twoStepOn : XT.twoStepOff)}</p><div id="tsBox"><button class="btn${ME?.twoStep ? " ghost" : ""}" id="tsGo">${esc(ME?.twoStep ? XT.turnOff : XT.turnOn)}</button></div>
-    ${M.sms ? `<h4>${esc(XT.smsTitle)}</h4><p class="s">${esc(XT.smsNote)}</p><form id="smsF" class="sms-f"><input name="phone" type="tel" autocomplete="tel" inputmode="tel" placeholder="${esc(XT.smsPlaceholder)}" aria-label="${esc(XT.smsTitle)}"><button class="btn ghost">${esc(XT.smsSave)}</button></form><p class="s" id="smsNow"></p>` : ""}
+    ${M.sms ? `<h4>${esc(XT.smsTitle)}</h4><p class="s">${esc(XT.smsNote)}</p><form id="smsF" class="sms-f"><label class="fl">${esc(XT.smsPlaceholder)}<input name="phone" type="tel" autocomplete="tel" inputmode="tel" required></label><button class="btn ghost">${esc(XT.smsSave)}</button></form><div id="smsNow"></div>` : ""}
     ${hasPk() ? `<h4>${esc(XT.passkeys)}</h4><p class="s">${esc(XT.passkeyNote)}</p><div id="pkList"></div><button class="btn ghost" id="pkAdd">${esc(XT.addPasskey)}</button>` : ""}
     ${"serviceWorker" in navigator && "PushManager" in window ? `<h4>${esc(XT.notif)}</h4><p class="s">${esc(XT.notifNote)}</p><button class="btn ghost" id="pushGo">${esc(XT.notifOn)}</button>` : ""}
     ${member ? `<h4>${esc(XT.membership)}</h4><button class="btn ghost" id="memGo">${esc(XT.manageMembership)}</button>` : ""}
@@ -984,9 +984,10 @@ function openAccount() {
   };
   if ($("pkAdd")) { $("pkAdd").onclick = passkeyAdd; drawPasskeys(); }
   if ($("smsF")) {
-    const show = (phone) => { $("smsNow").innerHTML = phone ? `${esc(XT.smsOn.replace("{n}", "+" + phone))} <button type="button" class="link" id="smsOff">${esc(XT.pkRemove)}</button>` : ""; if ($("smsOff")) $("smsOff").onclick = async () => { const r = await postJ("/api/sms", { off: true }); if (r.ok) { show(""); toast("ok", XT.saved); } }; };
+    const pretty = (d) => (d.length === 11 && d[0] === "1" ? `+1 ${d.slice(1, 4)} ${d.slice(4, 7)} ${d.slice(7)}` : `+${d}`);
+    const show = (phone) => { $("smsNow").innerHTML = phone ? `<div class="pk"><span>${icon("chat", 15)}<b>${esc(XT.smsOn.replace("{n}", pretty(phone)))}</b></span><button type="button" class="btn quiet" id="smsOff">${esc(XT.pkRemove)}</button></div>` : ""; if ($("smsOff")) $("smsOff").onclick = async () => { const r = await postJ("/api/sms", { off: true }); if (r.ok) { show(""); toast("ok", XT.saved); } }; };
     fetch("/api/sms").then((r) => r.json()).then((j) => show(j.phone || "")).catch(() => {});
-    $("smsF").onsubmit = async (e) => { e.preventDefault(); const r = await postJ("/api/sms", { phone: e.currentTarget.elements.phone.value }); if (r.ok) { e.currentTarget.reset(); show(r.phone); toast("ok", XT.saved); } else toast("no", r.error === "bad_number" ? XT.smsBad : t.failed); };
+    $("smsF").onsubmit = async (e) => { e.preventDefault(); const f = e.currentTarget, r = await postJ("/api/sms", { phone: f.elements.phone.value }); if (r.ok) { f.reset(); show(r.phone); toast("ok", XT.saved); } else toast("no", r.error === "bad_number" ? XT.smsBad : t.failed); };
   }
   if ($("memGo")) $("memGo").onclick = async () => { const r = await postJ("/api/membership"); if (r.url) location.href = r.url; else toast("no", r.error === "no_membership" ? XT.noMembership : t.failed); };
   $("tsGo").onclick = async () => {
