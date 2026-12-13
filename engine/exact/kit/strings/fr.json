@@ -29,5 +29,8 @@
   "getStarted": "Commencer",
   "signInWhy": "Connectez-vous pour réserver, acheter et voir ce qui est à vous. Nous vous envoyons un code.",
   "signInToUse": "Connectez-vous pour faire ceci.",
-  "signedIn": "Vous êtes connecté."
+  "signedIn": "Vous êtes connecté.",
+  "uploading": "Envoi…",
+  "choosePhoto": "Choisir",
+  "changePhoto": "Changer"
 }

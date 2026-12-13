@@ -15,21 +15,21 @@ const T: Record<Lang, Record<string, string>> = {
     ownerOnly: 'Only the person who runs this app can do that.', signIn: 'Sign in first.', offline: 'Can’t reach the app. Check your connection, then try again.',
     failed: 'Something went wrong. Try again.', invalid: 'Please check what you entered.', tooMany: 'Too many tries. Wait a few minutes, then try again.',
     badEmail: 'Enter a valid email.', badName: 'Enter your name.', badCode: 'That code is not right, or it has expired.', mailFailed: 'The email could not be sent. Try again.',
-    fileWeb: 'Add files on the web version of this app.', testPaid: 'Test payment taken', pay: 'Pay', more: 'more', perDay: '/ day' },
+    fileWeb: 'Add files on the web version of this app.', testPaid: 'Test payment taken', pay: 'Pay', more: 'more', perDay: '/ day', photoHint: 'A photo, up to 10 MB.', tooBig: 'That file is over 10 MB.', uploadFailed: 'The file could not be uploaded. Try again.' },
   fr: { yes: 'Oui', no: 'Non', empty: 'Rien pour l’instant.', needSignIn: 'Connectez-vous pour voir ceci.', loading: 'Chargement…', as: 'En tant que', acting: 'En tant que',
     choose: 'Choisir…', noneYet: 'Rien à choisir pour l’instant', fill: 'Remplissez', payNote: 'Vous payez sur une page Stripe sécurisée. Si l’app ne peut pas le faire, vous êtes remboursé.',
     done: 'C’est fait.', refused: 'Impossible.', roleOnly: 'Votre rôle ne le permet pas. La personne qui gère cette app peut vous donner un rôle.',
     ownerOnly: 'Seule la personne qui gère cette app peut faire cela.', signIn: 'Connectez-vous d’abord.', offline: 'Impossible de joindre l’app. Vérifiez votre connexion, puis réessayez.',
     failed: 'Un problème est survenu. Réessayez.', invalid: 'Vérifiez ce que vous avez saisi.', tooMany: 'Trop d’essais. Attendez quelques minutes, puis réessayez.',
     badEmail: 'Entrez un courriel valide.', badName: 'Entrez votre nom.', badCode: 'Ce code n’est pas bon, ou il a expiré.', mailFailed: 'Le courriel n’a pas pu partir. Réessayez.',
-    fileWeb: 'Ajoutez les fichiers sur la version web de cette app.', testPaid: 'Paiement test reçu', pay: 'Payer', more: 'de plus', perDay: '/ jour' },
+    fileWeb: 'Ajoutez les fichiers sur la version web de cette app.', testPaid: 'Paiement test reçu', pay: 'Payer', more: 'de plus', perDay: '/ jour', photoHint: 'Une photo, 10 Mo au plus.', tooBig: 'Ce fichier dépasse 10 Mo.', uploadFailed: 'Le fichier n’a pas pu être envoyé. Réessayez.' },
   es: { yes: 'Sí', no: 'No', empty: 'Nada por ahora.', needSignIn: 'Entra para ver esto.', loading: 'Cargando…', as: 'Como', acting: 'Actuando como',
     choose: 'Elegir…', noneYet: 'Nada que elegir todavía', fill: 'Rellena', payNote: 'Pagas en una página segura de Stripe. Si la app no puede hacerlo, se te devuelve el dinero.',
     done: 'Hecho.', refused: 'No se puede hacer.', roleOnly: 'Tu rol no lo permite. Quien lleva esta app puede darte un rol.',
     ownerOnly: 'Solo quien lleva esta app puede hacer eso.', signIn: 'Entra primero.', offline: 'No se puede conectar con la app. Revisa tu conexión y vuelve a intentarlo.',
     failed: 'Algo salió mal. Vuelve a intentarlo.', invalid: 'Revisa lo que escribiste.', tooMany: 'Demasiados intentos. Espera unos minutos y vuelve a intentarlo.',
     badEmail: 'Escribe un correo válido.', badName: 'Escribe tu nombre.', badCode: 'Ese código no es correcto, o caducó.', mailFailed: 'No se pudo enviar el correo. Vuelve a intentarlo.',
-    fileWeb: 'Añade archivos en la versión web de esta app.', testPaid: 'Pago de prueba recibido', pay: 'Pagar', more: 'más', perDay: '/ día' },
+    fileWeb: 'Añade archivos en la versión web de esta app.', testPaid: 'Pago de prueba recibido', pay: 'Pagar', more: 'más', perDay: '/ día', photoHint: 'Una foto, hasta 10 MB.', tooBig: 'Ese archivo pasa de 10 MB.', uploadFailed: 'No se pudo subir el archivo. Vuelve a intentarlo.' },
 };
 
 // A screen's tab route and path, exactly as engine/exact/translate.mjs writes them into app.contract.
@@ -113,7 +113,7 @@ export function makeAnswer(API: string) {
       const o = spec[f.name] || {}, base = { key: `${key}/${f.name}`, name: f.name, label: o.label || words(f.name), hint: '', placeholder: o.placeholder || '', required: !f.optional, options: [] as Any[] };
       const machine = (isTime(f) || isIsoTime(f)) && /epoch|millisecond|timestamp|unix|\biso\b|\d{10,}|yyyy|T\d\d:/i.test(o.hint || '');
       base.hint = o.hint && !machine ? o.hint : '';
-      if (o.file) { fields.push({ ...base, kind: 'file', hint: t.fileWeb }); continue; }
+      if (o.file) { fields.push({ ...base, kind: 'file', hint: base.hint || t.photoHint }); continue; }
       if (o.from) {
         const [vn, list, col] = String(o.from).split('.'), st = views.get(vn) || {}, rows: Any[] = st[list] || [];
         fields.push({ ...base, kind: 'select', options: rows.map((r) => ({ value: String(r[col]), label: o.show ? itemText(o.show, r) : String(r[col]) })) });
@@ -135,7 +135,7 @@ export function makeAnswer(API: string) {
       done: sec.done || '', paid: !!pr, needSignIn: !!M.signIn && !ME?.signedIn && (mine || !!roleField || !!sec.owner || roleList(sec.role).length > 0),
       note: [sec.text, ...fields.map((f) => f.hint).filter(Boolean), (mine || roleField) && ME?.signedIn ? `${t.as} ${ME.handle}${roleNote}` : '', pr ? t.payNote : ''].filter(Boolean).join(' · '),
       asLine: (mine || roleField) && ME?.signedIn ? `${t.as} ${ME.handle}${roleNote}` : '',
-      blocked: fields.some((f) => f.kind === 'file' && f.required) ? t.fileWeb : '', fields,
+      blocked: '', fields,
     };
   }
 
@@ -243,7 +243,7 @@ export function makeAnswer(API: string) {
       if (o.me) { body[f.name] = 'me'; continue; }
       if (o.myRole) { body[f.name] = form.role?.value ?? val(f.name); continue; }
       const raw = val(f.name).trim();
-      if (raw === '') { if (!f.optional && !o.file) return { error: `${t.fill}: ${o.label || words(f.name)}` }; continue; }
+      if (raw === '') { if (!f.optional) return { error: `${t.fill}: ${o.label || words(f.name)}` }; continue; }
       if (f.type === 'boolean') body[f.name] = raw === 'true';
       else if (isIsoTime(f)) body[f.name] = new Date(raw).toISOString();
       else if (isTime(f) || form.dayFields.includes(f.name)) { const ms = new Date(raw).getTime(); if (!Number.isFinite(ms)) return { error: `${t.invalid} (${o.label || words(f.name)})` }; body[f.name] = ms; }
@@ -255,7 +255,22 @@ export function makeAnswer(API: string) {
   const explain = (b: Any) => b.refused ? (ruleFor(b.refused)?.always || ruleFor(b.refused)?.story || words(b.refused))
     : b.error === 'role_only' ? t.roleOnly : b.error === 'owner_only' ? t.ownerOnly : b.error === 'sign_in' ? t.signIn : b.error === 'too_many' ? t.tooMany : b.error === 'invalid' || b.error === 'please check this' ? t.invalid : t.failed;
 
-  const sources: Record<string, (args: Any[], store: Any) => Promise<Any>> = {
+  const UPLOAD_TYPES = ['image/jpeg', 'image/png', 'image/webp', 'image/gif', 'application/pdf'];
+  const sources: Record<string, (args: Any[], store: Any, storage: Any) => Promise<Any>> = {
+    // A picked photo or PDF goes to the app's own /api/upload, as the web page sends it; its address fills the field.
+    upload: async ([key, path, type, name], store, storage) => {
+      const form = String(key).split('/')[0];
+      try {
+        const kind = UPLOAD_TYPES.includes(String(type)) ? String(type) : /\.pdf$/i.test(String(name)) ? 'application/pdf' : /\.png$/i.test(String(name)) ? 'image/png' : 'image/jpeg';
+        const bytes = new Uint8Array(await storage.fs.readFile(path));
+        if (bytes.byteLength > 10 * 1024 * 1024) return { key, form, url: '', name: '', error: t.tooBig };
+        const h = headers(store); h['content-type'] = kind;
+        const res: Any = await fetch(`${API}/api/upload`, { method: 'POST', headers: h, body: bytes, exactTimeout: 60000 } as Any);
+        const b = (await res.json().catch(() => ({}))) as Any;
+        if (!b.ok || typeof b.url !== 'string') return { key, form, url: '', name: '', error: b.error === 'sign_in' ? t.signIn : t.uploadFailed };
+        return { key, form, url: b.url, name: String(name || 'photo'), error: '' };
+      } catch (e) { if ((e as { code?: string })?.code === 'bake') throw e; return { key, form, url: '', name: '', error: t.offline }; }
+    },
     loadApp: (args, store) => loadApp(args, store),
     // Sign-in step one: an emailed code (the preview signs in without one).
     askCode: async ([email, name], store) => {
@@ -290,5 +305,5 @@ export function makeAnswer(API: string) {
       } catch (e) { return offline(e); }
     },
   };
-  return (source: string, args: Any[], store: Any) => sources[source]!(args, store);
+  return (source: string, args: Any[], store: Any, storage?: Any) => sources[source]!(args, store, storage);
 }

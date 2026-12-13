@@ -130,6 +130,13 @@ shape Draft
   key: string
   value: string
 
+shape Uploaded
+  key: string
+  form: string
+  url: string
+  name: string
+  error: string
+
 fn webAddress(): string = "__WEB__"
 fn draftOf(ds: Draft[], k: string): string = match first(ds.filter(d => d.key == k)) { case some(d) => d.value, case none => "" }
 fn screensOf(app: AppData, route: string): Screen[] = app.screens.filter(s => s.route == route)
@@ -156,6 +163,8 @@ component App
   mutation signedIn as shape Reply refreshes app then afterSignIn
   mutation signedOut as shape Reply refreshes app
   mutation browser as shape BrowserResult refreshes app
+  mutation uploaded as shape Uploaded then afterUpload
+  state uploading = ""
   derive sendReply = match sent { case some(r) => r, case none => Reply(ok=true, error="", url="", message="") }
   derive askReply = match codeAsked { case some(r) => r.error, case none => "" }
   derive signReply = match signedIn { case some(r) => r.error, case none => "" }
@@ -220,6 +229,28 @@ component App
       formError = sendReply.error
   action manage
     send browser = openBrowser(url=webAddress())
+  // A photo or PDF for a form: the system picker, then the app's own upload, whose address fills the field.
+  action pickFile(k: string)
+    showPicker(`file-${k}`)
+  action filePicked(k: string, files: Picked[])
+    match files.at(0)
+      case some(f)
+        uploading = k
+        formError = ""
+        send uploaded = upload(k, f.path, f.type, f.name)
+      case none
+        uploading = ""
+  action afterUpload
+    match uploaded
+      case some(u)
+        uploading = ""
+        if u.error == ""
+          drafts = drafts.filter(d => d.key != u.key and d.key != `${u.key}#name`).concat([Draft(key=u.key, value=u.url), Draft(key=`${u.key}#name`, value=u.name)])
+        else
+          lastKey = u.form
+          formError = u.error
+      case none
+        uploading = ""
   action openSignIn
     signInError = ""
     nav = go(nav, "/signin")

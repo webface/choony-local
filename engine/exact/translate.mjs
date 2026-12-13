@@ -75,9 +75,9 @@ import type { Answer } from './app.contract.d.ts';
 import { makeAnswer } from './choony.ts';
 
 export const API = ${q(api)};
-export const grants = \`net.fetch \${API}\\nsecret.keep session\`;
+export const grants = \`net.fetch \${API}\\nsecret.keep session\\nfs.read app:/tmp/picked\`;
 const run = makeAnswer(API);
-export const answer: Answer = (source, args, store) => run(source, args as any, store) as any;
+export const answer: Answer = (source, args, store, storage) => run(source, args as any, store, storage) as any;
 `;
 }
 

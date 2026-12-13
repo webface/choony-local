@@ -29,5 +29,8 @@
   "getStarted": "Empezar",
   "signInWhy": "Entra para reservar, comprar y ver lo tuyo. Te enviamos un código.",
   "signInToUse": "Entra para hacer esto.",
-  "signedIn": "Has entrado."
+  "signedIn": "Has entrado.",
+  "uploading": "Subiendo…",
+  "choosePhoto": "Elegir",
+  "changePhoto": "Cambiar"
 }

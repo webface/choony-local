@@ -29,5 +29,8 @@
   "getStarted": "Get Started",
   "signInWhy": "Sign in to book, buy and see what’s yours. We email you a code.",
   "signInToUse": "Sign in to do this.",
-  "signedIn": "You’re signed in."
+  "signedIn": "You’re signed in.",
+  "uploading": "Uploading…",
+  "choosePhoto": "Choose",
+  "changePhoto": "Change"
 }
