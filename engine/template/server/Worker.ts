@@ -80,6 +80,7 @@ const manifest = {
   prices: Object.fromEntries([...prices].map(([k, v]) => [k, { ...(v.from && !v.from.lookup ? { column: v.from.column } : { amount: v.amount }), currency: v.currency, per: v.per, ...(v.every ? { every: v.every } : {}), ...(v.cart && (OWN || !!(rules as any).auth?.secret) ? { cart: true } : {}) }])),
   iap: Object.fromEntries(iap),
   // Sign-in extras the page and the phone app offer: invite-only, two-step, other accounts, discount codes.
+  langs: More.appLangs((rules as any).ui),
   invite: More.inviteOnly((rules as any).ui),
   twoStep: !!(rules as any).ui?.signIn,
   signInWith: ((rules as any).auth?.oauth ?? []).filter((x: unknown) => x === "google" || x === "apple"),

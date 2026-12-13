@@ -76,7 +76,7 @@ for (const [name, uri] of Object.entries<string>(R.assets ?? {})) { const m = /^
 const manifest = {
   shape, ui: R.ui ?? null, assets: Object.fromEntries([...assetFiles].map(([k, f]) => [k, `/assets/${k}?v=${f.bytes.length.toString(36)}${(f.bytes[f.bytes.length >> 1] ?? 0).toString(36)}${(f.bytes[f.bytes.length >> 2] ?? 0).toString(36)}`])), title: R.title ?? "App", signIn: R.ui?.signIn === true, ownerOnly: [...ownerCmds], roles: ROLES, roleOnly: Object.fromEntries([...roleCmds].map(([k, v]) => [k, [...v]])), prices: Object.fromEntries([...prices].map(([k, v]) => [k, { ...(v.from ? { column: v.from.column } : { amount: v.amount }), currency: v.currency, per: v.per, ...(v.every ? { every: v.every } : {}), ...(v.cart ? { cart: true } : {}) }])), testPay: true,
   iap: Object.fromEntries(iap),
-  invite: More.inviteOnly(R.ui), twoStep: R.ui?.signIn === true, tickets: More.ticketsOf(R.ui) ? { checkin: More.ticketsOf(R.ui)!.checkin } : null, codes: [...prices.values()].some((p) => !p.every),
+  langs: More.appLangs(R.ui), invite: More.inviteOnly(R.ui), twoStep: R.ui?.signIn === true, tickets: More.ticketsOf(R.ui) ? { checkin: More.ticketsOf(R.ui)!.checkin } : null, codes: [...prices.values()].some((p) => !p.every),
   // Other accounts to sign in with: simulated here, so only when the tester asks (PREVIEW_SIGNIN_WITH=apple).
   signInWith: String(process.env.PREVIEW_SIGNIN_WITH ?? "").split(",").filter((x) => x === "apple" || x === "google"),
   brief: R.brief ?? "", rules: R.rules ?? [], proof: R.proof ?? [],

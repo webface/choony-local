@@ -9,7 +9,7 @@ type Any = any;
 type Lang = 'en' | 'fr' | 'es';
 
 const T: Record<Lang, Record<string, string>> = {
-  en: { yes: 'Yes', no: 'No', empty: 'Nothing here yet.', needSignIn: 'Sign in to see this.', loading: 'Loading…', as: 'As', acting: 'Acting as',
+  en: { youreIn: 'You’re in', yes: 'Yes', no: 'No', empty: 'Nothing here yet.', needSignIn: 'Sign in to see this.', loading: 'Loading…', as: 'As', acting: 'Acting as',
     choose: 'Choose…', noneYet: 'Nothing to choose yet', fill: 'Fill in', payNote: 'You pay on a secure Stripe page. If the app can’t do it, you are refunded.',
     done: 'Done.', refused: 'That can’t be done.', roleOnly: 'Your role does not allow that. The person who runs this app can give you a role.',
     ownerOnly: 'Only the person who runs this app can do that.', signIn: 'Sign in first.', offline: 'Can’t reach the app. Check your connection, then try again.',
@@ -20,7 +20,7 @@ const T: Record<Lang, Record<string, string>> = {
     notInvited: 'This app is by invitation. Ask the person who runs it to invite your email.', twoStep: 'Two-step sign-in is on: type the six-digit code from your authenticator app in the code box, then sign in again.', badTwoStep: 'That six-digit code is not right. Codes change every 30 seconds.', staffTwoStep: 'Turn on two-step sign-in (Manage on the web, then your account) to do this.', perMonth: '/ month', perYear: '/ year',
     myTickets: 'My tickets', showAtDoor: 'Show the code at the door.', noTickets: 'No tickets yet. Book something and your ticket appears here.', showTicket: 'Show ticket', addCal: 'Add to calendar', checkedIn: 'Checked in', places: 'places',
     door: 'Check-in', ticketCode: 'Ticket code', admit: 'Check in', admittedAs: 'Checked in: {who}', alreadyIn: 'Already checked in', notTicket: 'That is not a valid ticket.', noShow: 'Did not come', inCount: '{n} of {m} in', cancelledSignIn: 'Sign-in was cancelled.', tryAgain: 'Try again.' },
-  fr: { yes: 'Oui', no: 'Non', empty: 'Rien pour l’instant.', needSignIn: 'Connectez-vous pour voir ceci.', loading: 'Chargement…', as: 'En tant que', acting: 'En tant que',
+  fr: { youreIn: 'C’est réservé', yes: 'Oui', no: 'Non', empty: 'Rien pour l’instant.', needSignIn: 'Connectez-vous pour voir ceci.', loading: 'Chargement…', as: 'En tant que', acting: 'En tant que',
     choose: 'Choisir…', noneYet: 'Rien à choisir pour l’instant', fill: 'Remplissez', payNote: 'Vous payez sur une page Stripe sécurisée. Si l’app ne peut pas le faire, vous êtes remboursé.',
     done: 'C’est fait.', refused: 'Impossible.', roleOnly: 'Votre rôle ne le permet pas. La personne qui gère cette app peut vous donner un rôle.',
     ownerOnly: 'Seule la personne qui gère cette app peut faire cela.', signIn: 'Connectez-vous d’abord.', offline: 'Impossible de joindre l’app. Vérifiez votre connexion, puis réessayez.',
@@ -31,7 +31,7 @@ const T: Record<Lang, Record<string, string>> = {
     notInvited: 'Cette app est sur invitation. Demandez à la personne qui la gère d’inviter votre courriel.', twoStep: 'La connexion en deux étapes est activée : tapez le code à six chiffres de votre application d’authentification dans la case du code, puis connectez-vous à nouveau.', badTwoStep: 'Ce code à six chiffres n’est pas bon. Les codes changent toutes les 30 secondes.', staffTwoStep: 'Activez la connexion en deux étapes (Gérer sur le web, puis votre compte) pour faire cela.', perMonth: '/ mois', perYear: '/ an',
     myTickets: 'Mes billets', showAtDoor: 'Montrez le code à l’entrée.', noTickets: 'Pas encore de billet. Réservez et votre billet apparaîtra ici.', showTicket: 'Voir le billet', addCal: 'Ajouter au calendrier', checkedIn: 'Entré', places: 'places',
     door: 'Entrée', ticketCode: 'Code du billet', admit: 'Faire entrer', admittedAs: 'Entré : {who}', alreadyIn: 'Déjà entré', notTicket: 'Ce billet n’est pas valide.', noShow: 'Absent', inCount: '{n} sur {m} entrés', cancelledSignIn: 'Connexion annulée.', tryAgain: 'Réessayez.' },
-  es: { yes: 'Sí', no: 'No', empty: 'Nada por ahora.', needSignIn: 'Entra para ver esto.', loading: 'Cargando…', as: 'Como', acting: 'Actuando como',
+  es: { youreIn: 'Ya tienes lugar', yes: 'Sí', no: 'No', empty: 'Nada por ahora.', needSignIn: 'Entra para ver esto.', loading: 'Cargando…', as: 'Como', acting: 'Actuando como',
     choose: 'Elegir…', noneYet: 'Nada que elegir todavía', fill: 'Rellena', payNote: 'Pagas en una página segura de Stripe. Si la app no puede hacerlo, se te devuelve el dinero.',
     done: 'Hecho.', refused: 'No se puede hacer.', roleOnly: 'Tu rol no lo permite. Quien lleva esta app puede darte un rol.',
     ownerOnly: 'Solo quien lleva esta app puede hacer eso.', signIn: 'Entra primero.', offline: 'No se puede conectar con la app. Revisa tu conexión y vuelve a intentarlo.',
@@ -164,6 +164,46 @@ export function makeAnswer(API: string, purchases?: Purchases, siw?: Siw) {
     };
   }
 
+  // ---- which of a row's actions fit this person now (the same choice as the web page) ----
+  // An action that undoes another ("cancels") shows only to someone holding that row; the others to
+  // everyone else; a waitlist when the row is full ("3 of 3").
+  function holds(a: Any, r: Any, views: Map<string, Any>): boolean | null {
+    if (!ME?.signedIn) return false;
+    const fill = Object.entries<string>(a.fill || {}); if (!fill.length) return null;
+    const UI = M.ui || {}, lists: Any[] = UI.tickets?.view ? [{ view: UI.tickets.view, list: UI.tickets.list, who: UI.tickets.who }] : [];
+    for (const sc of UI.screens || []) for (const x of sc.sections || []) if (x.mine && x.view && x.list) lists.push({ view: x.view, list: x.list, who: x.mine });
+    let known = false;
+    for (const h of lists) {
+      const cols = (viewShape(h.view)?.state?.lists?.[h.list] || []).map((c: Any) => c.name);
+      if (!cols.includes(h.who) || !fill.every(([f]) => cols.includes(f))) continue;
+      const rows = views.get(h.view)?.[h.list]; if (!Array.isArray(rows)) continue;
+      known = true;
+      if (rows.some((b: Any) => String(b[h.who]) === String(ME.handle) && fill.every(([f, col]) => String(b[f]) === String(r[col])))) return true;
+    }
+    return known ? false : null;
+  }
+  function pickActs(sec: Any, r: Any, acts: Any[], views: Map<string, Any>) {
+    const it = sec.item || {}, txt = [it.subtitle, ...(it.meta || [])].filter((m: Any) => m && /\{/.test(m)).map((m: string) => itemText(m, r)).join(' ');
+    const m = /(\d+)\s*(?:of|\/|de|sur|von)\s*(\d+)/i.exec(txt), full = m && +m[2] > 0 ? +m[1] >= +m[2] : null;
+    const wait = (a: Any) => /wait|attente|espera/i.test(`${a.label || ''} ${a.command}`);
+    const undo = acts.filter((x) => x.a.cancels), take = acts.filter((x) => !x.a.cancels), held = undo.length ? holds(undo[0].a, r, views) : null;
+    let list = undo.length && held === true ? undo : undo.length && held === false ? take : acts;
+    if (full === true) list = [...list.filter((x) => wait(x.a)), ...list.filter((x) => !wait(x.a))];
+    else if (full === false && list.some((x) => !wait(x.a))) list = list.filter((x) => !wait(x.a));
+    return { list, held: held === true };
+  }
+  // A list whose title is only an id ("{classId}") shows what that id names in another list.
+  function linked(sec: Any, r: Any, views: Map<string, Any>) {
+    const m = /^\{(\w+)\}$/.exec(String(sec.item?.title || '')); if (!m) return null;
+    const k = m[1], at = (M.ui || {}).tickets?.event?.at;
+    for (const sc of (M.ui || {}).screens || []) for (const x of sc.sections || []) {
+      if (x === sec || x.type !== 'list' || !x.item?.title || new RegExp('\\{' + k + '\\}').test(x.item.title)) continue;
+      const rows: Any[] = views.get(x.view)?.[x.list] || [], hit = rows.find((y) => y[k] != null && String(y[k]) === String(r[k]));
+      if (hit) return { title: itemText(x.item.title, hit), sub: x.item.subtitle ? itemText(x.item.subtitle, hit) : at && hit[at] != null ? fmt(at, hit[at]) : '' };
+    }
+    return null;
+  }
+
   // ---- one list section's rows ----
   function rowsOf(sKey: string, sec: Any, rows: Any[], views: Map<string, Any>, base: string) {
     const it = sec.item || {}, acts = (sec.actions || []).map((a: Any, ai: number) => ({ a, ai })).filter((y: Any) => canSee(y.a));
@@ -172,20 +212,23 @@ export function makeAnswer(API: string, purchases?: Purchases, siw?: Siw) {
     const cols = (sec.columns && sec.columns.length ? sec.columns : (it.meta || []).filter((m: string) => !/\{/.test(m))).map((c: Any) => (typeof c === 'string' ? { value: c } : c));
     const numeric = (k: string) => moneyCols().has(k) || priceCols().has(k) || !!viewShape(sec.view)?.state?.lists?.[sec.list]?.find((f: Any) => f.name === k && (f.type === 'integer' || f.type === 'number') && !isTime(f));
     return rows.map((r, ri) => ({ r, ri })).filter((x) => own(x.r)).map(({ r, ri }) => {
-      const title = itemText(it.title, r) || String(Object.values(r)[0] ?? ''), sub = it.subtitle ? itemText(it.subtitle, r) : '';
+      const ln = linked(sec, r, views), title = ln ? ln.title : itemText(it.title, r) || String(Object.values(r)[0] ?? ''), sub = ln ? ln.sub : it.subtitle ? itemText(it.subtitle, r) : '';
+      const pick = pickActs(sec, r, acts, views);
       const part = /(\d+)\s*(?:of|\/|de|sur|von)\s*(\d+)/i.exec(sub), meter = part && +part[2] > 0 ? Math.min(1, +part[1] / +part[2]) : -1;
       const chips = (it.meta || []).filter((m: string) => /\{/.test(m) || (!/(^id|Id|ID)$/.test(m) && r[m] !== false)).map((m: string) => {
         const label = priceCols().has(m) ? words(m).replace(/ Cents$/, '') : words(m);
         const text = /\{/.test(m) ? itemText(m, r) : r[m] === true ? words(m) : `${label}: ${fmt(m, r[m])}`; return { text, tone: tone(text) }; });
+      if (pick.held) chips.push({ text: t.youreIn, tone: 'good' });
       const cells = sec.layout === 'table' ? cols.map((c: Any) => { const raw = /\{/.test(c.value) ? itemText(c.value, r) : fmt(c.value, r[c.value]), v = r[c.value], n = numeric(c.value);
         return { label: c.label || words(String(c.value).replace(/[{}]/g, '')).replace(/ Cents$/, ''), text: raw, tone: n ? '' : tone(raw), numeric: n, sign: n && typeof v === 'number' && sec.signed ? (v < 0 ? 'neg' : v > 0 ? 'pos' : '') : '' }; }) : [];
       const amt = sec.layout === 'feed' && sec.amount && r[sec.amount] != null ? r[sec.amount] : null;
       const price = moneyLabel(acts[0]?.a, r) + (acts[0] && priceOf(acts[0].a.command)?.per?.days ? ` ${t.perDay}` : '');
-      const actions = acts.map(({ a, ai }: Any, n: number) => {
+      const actions = pick.list.map(({ a, ai }: Any) => {
         const key = `${sKey}.a${ai}.r${ri}`, prefill: Any = { __row: r };
         for (const [field, col] of Object.entries<string>(a.fill || {})) prefill[field] = r[col];
         const form = fieldsOf(key, { ...a, title: a.label, submit: a.label }, prefill, views);
-        return { key, label: `${a.label}${n === 0 && price && !/\d/.test(a.label) ? ` · ${price}` : ''}`, sheet: !!form && form.fields.length > 0, href: `${base}/do/${key}`, forms: form ? [form] : [] };
+        const p = moneyLabel(a, r);
+        return { key, label: `${a.label}${p && !/\d/.test(a.label) ? ` · ${p}` : ''}`, sheet: !!form && form.fields.length > 0, href: `${base}/do/${key}`, forms: form ? [form] : [] };
       });
       const when = sec.date ? r[sec.date] : null, d = when == null ? null : new Date(typeof when === 'number' ? when : Date.parse(when));
       return {
@@ -201,6 +244,8 @@ export function makeAnswer(API: string, purchases?: Purchases, siw?: Siw) {
   async function loadApp([wanted]: Any[], store: Any) {
     lang = (['en', 'fr', 'es'].includes(wanted) ? wanted : 'en') as Lang; t = T[lang];
     if (!M) { const m = await get(store, '/manifest.json'); if (m.status !== 200) throw new Error('The app could not be loaded.'); M = m.body; }
+    // The app's fixed words follow the language the app is written in, so a screen never mixes two.
+    if (Array.isArray(M.langs) && M.langs.length) { const ok = M.langs.filter((l: string) => ['en', 'fr', 'es'].includes(l)); if (ok.length) { lang = (ok.includes(wanted) ? wanted : ok[0]) as Lang; t = T[lang]; } }
     ME = { signedIn: false };
     if (siw && M.signIn && !store.get('session') && (M.signInWith || []).includes('apple') && !readyNonce) await prepareNonce(store);
     if (M.signIn && store.get('session')) {
@@ -211,6 +256,7 @@ export function makeAnswer(API: string, purchases?: Purchases, siw?: Siw) {
     // Each view the screens show, fetched once per refresh.
     const names = new Set<string>();
     for (const sc of UI.screens || []) for (const sec of sc.sections || []) { if (sec.view) names.add(sec.view); for (const f of Object.values<Any>(sec.fields || {})) if (f?.from) names.add(String(f.from).split('.')[0]); for (const a of sec.actions || []) for (const f of Object.values<Any>(a.fields || {})) if (f?.from) names.add(String(f.from).split('.')[0]); }
+    if (M.signIn && UI.tickets?.view && viewShape(UI.tickets.view)) names.add(UI.tickets.view);
     const views = new Map<string, Any>(), denied = new Set<string>();
     await Promise.all([...names].map(async (n) => {
       const r = await get(store, `/api/view/${n}/${encodeURIComponent(viewShape(n)?.constKey ?? 'all')}`);
