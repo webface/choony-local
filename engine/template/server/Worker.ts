@@ -277,6 +277,15 @@ export default class AppWorker extends Cloudflare.Worker<AppWorker>()(
             const cookie = yield* Effect.promise(() => auth.link(url.searchParams));
             return HttpServerResponse.text("", { status: 302, headers: { location: cookie ? "/" : "/?signin=expired", ...(cookie ? { "set-cookie": cookie } : {}) } });
           }
+          // From the phone app (bearer session): a one-minute link that opens this page signed in.
+          if (url.pathname === "/auth/handoff" && request.method === "POST") {
+            const h = yield* Effect.promise(() => auth.handoff(sessionCookies(request.cookies, request.headers["authorization"])));
+            return h ? json({ ok: true, path: `/auth/enter?h=${encodeURIComponent(h)}` }) : json({ ok: false, error: "sign_in" }, 401);
+          }
+          if (url.pathname === "/auth/enter" && request.method === "GET") {
+            const cookie = yield* Effect.promise(() => auth.enter(url.searchParams.get("h") ?? ""));
+            return HttpServerResponse.text("", { status: 302, headers: { location: cookie ? "/" : "/?signin=expired", "cache-control": "no-store", "referrer-policy": "no-referrer", ...(cookie ? { "set-cookie": cookie } : {}) } });
+          }
           if (url.pathname === "/auth/out" && request.method === "POST")
             return HttpServerResponse.jsonUnsafe({ ok: true }, { headers: { "set-cookie": auth.signOut() } });
           return json({ error: "no such route" }, 404);

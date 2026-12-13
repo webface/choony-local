@@ -171,6 +171,7 @@ component App
   mutation signedIn as shape Reply refreshes app then afterSignIn
   mutation signedOut as shape Reply refreshes app
   mutation browser as shape BrowserResult refreshes app then afterBrowser
+  mutation handed as shape Reply then afterHandoff
   mutation uploaded as shape Uploaded then afterUpload
   state uploading = ""
   // The cover until it has been seen, then (for an app with sign-in) the sign-in page until signed in.
@@ -269,7 +270,9 @@ component App
     if top(nav).name.startsWith("do_")
       nav = back(nav)
   action manage
-    send browser = openBrowser(url=webAddress())
+    send handed = handoff(webAddress())
+  action afterHandoff
+    send browser = openBrowser(url=(match handed { case some(r) => (r.url != "" ? r.url : webAddress()), case none => webAddress() }))
   // A photo or PDF for a form: the system picker, then the app's own upload, whose address fills the field.
   action pickFile(k: string)
     showPicker(`file-${k}`)

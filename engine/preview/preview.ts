@@ -167,6 +167,11 @@ const server = http.createServer(async (req, res) => {
     if (p === "/auth/code" && req.method === "POST") { const b = await bodyOf(req); const e = String(b.email ?? "").trim().toLowerCase(), n = String(b.name ?? "").trim().slice(0, 40), c = String(b.code ?? "").replace(/[\s-]+/g, "").toUpperCase();
       if (!/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(e) || !n || !/^[A-Z2-9]{8}$/.test(c)) return send(res, 400, { ok: false, error: "bad_code" });
       return send(res, 200, { ok: true, token: Buffer.from(JSON.stringify({ e, n })).toString("base64url") }); }
+    // The phone app's hand-off to the web page (simulated like the rest of sign-in: the link carries the session).
+    if (p === "/auth/handoff" && req.method === "POST") { const me = personOf(req); if (!me) return send(res, 401, { ok: false, error: "sign_in" });
+      return send(res, 200, { ok: true, path: `/auth/enter?h=${Buffer.from(JSON.stringify({ e: me.email, n: me.name })).toString("base64url")}` }); }
+    if (p === "/auth/enter") { const h = String(new URL(req.url ?? "/", "http://x").searchParams.get("h") ?? ""); if (!/^[A-Za-z0-9_-]+$/.test(h)) return send(res, 302, {}, { location: "/?signin=expired" });
+      return send(res, 302, {}, { location: "/", "set-cookie": `pv=${h}; Path=/; HttpOnly; SameSite=Lax` }); }
     if (p === "/auth/out") return send(res, 200, { ok: true }, { "set-cookie": "pv=; Path=/; Max-Age=0" });
     const v = p.match(/^\/api\/view\/([A-Za-z0-9_]+)\/([^/]+)$/);
     if (v) { if (!viewNames.has(v[1])) return send(res, 404, { error: "no such view" });

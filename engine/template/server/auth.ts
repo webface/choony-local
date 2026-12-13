@@ -96,6 +96,23 @@ export function makeAuth(cfg: Config) {
         return { email: s.e, name: s.n, handle: await handleOf(s.e, s.n) };
       } catch { return null; }
     },
+    // The phone app opens the web page signed in: its session buys a link that is good for one minute
+    // (the browser it opens cannot take the app's token), and the page turns it into the session cookie.
+    async handoff(cookies: Readonly<Record<string, string>>): Promise<string | null> {
+      const p = await this.person(cookies);
+      if (!p) return null;
+      const payload = b64u(JSON.stringify({ e: p.email, n: p.name, x: Math.floor(Date.now() / 1000) + 60 }));
+      return `${payload}.${await mac(`h|${payload}`)}`;
+    },
+    async enter(h: string): Promise<string | null> {
+      const [payload, sig] = String(h ?? "").split(".");
+      if (!payload || !sig || !same(sig, await mac(`h|${payload}`))) return null;
+      try {
+        const s = JSON.parse(unb64u(payload));
+        if (!(s.x > Date.now() / 1000) || !EMAIL.test(s.e)) return null;
+        return `pf_s=${await session(s.e, cleanName(s.n))}; Path=/; HttpOnly; Secure; SameSite=Lax; Max-Age=${30 * DAY}`;
+      } catch { return null; }
+    },
     signOut: () => "pf_s=; Path=/; HttpOnly; Secure; SameSite=Lax; Max-Age=0",
   };
 }

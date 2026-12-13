@@ -321,6 +321,16 @@ export function makeAnswer(API: string, purchases?: Purchases) {
       }
       return failed.length ? { ok: false, error: failed.join(' '), url: '', message: '' } : { ok: true, error: '', url: '', message: said.join(' ') };
     },
+    // Manage on the web: a signed-in person gets a one-minute link that opens the page signed in; anyone
+    // else (or when the server cannot be reached) gets the plain address.
+    handoff: async ([web], store) => {
+      const base = String(web || API).replace(/\/$/, '');
+      if (store.get('session')) {
+        try { const r = await post(store, '/auth/handoff', {}); if (r.body.ok && typeof r.body.path === 'string' && r.body.path.startsWith('/auth/enter?')) return { ok: true, error: '', url: base + r.body.path, message: '' }; }
+        catch (e) { if ((e as { code?: string })?.code === 'bake') throw e; }
+      }
+      return { ok: true, error: '', url: base, message: '' };
+    },
     signOut: async (_args, store) => { store.forget('session'); ME = { signedIn: false }; return { ok: true, error: '', url: '', message: '' }; },
     submit: async ([key, drafts], store) => {
       const form = FORMS.get(key); if (!form) return { ok: false, error: t.failed, url: '', message: '' };
@@ -349,7 +359,7 @@ export function makeAnswer(API: string, purchases?: Purchases) {
     },
   };
   // Every reply the view reads as a Reply carries iap (empty unless the App Store should take over).
-  const REPLY = new Set(['askCode', 'signIn', 'signOut', 'submit', 'deliver']);
+  const REPLY = new Set(['askCode', 'signIn', 'signOut', 'submit', 'deliver', 'handoff']);
   return (source: string, args: Any[], store: Any, storage?: Any) => REPLY.has(source)
     ? sources[source]!(args, store, storage).then((r: Any) => ({ iap: '', ...r }))
     : sources[source]!(args, store, storage);
