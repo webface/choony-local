@@ -318,8 +318,8 @@ const server = http.createServer(async (req, res) => {
       const b: any = await bodyOf(req), k = `push:${me.email}`, cur = kv[k] ?? { web: [], expo: [] };
       if (b.off === true) { cur.web = cur.web.filter((s: any) => s.endpoint !== b.endpoint); kv[k] = cur; kvSave(); return send(res, 200, { ok: true }); }
       const sub = b.web ? More.cleanSubscription(b.web) : null;
-      const apns = b.apns ? More.cleanApns(b.apns, bundleIdsOf(R.ui)) : null;
-      if (sub) cur.web = [...cur.web.filter((s: any) => s.endpoint !== sub.endpoint), sub].slice(-5); else if (More.isExpoToken(b.expo)) cur.expo = [...(cur.expo ?? []), b.expo].slice(-5); else if (apns) cur.apns = [...(cur.apns ?? []).filter((x: any) => x.t !== apns.t), apns].slice(-5); else return send(res, 400, { ok: false, error: "bad_subscription" });
+      const apns = b.apns ? More.cleanApns(b.apns, bundleIdsOf(R.ui)) : null, fcm = b.android ? More.cleanFcm(b.android, bundleIdsOf(R.ui)) : null;
+      if (sub) cur.web = [...cur.web.filter((s: any) => s.endpoint !== sub.endpoint), sub].slice(-5); else if (More.isExpoToken(b.expo)) cur.expo = [...(cur.expo ?? []), b.expo].slice(-5); else if (apns) cur.apns = [...(cur.apns ?? []).filter((x: any) => x.t !== apns.t), apns].slice(-5); else if (fcm) cur.fcm = [...(cur.fcm ?? []).filter((x: any) => x.t !== fcm.t), fcm].slice(-5); else return send(res, 400, { ok: false, error: "bad_subscription" });
       kv[k] = cur; kvSave(); return send(res, 200, { ok: true, devices: cur.web.length + (cur.expo?.length ?? 0) + (cur.apns?.length ?? 0) }); }
     if (p === "/api/sms") { const me = who(req); if (!me) return send(res, 401, { ok: false, error: "sign_in" }); const k = `sms:${me.email}`;
       if (req.method === "GET") return send(res, 200, { ok: true, on: process.env.PREVIEW_SMS === "1", phone: kv[k]?.phone ?? "" });

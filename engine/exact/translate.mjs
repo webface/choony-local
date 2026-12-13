@@ -43,7 +43,9 @@ export async function appFromLive(api, dir) {
   if (m.assets?.hero) assets.hero = "live";
   fs.mkdirSync(path.join(dir, "ui"), { recursive: true }); fs.mkdirSync(path.join(dir, "server"), { recursive: true });
   fs.writeFileSync(path.join(dir, "ui/app.json"), JSON.stringify(m.ui));
-  fs.writeFileSync(path.join(dir, "server/rules.json"), JSON.stringify({ title: m.title, brief: m.brief ?? "", rules: m.rules ?? [], ui: m.ui, assets }));
+  // The sign-ins and notifications the app's owner turned on travel with it, so the phone app offers the same.
+  const auth = { oauth: Array.isArray(m.signInWith) ? m.signInWith : [], push: m.nativePush === true };
+  fs.writeFileSync(path.join(dir, "server/rules.json"), JSON.stringify({ title: m.title, brief: m.brief ?? "", rules: m.rules ?? [], ui: m.ui, assets, auth }));
   return dir;
 }
 
@@ -312,6 +314,9 @@ export function translate({ appDir, api, out, exact = process.env.EXACT || path.
     }
   }
   fs.writeFileSync(path.join(out, "app.ts"), dataModuleFor(api, sold.size > 0, siw, bundleId, pushOf(app)));
+  // Android notifications: Firebase's configuration for this app (Choony's Firebase project), beside app.json.
+  const gs = app.rules?.auth?.googleServices;
+  if (pushOf(app) && gs && typeof gs === "object") fs.writeFileSync(path.join(out, "google-services.json"), JSON.stringify(gs, null, 2) + "\n");
   fs.copyFileSync(path.join(KIT, "choony.ts"), path.join(out, "choony.ts"));
   // Android pins its Maven libraries: the kit's lock files cover the in-app browser. An app that
   // sells in-app adds the billing library, so it writes its own (README: --write-locks, once).

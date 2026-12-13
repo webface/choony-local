@@ -394,6 +394,12 @@ export function cleanPhone(x: unknown): string | null {
   if (d.length < 11 || d.length > 15 || (d.length === 11 && /^1[01]/.test(d))) return null;
   return d;
 }
+// An Android app's Firebase registration token, with the app it belongs to.
+export function cleanFcm(x: any, apps: string[]): { t: string; b: string } | null {
+  const t = String(x?.token ?? ""), b = String(x?.app ?? "");
+  if (!/^[\w:-]{100,400}$/.test(t) || !apps.includes(b)) return null;
+  return { t, b };
+}
 export const isExpoToken = (x: unknown) => typeof x === "string" && /^Expo(nent)?PushToken\[[A-Za-z0-9_-]{10,}\]$/.test(x);
 
 // ---------- The app's language ----------

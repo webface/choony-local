@@ -169,7 +169,7 @@ await t("text reminders: a member's number gets the owner's message by text (the
   assert.ok(sms.some((x: any) => x.to === "16475550100" && /Studio closed Monday/.test(x.text) && x.kind === "message"), JSON.stringify(sms).slice(0, 300));
   assert.ok(sms.every((x: any) => x.to === "16475550100"), "only people who gave a number");
 });
-await t("iPhone notifications: tokens for this app only, sent through Choony's backend, dead ones dropped", async () => {
+await t("phone notifications (iPhone and Android): tokens for this app only, sent through Choony's backend, dead ones dropped", async () => {
   assert.equal((await req("/manifest.json")).j.nativePush, true);
   let who = "";
   for (const tok of [ann, bob, cat, dan]) if (((await req("/api/tickets", { tok })).j.tickets ?? []).length) { who = tok; break; }
@@ -177,11 +177,15 @@ await t("iPhone notifications: tokens for this app only, sent through Choony's b
   assert.equal((await req("/api/push", { tok: who, body: { apns: { token: good, bundle: "com.someone.else" } } })).status, 400, "another app's id is refused");
   assert.equal((await req("/api/push", { tok: who, body: { apns: { token: good, bundle } } })).j.ok, true);
   assert.equal((await req("/api/push", { tok: who, body: { apns: { token: dead, bundle } } })).j.devices >= 2, true);
+  const fcm = "f".repeat(30) + ":" + "A".repeat(140);
+  assert.equal((await req("/api/push", { tok: who, body: { android: { token: fcm, app: "com.someone.else" } } })).status, 400, "another Android app is refused");
+  assert.equal((await req("/api/push", { tok: who, body: { android: { token: fcm, app: bundle } } })).j.ok, true);
   const before = ((await relay()).apns ?? []).length;
   await req("/api/owner/message", { tok: owner, body: { event: "all", subject: "Glaze night moved", body: "Now on Thursday." } });
   await wait(800);
   const sent = ((await relay()).apns ?? []).slice(before);
   assert.ok(sent.some((x: any) => x.to?.some((d: any) => d.t === good && d.b === bundle) && x.title === "Glaze night moved"), JSON.stringify(sent).slice(0, 300));
+  assert.ok(sent.some((x: any) => x.android?.some((d: any) => d.t === fcm && d.b === bundle)), "the Android phone too");
   const before2 = ((await relay()).apns ?? []).length;
   await req("/api/owner/message", { tok: owner, body: { event: "all", subject: "Again", body: "x" } });
   await wait(800);

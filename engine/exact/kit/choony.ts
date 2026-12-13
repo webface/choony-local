@@ -438,9 +438,9 @@ export function makeAnswer(API: string, purchases?: Purchases, siw?: Siw) {
     // This phone's push token, kept by the app's server for this person (Choony's backend sends with Apple).
     registerPush: async ([sub], store) => {
       try {
-        const a = sub?.apple;
-        if (!a?.deviceToken) return { ok: false, error: t.pushFailed, url: '', message: '' };
-        const r = await post(store, '/api/push', { apns: { token: a.deviceToken, bundle: a.appId, env: a.environment || 'production' } });
+        const a = sub?.apple, g = sub?.android;
+        if (!a?.deviceToken && !g?.token) return { ok: false, error: t.pushFailed, url: '', message: '' };
+        const r = await post(store, '/api/push', a?.deviceToken ? { apns: { token: a.deviceToken, bundle: a.appId, env: a.environment || 'production' } } : { android: { token: g.token, app: g.appId } });
         return r.body.ok ? { ok: true, error: '', url: '', message: '' } : { ok: false, error: t.pushFailed, url: '', message: '' };
       } catch (e) { return offline(e); }
     },
