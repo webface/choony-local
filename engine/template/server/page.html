@@ -783,7 +783,10 @@ async function ownerTools(box) {
     ${inv ? `<h2>${esc(XT.inviteTitle)}</h2><p class="s">${esc(XT.inviteNote)}</p><form class="f" id="ivf"><div class="grid2"><label class="fl">Email<input name="email" type="email" multiple required></label></div><div class="go"><button class="btn">${esc(XT.invite)}</button></div></form>${(inv.invited || []).length ? `<div class="mg-wrap"><table class="mg"><tbody>${inv.invited.map((e) => `<tr><td>${esc(e)}</td><td class="a"><button class="btn quiet" data-uninv="${esc(e)}">${esc(XT.remove)}</button></td></tr>`).join("")}</tbody></table></div>` : ""}` : ""}
     ${tix ? `<h2>${esc(XT.msgTitle)}</h2><p class="s">${esc(XT.msgNote)}</p><form class="f" id="msgf"><div class="grid2"><label class="fl">${esc(XT.msgTo)}<select name="event"><option value="all">${esc(XT.msgAll)}</option>${evs.map((x) => `<option value="${esc(`${x.title}|${x.at ?? ""}`)}">${esc(x.title)}${x.at ? ` · ${esc(new Date(x.at).toLocaleString(lang, { weekday: "short", month: "short", day: "numeric", hour: "numeric", minute: "2-digit" }))}` : ""}</option>`).join("")}</select></label><label class="fl">${esc(XT.msgSubject)}<input name="subject" maxlength="120" required></label></div><label class="fl">${esc(XT.msgBody)}<textarea name="body" rows="5" maxlength="2000" required></textarea></label><label class="chip" style="cursor:pointer;margin:8px 0"><input type="checkbox" name="refund"> ${esc(XT.msgRefund)}</label><div class="go"><button class="btn">${esc(XT.msgSend)}</button></div></form>` : ""}
     ${codes && set ? `<h2>${esc(GT.owner)}</h2><form class="f" id="gsf"><label class="chip" style="cursor:pointer"><input type="checkbox" name="on" ${set.settings?.gift?.on ? "checked" : ""}> ${esc(GT.on)}</label><label class="fl">${esc(GT.amounts)} (${esc(c0.toUpperCase())})<input name="amounts" value="${esc((set.settings?.gift?.amounts || [2500, 5000, 10000]).map((n) => n / 100).join(", "))}"></label><div class="go"><button class="btn">${esc(GT.save)}</button></div></form>` : ""}
+    <h2>${esc(IM.title)}</h2><p class="s">${esc(IM.note)}</p><div id="imBox"></div>
     ${set ? `<h2>${esc(XT.securityTitle)}</h2><label class="chip" style="cursor:pointer"><input type="checkbox" id="stsf" ${set.settings?.twoStepStaff ? "checked" : ""}> ${esc(XT.staffTwoStep)}</label>` : ""}`;
+    // The owner's forms here hold the page still while being filled in, like every other form.
+    for (const f of box.querySelectorAll("form.f")) f.oninput = () => { f.dataset.dirty = "1"; };
     if ($("cdf")) $("cdf").onsubmit = async (e) => { e.preventDefault(); const fd = new FormData(e.currentTarget), amt = fd.get("amount"), u = fd.get("until");
       const r = await postJ("/api/owner/codes", { code: fd.get("code"), percent: fd.get("percent") || undefined, cents: amt ? Math.round(Number(amt) * 100) : undefined, max: fd.get("max") || undefined, until: u ? new Date(u + "T23:59:59").getTime() : undefined });
       if (r.ok) { codes.codes = r.codes; draw(); toast("ok", XT.saved); } else toast("no", t.invalid, r.error === "percent_or_amount" ? `${XT.percent} / ${XT.amountOff}` : ""); };
@@ -796,7 +799,67 @@ async function ownerTools(box) {
     if ($("gsf")) $("gsf").onsubmit = async (e) => { e.preventDefault(); const fd = new FormData(e.currentTarget);
       const r = await postJ("/api/owner/settings", { gift: { on: !!fd.get("on"), amounts: String(fd.get("amounts") || "").split(/[,\s]+/).filter(Boolean).map((x) => Math.round(Number(x) * 100)) } });
       if (r.ok) { set.settings = r.settings; toast("ok", XT.saved); } else toast("no", t.failed); };
+    importer($("imBox"), inv);
     if ($("stsf")) $("stsf").onchange = async (e) => { const r = await postJ("/api/owner/settings", { twoStepStaff: e.currentTarget.checked }); toast(r.ok ? "ok" : "no", r.ok ? XT.saved : t.failed); };
+  };
+  draw();
+}
+
+// ---------- Import (a CSV from Eventbrite or anywhere): rows into an owner's form, emails into the invite list ----------
+const IM = ({ en: { title: "Import", note: "Bring in a spreadsheet saved as CSV, such as Eventbrite's event or attendee export: each row goes through one of your forms, checked by the app's rules like anything typed in.", file: "CSV file", into: "Add each row with", col: "From column", skip: "(leave empty)", run: "Import {n} rows", inviteAll: "Invite every email in column", inviteGo: "Invite", done: "{n} added", refusedN: "{n} refused", invited: "{n} invited", none: "That file has no rows." },
+  fr: { title: "Importer", note: "Importez un tableur enregistré en CSV, comme l'export d'événements ou de participants d'Eventbrite : chaque ligne passe par un de vos formulaires, vérifiée par les règles de l'app comme une saisie.", file: "Fichier CSV", into: "Ajouter chaque ligne avec", col: "Depuis la colonne", skip: "(laisser vide)", run: "Importer {n} lignes", inviteAll: "Inviter chaque courriel de la colonne", inviteGo: "Inviter", done: "{n} ajoutées", refusedN: "{n} refusées", invited: "{n} invités", none: "Ce fichier n'a aucune ligne." },
+  es: { title: "Importar", note: "Trae una hoja de cálculo guardada como CSV, como la exportación de eventos o asistentes de Eventbrite: cada fila pasa por uno de tus formularios, comprobada por las reglas de la app como cualquier dato escrito.", file: "Archivo CSV", into: "Añadir cada fila con", col: "De la columna", skip: "(dejar vacío)", run: "Importar {n} filas", inviteAll: "Invitar cada correo de la columna", inviteGo: "Invitar", done: "{n} añadidas", refusedN: "{n} rechazadas", invited: "{n} invitados", none: "Ese archivo no tiene filas." } })[typeof lang === "string" && ["fr", "es"].includes(lang) ? lang : "en"];
+// RFC 4180 CSV: quoted fields, doubled quotes, commas and line breaks inside quotes.
+function parseCsv(text) {
+  const rows = [[]]; let f = "", q = false;
+  for (let i = 0; i < text.length; i++) { const c = text[i];
+    if (q) { if (c === '"') { if (text[i + 1] === '"') { f += '"'; i++; } else q = false; } else f += c; continue; }
+    if (c === '"') q = true; else if (c === ",") { rows.at(-1).push(f); f = ""; } else if (c === "\n" || c === "\r") { if (c === "\r" && text[i + 1] === "\n") i++; rows.at(-1).push(f); f = ""; rows.push([]); } else f += c; }
+  if (f !== "" || rows.at(-1).length) rows.at(-1).push(f);
+  const clean = rows.filter((r) => r.some((x) => x.trim() !== ""));
+  const head = (clean.shift() || []).map((h) => h.replace(/^\uFEFF/, "").trim());
+  return { head, rows: clean.map((r) => Object.fromEntries(head.map((h, i) => [h, (r[i] ?? "").trim()]))) };
+}
+const norm = (s) => String(s).toLowerCase().replace(/[^a-z0-9]/g, "");
+function importer(box, inv) {
+  if (!box) return;
+  const forms = []; for (const sc of UI.screens) for (const x of sc.sections || []) if (x.type === "form" && x.owner === true && cmd(x.command)) forms.push(x);
+  let data = null;
+  const draw = () => {
+    const form = forms[+($("imForm")?.value || 0)], c = form ? cmd(form.command) : null;
+    const fill = c ? c.fields.filter((f) => !(form.fields || {})[f.name]?.me && !(form.fields || {})[f.name]?.now) : [];
+    // Same name first, then words that mean the same thing (Eventbrite: "Event ID", "Event Start Date", "Capacity").
+    const SYN = [["id", "code", "ref"], ["start", "starts", "date", "when", "time", "begins"], ["seats", "capacity", "spots", "places", "quantity", "qty"], ["name", "title", "event"], ["email", "mail", "courriel", "correo"], ["price", "cost", "amount"], ["end", "ends", "finish"]];
+    const wordsOf = (x) => String(x).replace(/([a-z])([A-Z])/g, "$1 $2").toLowerCase().split(/[^a-z0-9]+/).filter(Boolean);
+    const score = (f, h) => { const fw = [...wordsOf(f.name), ...wordsOf((form.fields || {})[f.name]?.label || "")], hw = wordsOf(h); let n = 0;
+      for (const w of fw) { if (hw.includes(w)) n += 3; for (const g of SYN) if (g.includes(w) && hw.some((x) => g.includes(x))) n += 2; } return n; };
+    const guess = (f) => { const exact = data.head.find((h) => norm(h) === norm(f.name)); if (exact) return exact; const best = data.head.map((h) => [h, score(f, h)]).sort((a, b) => b[1] - a[1])[0]; return best && best[1] > 0 ? best[0] : ""; };
+    box.innerHTML = `<form class="f" id="imF"><label class="fl">${esc(IM.file)}<input type="file" id="imFile" accept=".csv,text/csv"></label>${data ? (data.rows.length ? `${forms.length ? `<label class="fl">${esc(IM.into)}<select id="imForm">${forms.map((x, i) => `<option value="${i}" ${x === form ? "selected" : ""}>${esc(x.title || words(x.command))}</option>`).join("")}</select></label>
+      <div class="grid2">${fill.map((f) => `<label class="fl">${esc((form.fields || {})[f.name]?.label || words(f.name))} · ${esc(IM.col)}<select data-map="${esc(f.name)}"><option value="">${esc(IM.skip)}</option>${data.head.map((h) => `<option ${h === guess(f) ? "selected" : ""}>${esc(h)}</option>`).join("")}</select></label>`).join("")}</div>
+      <div class="go"><button class="btn" id="imRun" type="button">${esc(IM.run.replace("{n}", data.rows.length))}</button></div>` : ""}
+      ${inv ? `<div class="grid2" style="margin-top:12px"><label class="fl">${esc(IM.inviteAll)}<select id="imEmail">${data.head.map((h) => `<option ${/e-?mail|courriel|correo/i.test(h) ? "selected" : ""}>${esc(h)}</option>`).join("")}</select></label></div><div class="go"><button class="btn ghost" id="imInv" type="button">${esc(IM.inviteGo)}</button></div>` : ""}` : `<p class="s">${esc(IM.none)}</p>`) : ""}</form>`;
+    $("imFile").onchange = async (e) => { const file = e.target.files?.[0]; if (!file) return; data = parseCsv(await file.text()); draw(); };
+    // A file being imported holds the page still: the regular refresh waits for it.
+    if (data) $("imF").dataset.dirty = "1";
+    if ($("imForm")) $("imForm").onchange = draw;
+    if ($("imRun")) $("imRun").onclick = async () => {
+      const map = Object.fromEntries([...box.querySelectorAll("[data-map]")].map((s) => [s.dataset.map, s.value]).filter(([, v]) => v));
+      $("imRun").disabled = true; let made = 0, refused = 0;
+      for (const row of data.rows) {
+        const body = {};
+        for (const f of c.fields) { const col = map[f.name]; if (!col || row[col] === "") continue; const v = row[col];
+          body[f.name] = f.type === "integer" || f.type === "number" ? (isTime(f) ? new Date(v).getTime() || Number(v) : Number(String(v).replace(/[^0-9.-]/g, ""))) : f.type === "boolean" ? /^(y|yes|true|1|oui|si|sí)$/i.test(v) : isIsoTime(f) ? new Date(v).toISOString() : v; }
+        const r = await postJ(`/api/cmd/${c.tag}`, { ...body, lang });
+        if (r.ok) made++; else refused++;
+        $("imRun").textContent = `${made + refused} / ${data.rows.length}`;
+      }
+      toast(made ? "ok" : "no", IM.done.replace("{n}", made), refused ? IM.refusedN.replace("{n}", refused) : ""); data = null; draw(); refresh(true);
+    };
+    if ($("imInv")) $("imInv").onclick = async () => {
+      const col = $("imEmail").value, emails = [...new Set(data.rows.map((r) => String(r[col] || "").trim().toLowerCase()).filter((e) => /^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(e)))];
+      const r = await postJ("/api/owner/invites", { email: emails.join(" "), lang });
+      toast(r.ok ? "ok" : "no", r.ok ? IM.invited.replace("{n}", emails.length) : t.invalid);
+    };
   };
   draw();
 }
