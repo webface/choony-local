@@ -385,6 +385,15 @@ export function cleanApns(x: any, bundles: string[]): { t: string; b: string; e:
   if (!/^[0-9a-f]{64,200}$/.test(t) || !bundles.includes(b)) return null;
   return { t, b, e: x?.env === "development" ? "development" : "production" };
 }
+// A phone number for texts: North American 10 digits (1 added), or 11 to 15 digits with the country code.
+export function cleanPhone(x: unknown): string | null {
+  const t = String(x ?? "").trim();
+  if (!/^\+?[\d\s().-]{7,22}$/.test(t)) return null;
+  let d = t.replace(/\D/g, "");
+  if (d.length === 10) d = "1" + d;
+  if (d.length < 11 || d.length > 15 || (d.length === 11 && /^1[01]/.test(d))) return null;
+  return d;
+}
 export const isExpoToken = (x: unknown) => typeof x === "string" && /^Expo(nent)?PushToken\[[A-Za-z0-9_-]{10,}\]$/.test(x);
 
 // ---------- The app's language ----------

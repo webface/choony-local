@@ -91,6 +91,8 @@ const manifest = {
   // Apple Wallet passes: signed by Choony's backend, so only for apps that run on Choony's cloud.
   // Notifications in the iPhone and Mac app (the owner's switch; Choony's backend sends them).
   nativePush: !OWN && (rules as any).auth?.push === true,
+  // Text reminders: the owner pays for them on Choony; people add their number in their account.
+  sms: !OWN && (rules as any).auth?.sms === true && !!(rules as any).ui?.signIn,
   wallet: !!More.ticketsOf((rules as any).ui) && !OWN && !!(rules as any).auth?.relay && (rules as any).auth?.wallet === true,
   brief: (rules as any).brief ?? "",
   rules: (rules as any).rules ?? [],
@@ -217,8 +219,18 @@ export default class AppWorker extends Cloudflare.Worker<AppWorker>()(
       if (gone.length) yield* kvPut(`push:${e}`, { ...subs, web: (subs.web ?? []).filter((s: any) => !gone.includes(s.endpoint)), apns: (subs.apns ?? []).filter((a: any) => !gone.includes(a.t)) }, 400 * 86400);
     }).pipe(Effect.catch(() => Effect.void)) as any;
     // Every email to a person also reaches their phone, when they turned notifications on.
-    const notifyMail = (m: { to: "me" | "owner"; email?: string; line: string; fields: Record<string, unknown>; lang: string; body?: string }) =>
-      mailOnly(m).then(() => (m.to === "me" && m.email ? Effect.runPromise(pushTo(m.email, m.line, m.body ?? Object.entries(m.fields ?? {}).filter(([, v]) => typeof v === "string" || typeof v === "number").slice(0, 3).map(([k, v]) => `${k}: ${v}`).join(" · ")) as any) : undefined), () => undefined);
+    // Text reminders (a paid add-on on Choony): the person's number, when they gave one, gets the same line by text.
+    const smsTo = (email: string, text: string, kind: "reminder" | "message"): Effect.Effect<void> => Effect.gen(function* () {
+      const ha = (rules as any).auth;
+      if (OWN || ha?.sms !== true || !ha?.secret || !ha?.relay || !store || !email) return;
+      const n: any = yield* kvGet(`sms:${email.toLowerCase()}`);
+      if (!n?.phone) return;
+      const raw = JSON.stringify({ project: ha.project, at: Math.floor(Date.now() / 1000), to: n.phone, text: `${brandName}: ${text}`.slice(0, 280), kind });
+      const sig = yield* Effect.promise(() => sign(ha.secret, raw));
+      yield* Effect.promise(() => fetch(ha.relay.replace(/\/app-mail$/, "/app-sms"), { method: "POST", headers: { "content-type": "application/json", "x-proof-sig": sig }, body: raw }).then(() => undefined, () => undefined));
+    }).pipe(Effect.catch(() => Effect.void)) as any;
+    const notifyMail = (m: { to: "me" | "owner"; email?: string; line: string; fields: Record<string, unknown>; lang: string; body?: string; text?: "reminder" | "message" }) =>
+      (m.text && m.to === "me" && m.email ? Effect.runPromise(smsTo(m.email, m.body ? `${m.line}. ${m.body}` : m.line, m.text)) : Promise.resolve()).then(() => mailOnly(m)).then(() => (m.to === "me" && m.email ? Effect.runPromise(pushTo(m.email, m.line, m.body ?? Object.entries(m.fields ?? {}).filter(([, v]) => typeof v === "string" || typeof v === "number").slice(0, 3).map(([k, v]) => `${k}: ${v}`).join(" · ")) as any) : undefined), () => undefined);
     const teamOf = (): Effect.Effect<Record<string, string[]>> =>
       teamKv ? teamKv.get("team", "text").pipe(Effect.map((t) => { try { return t ? JSON.parse(t) : {}; } catch { return {}; } }), Effect.orElseSucceed(() => ({}))) as any : Effect.succeed({});
     const heldBy = (email?: string) => Effect.map(teamOf(), (t) => (email ? (t[email.toLowerCase()] ?? []).filter((r) => ROLES.includes(r)) : []));
@@ -442,7 +454,7 @@ export default class AppWorker extends Cloudflare.Worker<AppWorker>()(
           const f = More.fillFrom(row, th.fill), out = yield* runSystem(th.command, f);
           if (out.ok && th.tell && row[th.tell] != null) {
             const to: any = yield* kvGet(`who:${String(row[th.tell])}`);
-            if (to?.e) yield* Effect.promise(() => notifyMail({ to: "me", email: String(to.e), line: th.line || "There is news about your booking", fields: f, lang }));
+            if (to?.e) yield* Effect.promise(() => notifyMail({ to: "me", email: String(to.e), line: th.line || "There is news about your booking", fields: f, lang, text: "reminder" }));
             // Seated from a waitlist after a cancel: they get the booking's reminder too, as if they had booked.
             const rmx = cancels.get(tag) ? reminds.get(cancels.get(tag)!.of) : undefined;
             if (to?.e && rmx) {
@@ -494,7 +506,7 @@ export default class AppWorker extends Cloudflare.Worker<AppWorker>()(
         if (!lists.has(lk)) lists.set(lk, yield* readList(rm.view, rm.list));
         const row = More.rowFor(lists.get(lk)!, rm.match, x.f), d = More.reminderDue(row, rm, at);
         if (d === "wait") { keep.push(x); continue; }
-        if (d === "send") yield* Effect.promise(() => notifyMail({ to: "me", email: x.e, line: rm.line, fields: Object.fromEntries(Object.entries(row ?? {}).filter(([k, v]) => !/id$/i.test(k) && (typeof v === "string" || typeof v === "number")).slice(0, 8)), lang: x.l }));
+        if (d === "send") yield* Effect.promise(() => notifyMail({ to: "me", email: x.e, line: rm.line, text: "reminder", fields: Object.fromEntries(Object.entries(row ?? {}).filter(([k, v]) => !/id$/i.test(k) && (typeof v === "string" || typeof v === "number")).slice(0, 8)), lang: x.l }));
       }
       if (keep.length !== list.length) yield* kvPut("reminders", keep, 400 * 86400);
     }).pipe(Effect.catch(() => Effect.void)) as any;
@@ -824,6 +836,19 @@ export default class AppWorker extends Cloudflare.Worker<AppWorker>()(
         }
         // ---------- Notifications: the service worker, the app's public key, a device's subscription, its inbox ----------
         if (url.pathname === "/sw.js" && request.method === "GET") return HttpServerResponse.text(SW_JS, { headers: { "content-type": "text/javascript; charset=utf-8", "cache-control": "no-cache", "service-worker-allowed": "/" } });
+        // A person's number for text reminders (only where the owner pays for them): stored for that person alone.
+        if (url.pathname === "/api/sms" && store && signIn) {
+          const person = yield* who(request);
+          if (!person) return json({ ok: false, error: "sign_in" }, 401);
+          const k = `sms:${person.email.toLowerCase()}`;
+          if (request.method === "GET") { const n: any = yield* kvGet(k); return json({ ok: true, on: (rules as any).auth?.sms === true, phone: n?.phone ?? "" }); }
+          const b: any = yield* Effect.orElseSucceed(request.json, () => ({}));
+          if (b?.phone === "" || b?.off === true) { yield* Effect.asVoid(Effect.orElseSucceed(store.delete(k) as any, () => undefined)); return json({ ok: true, phone: "" }); }
+          const phone = More.cleanPhone(b?.phone);
+          if (!phone) return json({ ok: false, error: "bad_number" }, 400);
+          yield* kvPut(k, { phone, at: Date.now() }, 3650 * 86400);
+          return json({ ok: true, phone });
+        }
         if (url.pathname === "/api/push" && store && signIn) {
           if (request.method === "GET") { const jwk = yield* vapidKey(); return json({ ok: true, publicKey: jwk ? More.vapidPublic(jwk) : "" }); }
           const person = yield* who(request);
@@ -1042,7 +1067,7 @@ export default class AppWorker extends Cloudflare.Worker<AppWorker>()(
             const seen = new Set<string>();
             for (const r of picked.slice(0, 500)) {
               const h = String(r?.[TICKETS.who] ?? ""), to: any = yield* kvGet(`who:${h}`);
-              if (to?.e && !seen.has(to.e)) { seen.add(to.e); yield* Effect.promise(() => notifyMail({ to: "me", email: String(to.e), line: subject, fields: {}, lang, body: text })); sent++; }
+              if (to?.e && !seen.has(to.e)) { seen.add(to.e); yield* Effect.promise(() => notifyMail({ to: "me", email: String(to.e), line: subject, fields: {}, lang, body: text, text: "message" })); sent++; }
               // The payment for this booking, found the way a cancel finds it (the fields the two share).
               if (b?.refund === true) for (const [cmd, list] of refundsFor) for (const x of list) {
                 const k = `paid:${yield* Effect.promise(() => More.matchKey(cmd, x.fields, r))}`, ref: any = yield* kvGet(k);

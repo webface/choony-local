@@ -153,4 +153,39 @@ await t("an Apple Wallet pass: asked of Choony's backend for the person's own ti
   assert.equal(p?.pass?.serial, mine[0].code); assert.equal(p?.pass?.lang, "fr"); assert.match(p?.pass?.url, new RegExp(`/t/${mine[0].code}$`)); assert.ok(p?.project);
   assert.equal((await fetch(`${B}/api/ticket/AAAAAAAAAA.pkpass`)).status, 404, "no pass for a code that is not a ticket");
 });
+await t("text reminders: a member's number gets the owner's message by text (the add-on is on)", async () => {
+  assert.equal((await req("/manifest.json")).j.sms, true);
+  let who = "";
+  for (const tok of [ann, bob, cat, dan]) if (((await req("/api/tickets", { tok })).j.tickets ?? []).length) { who = tok; break; }
+  assert.ok(who, "someone holds a booking");
+  assert.equal((await req("/api/sms", { tok: who, body: { phone: "not a number" } })).status, 400);
+  assert.equal((await req("/api/sms", { tok: who, body: { phone: "(647) 555-0100" } })).j.phone, "16475550100");
+  assert.equal((await req("/api/sms", { tok: who })).j.phone, "16475550100");
+  const before = ((await relay()).sms ?? []).length;
+  const r = await req("/api/owner/message", { tok: owner, body: { event: "all", subject: "Studio closed Monday", body: "The kiln is being serviced." } });
+  assert.equal(r.j.ok, true, JSON.stringify(r.j));
+  await wait(800);
+  const sms = ((await relay()).sms ?? []).slice(before);
+  assert.ok(sms.some((x: any) => x.to === "16475550100" && /Studio closed Monday/.test(x.text) && x.kind === "message"), JSON.stringify(sms).slice(0, 300));
+  assert.ok(sms.every((x: any) => x.to === "16475550100"), "only people who gave a number");
+});
+await t("iPhone notifications: tokens for this app only, sent through Choony's backend, dead ones dropped", async () => {
+  assert.equal((await req("/manifest.json")).j.nativePush, true);
+  let who = "";
+  for (const tok of [ann, bob, cat, dan]) if (((await req("/api/tickets", { tok })).j.tickets ?? []).length) { who = tok; break; }
+  const good = "a".repeat(64), dead = "b".repeat(64), bundle = (await req("/manifest.json")).j.ui?.iapBundleIds?.[0] ?? "app.choony.kilnclub";
+  assert.equal((await req("/api/push", { tok: who, body: { apns: { token: good, bundle: "com.someone.else" } } })).status, 400, "another app's id is refused");
+  assert.equal((await req("/api/push", { tok: who, body: { apns: { token: good, bundle } } })).j.ok, true);
+  assert.equal((await req("/api/push", { tok: who, body: { apns: { token: dead, bundle } } })).j.devices >= 2, true);
+  const before = ((await relay()).apns ?? []).length;
+  await req("/api/owner/message", { tok: owner, body: { event: "all", subject: "Glaze night moved", body: "Now on Thursday." } });
+  await wait(800);
+  const sent = ((await relay()).apns ?? []).slice(before);
+  assert.ok(sent.some((x: any) => x.to?.some((d: any) => d.t === good && d.b === bundle) && x.title === "Glaze night moved"), JSON.stringify(sent).slice(0, 300));
+  const before2 = ((await relay()).apns ?? []).length;
+  await req("/api/owner/message", { tok: owner, body: { event: "all", subject: "Again", body: "x" } });
+  await wait(800);
+  const again = ((await relay()).apns ?? []).slice(before2);
+  assert.ok(again.length && again.every((x: any) => !x.to.some((d: any) => d.t === dead)), "the token Apple refused is gone");
+});
 console.log(`\n${passed} passed${process.exitCode ? ", some FAILED" : ""}`);

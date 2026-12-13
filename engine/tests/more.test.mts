@@ -168,3 +168,11 @@ await t("reserved seats: the map, what is taken, what is refused", () => {
   assert.deepEqual(M.seatSpec({ rows: ["AA", "BB"], per: 2, from: "V.l.c" })!.rows, ["AA", "BB"]);
 });
 console.log(`${n} passed (with seats)`);
+await t("phone numbers for texts", () => {
+  assert.equal(M.cleanPhone("(647) 555-0100"), "16475550100");
+  assert.equal(M.cleanPhone("+44 20 7946 0958"), "442079460958");
+  assert.equal(M.cleanPhone("+1 100 555 0100"), null);
+  assert.equal(M.cleanPhone("call me"), null);
+  assert.equal(M.cleanPhone("123"), null);
+});
+console.log(`${n} passed (with phones)`);
