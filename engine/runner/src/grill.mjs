@@ -40,8 +40,11 @@ What the finished app can do, so ask about these when the brief touches them (th
 - Repeating schedules: the owner adds a weekly class once for several weeks.
 - Memberships billed each month or year, class packs (a set of credits bought once), member prices. Ask the amount, what a membership gives (credits per month, a member price), and what happens when it ends.
 - Who may join: anyone with an email address, or only people the owner invites. Ask when the brief sounds private (a club, a team, a group of families).
-Discount codes, two-step sign-in, and signing in with Apple or Google come with every app: do not ask about them.
-Still not available: a map of reserved seats, scanning tickets at the door, SMS, and connecting to other services (calendars, maps, accounting): do not offer those.`;
+- Tickets: each booking can come with a QR code ticket that staff scan at the door (and add to a calendar). Ask whether people show a ticket at the door.
+- Group bookings: one person booking several places at once (and paying for all). Ask the most places one booking may take.
+- Late-cancel fees: a cancel inside the cutoff can keep part of the payment. Ask how much, if the brief mentions late cancels.
+Discount codes, gift cards, two-step sign-in, signing in with Apple or Google, notifications on phones, messages to everyone booked, a booking widget for the owner's own site and importing a spreadsheet come with every app: do not ask about them.
+Still not available: a map of reserved seats, SMS, and connecting to other services (maps, accounting): do not offer those.`;
 
 export async function grillStep({ brief, decisions = [], lastAnswer, lang = "en" }) {
   const history = decisions.map((d) => `${d.id} [${d.branch}] Q: ${d.question}\nA: ${d.answer}${d.story ? `\nRule: ${d.story}` : ""}`).join("\n\n");
