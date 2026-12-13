@@ -1,17 +1,59 @@
 # Choony
 
+**Describe the app. Choony builds it, then tries to break it.**
+
+[Live: choony.app](https://choony.app) · [Open-source page](https://choony.app/open-source) · Example apps:
+[pottery studio](https://riverside-pottery-studio.choony.app) ·
+[tool co-op](https://elm-street-tool-co-op.choony.app) ·
+[purchase approvals](https://office-purchase-desk.choony.app)
+
+![The Choony studio: projects on the left, the prover console on the right](docs/screens/studio-home.jpg)
+
 Describe an app in a sentence. A model interviews you about the cases you didn't think of, writes
 the app as an [Alchemy](https://alchemy.run) domain model, and a prover tries to break each rule
 before anyone can use it: a solver proves a rule for every case where it can, and every other rule
 is checked against every sequence of up to 3 requests. When every rule holds, you get a live app,
-and one button puts it on your own Cloudflare account, with your own email and payments.
+and one button puts it on your Cloudflare account, with your email and payments.
 
-Free and open source ([Apache 2.0](LICENSE)). Run it on your own machine with any model, including
-one running locally.
+Bookings, rentals, approvals with roles, member credits, sign-ups with limits, small shops: the
+kinds of app where one wrong request costs someone money or a place.
+
+Free and open source ([Apache 2.0](LICENSE)). Run it on your machine with any model, including one
+running locally.
 
 **Don't want to run it yourself?** [choony.app](https://choony.app) is the hosted version of the
 same engine: nothing to install, no keys, the model included, apps at `your-app.choony.app` with
 sign-in, email and card payments set up for you.
+
+## Built and attacked
+
+Nine apps were built from short briefs with Qwen4 running on a laptop (no model bill), then attacked
+with scripts: acting for someone else, paying the wrong amount, reading lists that aren't yours,
+ten requests racing for the last spot. Measured 10 December 2026.
+
+| App | Attack steps that ended the way the rules say | Rules proved for every case |
+|---|---|---|
+| Purchase approvals with three roles | 49 / 49 | 7 of 8 |
+| Member credits and transfers | 36 / 36 | 13 of 15 |
+| Paid pottery bookings | 31 / 31 | 9 of 11 |
+| Tool rental, priced per day | 30 / 30 | 0 of 8 (all checked) |
+| Food bank pickups with a weekly limit | 29 / 29 | 0 of 7 (all checked) |
+| A shop with a basket | 24 / 24 | 16 of 17 |
+| Camp sign-ups with sibling prices | 24 / 24 | 0 of 6 (all checked) |
+| Potluck, one dish per course | 23 / 23 | 12 of 14 |
+| Bike repair stand bookings | 12 / 12 | 4 of 5 |
+
+The attack specs are in [`attacks/`](attacks); run one with `node studio/attack.mjs`.
+
+## What it looks like
+
+| A build: gates, rules and the model's log | A generated shop |
+|---|---|
+| ![A finished build in the studio: five gates passed and every rule's standing](docs/screens/studio-build.jpg) | ![Corner Market, a generated shop with a basket](docs/screens/app-market.jpg) |
+| **Every app carries its rulebook** | **On a phone** |
+| ![The rulebook of a generated approvals app](docs/screens/app-rules.jpg) | ![Corner Market on a phone](docs/screens/app-market-phone.jpg) |
+| **Live on choony.app: a pottery studio** | **Live on choony.app: a tool co-op** |
+| ![A hosted booking app on choony.app](docs/screens/hosted-pottery.jpg) | ![A hosted rental app on choony.app](docs/screens/hosted-rental.jpg) |
 
 ## Start
 
