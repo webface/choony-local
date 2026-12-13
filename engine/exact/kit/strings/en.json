@@ -36,5 +36,6 @@
   "purchaseFailed": "The purchase didn’t go through. Try again.",
   "purchasePending": "Waiting for approval.",
   "account": "Account",
-  "pickDateTime": "Choose a date and time"
+  "pickDateTime": "Choose a date and time",
+  "working": "Working…"
 }

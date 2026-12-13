@@ -36,5 +36,6 @@
   "purchaseFailed": "L’achat n’a pas abouti. Réessayez.",
   "purchasePending": "En attente d’approbation.",
   "account": "Compte",
-  "pickDateTime": "Choisir une date et une heure"
+  "pickDateTime": "Choisir une date et une heure",
+  "working": "Un instant…"
 }
