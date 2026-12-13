@@ -35,5 +35,6 @@
   "changePhoto": "Change",
   "purchaseFailed": "The purchase didn’t go through. Try again.",
   "purchasePending": "Waiting for approval.",
-  "account": "Account"
+  "account": "Account",
+  "pickDateTime": "Choose a date and time"
 }

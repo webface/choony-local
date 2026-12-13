@@ -35,5 +35,6 @@
   "changePhoto": "Changer",
   "purchaseFailed": "L’achat n’a pas abouti. Réessayez.",
   "purchasePending": "En attente d’approbation.",
-  "account": "Compte"
+  "account": "Compte",
+  "pickDateTime": "Choisir une date et une heure"
 }
