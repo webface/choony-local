@@ -146,6 +146,7 @@ export function uiCheck(spec, shape) {
       const pc = shape.commands.find((c) => c.tag === a.command), intField = (n) => pc?.fields.some((f) => f.name === n && (f.type === "integer" || f.type === "number"));
       if (a.price?.perDay !== undefined && !(Array.isArray(a.price.perDay) && a.price.perDay.length === 2 && a.price.perDay.every(intField))) p.push(`price.perDay must name two whole-number date fields of ${a.command} (from, to), in milliseconds`);
       if (a.price?.times !== undefined && !intField(a.price.times)) p.push(`price.times must name a whole-number field of ${a.command} (how many)`);
+      if (a.price?.iap !== undefined && !(typeof a.price.iap === "string" && /^[a-z0-9]+(\.[a-z0-9_-]+)+$/.test(a.price.iap) && a.price.iap.length <= 100)) p.push(`price.iap of ${a.command} must be a product id such as "credits.ten" (lowercase, dotted), the same one set up in App Store Connect`);
       if (a.price?.perDay !== undefined && a.price?.times !== undefined) p.push(`price can have perDay or times, not both (in ${a.command})`);
       // A priced command that records a date range is a hire by the day: a flat price would let someone book a month for one day's fee.
       { const ints = (pc?.fields ?? []).filter((f) => f.type === "integer" || f.type === "number").map((f) => f.name);
