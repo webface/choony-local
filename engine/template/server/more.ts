@@ -378,3 +378,27 @@ export function cleanSubscription(x: any): { endpoint: string } | null {
   return { endpoint: e };
 }
 export const isExpoToken = (x: unknown) => typeof x === "string" && /^Expo(nent)?PushToken\[[A-Za-z0-9_-]{10,}\]$/.test(x);
+
+// ---------- The app's language ----------
+// The language the app's own words are written in (screens, buttons, titles): ui.lang when set, else read
+// from those words. The page's fixed words follow it, so no screen mixes two languages. ui.langs lists
+// more languages the app's words come in; the visitor's choice then wins among them.
+const LANG_WORDS: Record<"en" | "fr" | "es", string[]> = {
+  en: ["the", "and", "of", "to", "your", "my", "for", "with", "book", "an", "is", "in", "on", "this", "you", "our", "add", "new", "join", "month", "class", "classes"],
+  fr: ["le", "les", "des", "du", "et", "votre", "vos", "mon", "mes", "pour", "avec", "une", "au", "aux", "nous", "réserver", "ajouter", "cours", "mois", "être", "à", "été", "rejoindre"],
+  es: ["el", "los", "las", "del", "y", "tu", "tus", "mis", "para", "con", "una", "al", "nuestro", "reservar", "añadir", "clases", "mes", "está", "unirse", "tienda"],
+};
+export function appLangs(ui: any): string[] {
+  const ok = (x: unknown) => { const l = String(x ?? "").slice(0, 2).toLowerCase(); return l === "en" || l === "fr" || l === "es" ? l : ""; };
+  let main = ok(ui?.lang);
+  if (!main) {
+    const text: string[] = [];
+    const walk = (x: any, k = "") => { if (typeof x === "string") { if (/^(title|label|text|line|tagline|submit|done|empty|hint|name)$/.test(k)) text.push(x); } else if (Array.isArray(x)) x.forEach((y) => walk(y, k)); else if (x && typeof x === "object") for (const [kk, v] of Object.entries(x)) walk(v, kk); };
+    walk(ui);
+    const words = text.join(" ").toLowerCase().match(/[a-zà-ÿñ]+/g) ?? [];
+    const score = (l: "en" | "fr" | "es") => words.filter((w) => LANG_WORDS[l].includes(w)).length;
+    const s = { en: score("en"), fr: score("fr"), es: score("es") };
+    main = s.fr > s.en && s.fr >= s.es && s.fr >= 2 ? "fr" : s.es > s.en && s.es > s.fr && s.es >= 2 ? "es" : "en";
+  }
+  return [main, ...(Array.isArray(ui?.langs) ? ui.langs.map(ok).filter((l: string) => l && l !== main) : [])].filter((l, i, a) => a.indexOf(l) === i);
+}

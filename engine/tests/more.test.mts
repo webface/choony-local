@@ -105,3 +105,12 @@ await t("late-cancel fees", () => {
   assert.deepEqual(M.cancelsOf({ screens: [{ sections: [{ type: "list", actions: [{ command: "X", cancels: "B", refund: { keepPercent: 25 } }] }] }] }).get("X"), { of: "B", refund: true, keep: 0, keepPercent: 25 });
 });
 console.log(`${n} passed (with fees)`);
+await t("the app's language", () => {
+  const ui = (title: string, label: string) => ({ brand: { name: "X" }, screens: [{ title, sections: [{ type: "list", title, actions: [{ label, command: "A" }] }] }] });
+  assert.deepEqual(M.appLangs(ui("Classes", "Book your class")), ["en"]);
+  assert.deepEqual(M.appLangs(ui("Les cours du mois", "Réserver pour une séance")), ["fr"]);
+  assert.deepEqual(M.appLangs(ui("Las clases del mes", "Reservar para una clase")), ["es"]);
+  assert.deepEqual(M.appLangs({ lang: "fr-CA", langs: ["en", "es", "de", "fr"] }), ["fr", "en", "es"]);
+  assert.deepEqual(M.appLangs({}), ["en"]);
+});
+console.log(`${n} passed (with language)`);
