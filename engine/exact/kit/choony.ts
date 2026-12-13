@@ -9,7 +9,7 @@ type Any = any;
 type Lang = 'en' | 'fr' | 'es';
 
 const T: Record<Lang, Record<string, string>> = {
-  en: { addWallet: 'Add to Wallet', pickSeat: 'Pick a seat.', youreIn: 'You’re in', yes: 'Yes', no: 'No', empty: 'Nothing here yet.', needSignIn: 'Sign in to see this.', loading: 'Loading…', as: 'As', acting: 'Acting as',
+  en: { pushFailed: 'Couldn’t turn on notifications on this phone.', addWallet: 'Add to Wallet', pickSeat: 'Pick a seat.', youreIn: 'You’re in', yes: 'Yes', no: 'No', empty: 'Nothing here yet.', needSignIn: 'Sign in to see this.', loading: 'Loading…', as: 'As', acting: 'Acting as',
     choose: 'Choose…', noneYet: 'Nothing to choose yet', fill: 'Fill in', payNote: 'You pay on a secure Stripe page. If the app can’t do it, you are refunded.',
     done: 'Done.', refused: 'That can’t be done.', roleOnly: 'Your role does not allow that. The person who runs this app can give you a role.',
     ownerOnly: 'Only the person who runs this app can do that.', signIn: 'Sign in first.', offline: 'Can’t reach the app. Check your connection, then try again.',
@@ -20,7 +20,7 @@ const T: Record<Lang, Record<string, string>> = {
     notInvited: 'This app is by invitation. Ask the person who runs it to invite your email.', twoStep: 'Two-step sign-in is on: type the six-digit code from your authenticator app in the code box, then sign in again.', badTwoStep: 'That six-digit code is not right. Codes change every 30 seconds.', staffTwoStep: 'Turn on two-step sign-in (Manage on the web, then your account) to do this.', perMonth: '/ month', perYear: '/ year',
     myTickets: 'My tickets', showAtDoor: 'Show the code at the door.', noTickets: 'No tickets yet. Book something and your ticket appears here.', showTicket: 'Show ticket', addCal: 'Add to calendar', checkedIn: 'Checked in', places: 'places',
     door: 'Check-in', ticketCode: 'Ticket code', admit: 'Check in', admittedAs: 'Checked in: {who}', alreadyIn: 'Already checked in', notTicket: 'That is not a valid ticket.', noShow: 'Did not come', inCount: '{n} of {m} in', cancelledSignIn: 'Sign-in was cancelled.', tryAgain: 'Try again.' },
-  fr: { addWallet: 'Ajouter à Cartes', pickSeat: 'Choisissez un siège.', youreIn: 'C’est réservé', yes: 'Oui', no: 'Non', empty: 'Rien pour l’instant.', needSignIn: 'Connectez-vous pour voir ceci.', loading: 'Chargement…', as: 'En tant que', acting: 'En tant que',
+  fr: { pushFailed: 'Impossible d’activer les notifications sur ce téléphone.', addWallet: 'Ajouter à Cartes', pickSeat: 'Choisissez un siège.', youreIn: 'C’est réservé', yes: 'Oui', no: 'Non', empty: 'Rien pour l’instant.', needSignIn: 'Connectez-vous pour voir ceci.', loading: 'Chargement…', as: 'En tant que', acting: 'En tant que',
     choose: 'Choisir…', noneYet: 'Rien à choisir pour l’instant', fill: 'Remplissez', payNote: 'Vous payez sur une page Stripe sécurisée. Si l’app ne peut pas le faire, vous êtes remboursé.',
     done: 'C’est fait.', refused: 'Impossible.', roleOnly: 'Votre rôle ne le permet pas. La personne qui gère cette app peut vous donner un rôle.',
     ownerOnly: 'Seule la personne qui gère cette app peut faire cela.', signIn: 'Connectez-vous d’abord.', offline: 'Impossible de joindre l’app. Vérifiez votre connexion, puis réessayez.',
@@ -31,7 +31,7 @@ const T: Record<Lang, Record<string, string>> = {
     notInvited: 'Cette app est sur invitation. Demandez à la personne qui la gère d’inviter votre courriel.', twoStep: 'La connexion en deux étapes est activée : tapez le code à six chiffres de votre application d’authentification dans la case du code, puis connectez-vous à nouveau.', badTwoStep: 'Ce code à six chiffres n’est pas bon. Les codes changent toutes les 30 secondes.', staffTwoStep: 'Activez la connexion en deux étapes (Gérer sur le web, puis votre compte) pour faire cela.', perMonth: '/ mois', perYear: '/ an',
     myTickets: 'Mes billets', showAtDoor: 'Montrez le code à l’entrée.', noTickets: 'Pas encore de billet. Réservez et votre billet apparaîtra ici.', showTicket: 'Voir le billet', addCal: 'Ajouter au calendrier', checkedIn: 'Entré', places: 'places',
     door: 'Entrée', ticketCode: 'Code du billet', admit: 'Faire entrer', admittedAs: 'Entré : {who}', alreadyIn: 'Déjà entré', notTicket: 'Ce billet n’est pas valide.', noShow: 'Absent', inCount: '{n} sur {m} entrés', cancelledSignIn: 'Connexion annulée.', tryAgain: 'Réessayez.' },
-  es: { addWallet: 'Añadir a Cartera', pickSeat: 'Elige un asiento.', youreIn: 'Ya tienes lugar', yes: 'Sí', no: 'No', empty: 'Nada por ahora.', needSignIn: 'Entra para ver esto.', loading: 'Cargando…', as: 'Como', acting: 'Actuando como',
+  es: { pushFailed: 'No se pudieron activar las notificaciones en este teléfono.', addWallet: 'Añadir a Cartera', pickSeat: 'Elige un asiento.', youreIn: 'Ya tienes lugar', yes: 'Sí', no: 'No', empty: 'Nada por ahora.', needSignIn: 'Entra para ver esto.', loading: 'Cargando…', as: 'Como', acting: 'Actuando como',
     choose: 'Elegir…', noneYet: 'Nada que elegir todavía', fill: 'Rellena', payNote: 'Pagas en una página segura de Stripe. Si la app no puede hacerlo, se te devuelve el dinero.',
     done: 'Hecho.', refused: 'No se puede hacer.', roleOnly: 'Tu rol no lo permite. Quien lleva esta app puede darte un rol.',
     ownerOnly: 'Solo quien lleva esta app puede hacer eso.', signIn: 'Entra primero.', offline: 'No se puede conectar con la app. Revisa tu conexión y vuelve a intentarlo.',
@@ -435,6 +435,15 @@ export function makeAnswer(API: string, purchases?: Purchases, siw?: Siw) {
     },
     // Sign in with Apple (the system sheet; the app's server checks Apple's token against this app's bundle id)
     // or Google (Choony's sign-in service in the system browser, back with the same code an email would carry).
+    // This phone's push token, kept by the app's server for this person (Choony's backend sends with Apple).
+    registerPush: async ([sub], store) => {
+      try {
+        const a = sub?.apple;
+        if (!a?.deviceToken) return { ok: false, error: t.pushFailed, url: '', message: '' };
+        const r = await post(store, '/api/push', { apns: { token: a.deviceToken, bundle: a.appId, env: a.environment || 'production' } });
+        return r.body.ok ? { ok: true, error: '', url: '', message: '' } : { ok: false, error: t.pushFailed, url: '', message: '' };
+      } catch (e) { return offline(e); }
+    },
     signInWith: async ([provider], store) => {
       if (!siw) return { ok: false, error: t.failed, url: '', message: '' };
       try {
@@ -535,7 +544,7 @@ export function makeAnswer(API: string, purchases?: Purchases, siw?: Siw) {
     },
   };
   // Every reply the view reads as a Reply carries iap (empty unless the App Store should take over).
-  const REPLY = new Set(['askCode', 'signIn', 'signInWith', 'signOut', 'submit', 'deliver', 'handoff']);
+  const REPLY = new Set(['askCode', 'signIn', 'signInWith', 'signOut', 'submit', 'deliver', 'handoff', 'registerPush']);
   return (source: string, args: Any[], store: Any, storage?: Any) => REPLY.has(source)
     ? sources[source]!(args, store, storage).then((r: Any) => ({ iap: '', ...r }))
     : sources[source]!(args, store, storage);

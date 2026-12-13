@@ -5,6 +5,7 @@ use Badge, EmptyState from "exact:content"
 use openBrowser, BrowserResult from "@exact/in-app-browser"
 #IAP use purchase, unfinishedPurchases, PurchaseDetails from "@exact/purchases"
 #SIW use getIdentityCapabilities, IdentityCapabilities from "@exact/sign-in"
+#PUSH use subscribePush, PushSubscription from "@exact/push"
 
 routes nav
 __ROUTES__
@@ -183,6 +184,9 @@ component App
 #IAP   // each purchased transaction to the app's server, and finishes it once the app has it.
 #SIW   // Sign in with Apple (the system sheet) and Google (through Choony's sign-in service, in the system browser).
 #SIW   resource identities = getIdentityCapabilities() as shape IdentityCapabilities
+#PUSH   // Notifications on this phone: the system asks, then the app's server keeps this phone's push token.
+#PUSH   mutation pushOn as shape PushSubscription then afterPushOn
+#PUSH   mutation pushSaved as shape Reply then afterPushSaved
 #IAP   mutation bought as shape PurchaseDetails then afterBuy
 #IAP   resource queue = unfinishedPurchases() as shape PurchaseDetails[] else empty()
 #IAP   mutation delivered as shape Reply refreshes app, queue then afterDeliver
@@ -274,6 +278,24 @@ component App
 #IAP           formError = r.error
 #IAP       case none
 #IAP         notice = notice
+#PUSH   action enablePush
+#PUSH     if not pending(pushOn)
+#PUSH       send pushOn = subscribePush()
+#PUSH   action afterPushOn
+#PUSH     match pushOn
+#PUSH       case some(s)
+#PUSH         send pushSaved = registerPush(s)
+#PUSH       case none
+#PUSH         formError = t("pushFailed")
+#PUSH   action afterPushSaved
+#PUSH     match pushSaved
+#PUSH       case some(r)
+#PUSH         if r.ok
+#PUSH           notice = t("pushOn")
+#PUSH         else
+#PUSH           formError = r.error
+#PUSH       case none
+#PUSH         notice = notice
   action afterBrowser
     if top(nav).name.startsWith("do_")
       nav = back(nav)
@@ -503,6 +525,9 @@ component App
                             if app.me.owner
                               button press=manage testId="manage"
                                 text t("manage")
+#PUSH                             if app.me.signedIn
+#PUSH                               button press=enablePush testId="push-on"
+#PUSH                                 text t("pushTurnOn")
                             button press=askSignOut destructive=true testId="signout"
                               text t("signOut")
         row role="tablist" testId="tabs"

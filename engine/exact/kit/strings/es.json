@@ -41,5 +41,9 @@
   "tabTickets": "Entradas",
   "tabDoor": "Entrada",
   "withGoogle": "Continuar con Google",
-  "youreIn": "Ya tienes lugar"
+  "youreIn": "Ya tienes lugar",
+  "pushTurnOn": "Activar notificaciones",
+  "pushOn": "Las notificaciones están activadas en este teléfono.",
+  "pushFailed": "No se pudieron activar las notificaciones en este teléfono.",
+  "purpose.notifications": "Recordatorios y novedades sobre tus reservas."
 }

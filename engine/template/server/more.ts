@@ -379,6 +379,12 @@ export function cleanSubscription(x: any): { endpoint: string } | null {
   try { const u = new URL(e); if (u.protocol !== "https:" || !/(^|\.)(googleapis\.com|push\.apple\.com|mozilla\.com|mozaws\.net|windows\.com|notify\.windows\.com)$/.test(u.hostname)) return null; } catch { return null; }
   return { endpoint: e };
 }
+// An iPhone or Mac app's device token for Apple's push service, with the app it belongs to.
+export function cleanApns(x: any, bundles: string[]): { t: string; b: string; e: "production" | "development" } | null {
+  const t = String(x?.token ?? "").toLowerCase(), b = String(x?.bundle ?? "");
+  if (!/^[0-9a-f]{64,200}$/.test(t) || !bundles.includes(b)) return null;
+  return { t, b, e: x?.env === "development" ? "development" : "production" };
+}
 export const isExpoToken = (x: unknown) => typeof x === "string" && /^Expo(nent)?PushToken\[[A-Za-z0-9_-]{10,}\]$/.test(x);
 
 // ---------- The app's language ----------

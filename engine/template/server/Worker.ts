@@ -89,6 +89,8 @@ const manifest = {
   codes: [...pricesOf((rules as any).ui).values()].some((p) => !p.every),
   tickets: More.ticketsOf((rules as any).ui) ? { checkin: More.ticketsOf((rules as any).ui)!.checkin } : null,
   // Apple Wallet passes: signed by Choony's backend, so only for apps that run on Choony's cloud.
+  // Notifications in the iPhone and Mac app (the owner's switch; Choony's backend sends them).
+  nativePush: !OWN && (rules as any).auth?.push === true,
   wallet: !!More.ticketsOf((rules as any).ui) && !OWN && !!(rules as any).auth?.relay && (rules as any).auth?.wallet === true,
   brief: (rules as any).brief ?? "",
   rules: (rules as any).rules ?? [],
@@ -194,7 +196,7 @@ export default class AppWorker extends Cloudflare.Worker<AppWorker>()(
     const pushTo = (email: string, title: string, body: string): Effect.Effect<void> => Effect.gen(function* () {
       if (!store || !email) return;
       const e = email.toLowerCase(), subs: any = yield* kvGet(`push:${e}`);
-      if (!subs || (!subs.web?.length && !subs.expo?.length)) return;
+      if (!subs || (!subs.web?.length && !subs.expo?.length && !subs.apns?.length)) return;
       const inbox: any[] = (yield* kvGet(`inbox:${e}`)) ?? [];
       yield* kvPut(`inbox:${e}`, [...inbox, { id: crypto.randomUUID().slice(0, 8), title: title.slice(0, 120), body: body.slice(0, 240), at: Date.now() }].slice(-20), 14 * 86400);
       const jwk = yield* vapidKey(), gone: string[] = [];
@@ -204,7 +206,15 @@ export default class AppWorker extends Cloudflare.Worker<AppWorker>()(
       }
       if (subs.expo?.length) yield* Effect.promise(() => fetch("https://exp.host/--/api/v2/push/send", { method: "POST", headers: { "content-type": "application/json", accept: "application/json" },
         body: JSON.stringify(subs.expo.map((to: string) => ({ to, title: title.slice(0, 120), body: body.slice(0, 240), sound: "default" }))) }).then(() => undefined, () => undefined));
-      if (gone.length) yield* kvPut(`push:${e}`, { ...subs, web: subs.web.filter((s: any) => !gone.includes(s.endpoint)) }, 400 * 86400);
+      // iPhone and Mac apps: Choony's backend sends through Apple's push service with Choony's team key.
+      const ha = (rules as any).auth;
+      if (subs.apns?.length && !OWN && ha?.secret && ha?.relay) {
+        const raw = JSON.stringify({ project: ha.project, at: Math.floor(Date.now() / 1000), to: subs.apns, title: title.slice(0, 120), body: body.slice(0, 240) });
+        const sig = yield* Effect.promise(() => sign(ha.secret, raw));
+        const r: any = yield* Effect.promise(() => fetch(ha.relay.replace(/\/app-mail$/, "/app-push"), { method: "POST", headers: { "content-type": "application/json", "x-proof-sig": sig }, body: raw }).then((x) => x.json(), () => ({})));
+        if (Array.isArray(r?.gone)) gone.push(...r.gone.map(String));
+      }
+      if (gone.length) yield* kvPut(`push:${e}`, { ...subs, web: (subs.web ?? []).filter((s: any) => !gone.includes(s.endpoint)), apns: (subs.apns ?? []).filter((a: any) => !gone.includes(a.t)) }, 400 * 86400);
     }).pipe(Effect.catch(() => Effect.void)) as any;
     // Every email to a person also reaches their phone, when they turned notifications on.
     const notifyMail = (m: { to: "me" | "owner"; email?: string; line: string; fields: Record<string, unknown>; lang: string; body?: string }) =>
@@ -820,13 +830,15 @@ export default class AppWorker extends Cloudflare.Worker<AppWorker>()(
           if (!person) return json({ ok: false, error: "sign_in" }, 401);
           const b: any = yield* Effect.orElseSucceed(request.json, () => ({}));
           const k = `push:${person.email.toLowerCase()}`, cur: any = (yield* kvGet(k)) ?? { web: [], expo: [] };
-          if (b?.off === true) { yield* kvPut(k, { web: (cur.web ?? []).filter((s: any) => s.endpoint !== b?.endpoint), expo: (cur.expo ?? []).filter((x: string) => x !== b?.expo) }, 400 * 86400); return json({ ok: true }); }
+          if (b?.off === true) { yield* kvPut(k, { web: (cur.web ?? []).filter((s: any) => s.endpoint !== b?.endpoint), expo: (cur.expo ?? []).filter((x: string) => x !== b?.expo), apns: (cur.apns ?? []).filter((a: any) => a.t !== String(b?.apns?.token ?? "").toLowerCase()) }, 400 * 86400); return json({ ok: true }); }
+          const apns = b?.apns ? More.cleanApns(b.apns, iapBundles) : null;
           const sub = b?.web ? More.cleanSubscription(b.web) : null;
           if (sub) cur.web = [...(cur.web ?? []).filter((s: any) => s.endpoint !== sub.endpoint), sub].slice(-5);
           else if (More.isExpoToken(b?.expo)) cur.expo = [...(cur.expo ?? []).filter((x: string) => x !== b.expo), b.expo].slice(-5);
+          else if (apns) cur.apns = [...(cur.apns ?? []).filter((a: any) => a.t !== apns.t), apns].slice(-5);
           else return json({ ok: false, error: "bad_subscription" }, 400);
           yield* kvPut(k, cur, 400 * 86400);
-          return json({ ok: true, devices: (cur.web?.length ?? 0) + (cur.expo?.length ?? 0) });
+          return json({ ok: true, devices: (cur.web?.length ?? 0) + (cur.expo?.length ?? 0) + (cur.apns?.length ?? 0) });
         }
         if (url.pathname === "/api/push/inbox" && store && signIn) {
           const person = yield* who(request);

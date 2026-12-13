@@ -41,5 +41,9 @@
   "tabTickets": "Tickets",
   "tabDoor": "Check-in",
   "withGoogle": "Continue with Google",
-  "youreIn": "You're in"
+  "youreIn": "You're in",
+  "pushTurnOn": "Turn on notifications",
+  "pushOn": "Notifications are on for this phone.",
+  "pushFailed": "Couldn’t turn on notifications on this phone.",
+  "purpose.notifications": "Reminders and news about your bookings."
 }

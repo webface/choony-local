@@ -11,7 +11,7 @@ import { App } from "../src/App.model.ts";
 import { AppApi } from "./Api.ts";
 import { page, rules, fonts } from "./assets.ts";
 import { shapeOf } from "./shape.ts";
-import { iapOf, normFieldsOf, normalized, meFieldsOf, pricesOf, unitsOf, ownerCmdsOf, viewAccessOf, viewFor, rolesOf, roleCmdsOf, myRoleFieldsOf, roleGate } from "./auth.ts";
+import { iapOf, normFieldsOf, normalized, meFieldsOf, pricesOf, unitsOf, ownerCmdsOf, viewAccessOf, viewFor, rolesOf, roleCmdsOf, myRoleFieldsOf, roleGate, bundleIdsOf } from "./auth.ts";
 import fs from "node:fs";
 import * as More from "./more.ts";
 import { qrPng, qrSvg } from "./qr.ts";
@@ -76,7 +76,7 @@ for (const [name, uri] of Object.entries<string>(R.assets ?? {})) { const m = /^
 const manifest = {
   shape, ui: R.ui ?? null, assets: Object.fromEntries([...assetFiles].map(([k, f]) => [k, `/assets/${k}?v=${f.bytes.length.toString(36)}${(f.bytes[f.bytes.length >> 1] ?? 0).toString(36)}${(f.bytes[f.bytes.length >> 2] ?? 0).toString(36)}`])), title: R.title ?? "App", signIn: R.ui?.signIn === true, ownerOnly: [...ownerCmds], roles: ROLES, roleOnly: Object.fromEntries([...roleCmds].map(([k, v]) => [k, [...v]])), prices: Object.fromEntries([...prices].map(([k, v]) => [k, { ...(v.from ? { column: v.from.column } : { amount: v.amount }), currency: v.currency, per: v.per, ...(v.every ? { every: v.every } : {}), ...(v.cart ? { cart: true } : {}) }])), testPay: true,
   iap: Object.fromEntries(iap),
-  langs: More.appLangs(R.ui), invite: More.inviteOnly(R.ui), twoStep: R.ui?.signIn === true, tickets: More.ticketsOf(R.ui) ? { checkin: More.ticketsOf(R.ui)!.checkin } : null, codes: [...prices.values()].some((p) => !p.every),
+  langs: More.appLangs(R.ui), nativePush: process.env.PREVIEW_PUSH === "1", invite: More.inviteOnly(R.ui), twoStep: R.ui?.signIn === true, tickets: More.ticketsOf(R.ui) ? { checkin: More.ticketsOf(R.ui)!.checkin } : null, codes: [...prices.values()].some((p) => !p.every),
   // Other accounts to sign in with: simulated here, so only when the tester asks (PREVIEW_SIGNIN_WITH=apple).
   signInWith: String(process.env.PREVIEW_SIGNIN_WITH ?? "").split(",").filter((x) => x === "apple" || x === "google"),
   brief: R.brief ?? "", rules: R.rules ?? [], proof: R.proof ?? [],
@@ -318,8 +318,9 @@ const server = http.createServer(async (req, res) => {
       const b: any = await bodyOf(req), k = `push:${me.email}`, cur = kv[k] ?? { web: [], expo: [] };
       if (b.off === true) { cur.web = cur.web.filter((s: any) => s.endpoint !== b.endpoint); kv[k] = cur; kvSave(); return send(res, 200, { ok: true }); }
       const sub = b.web ? More.cleanSubscription(b.web) : null;
-      if (sub) cur.web = [...cur.web.filter((s: any) => s.endpoint !== sub.endpoint), sub].slice(-5); else if (More.isExpoToken(b.expo)) cur.expo = [...(cur.expo ?? []), b.expo].slice(-5); else return send(res, 400, { ok: false, error: "bad_subscription" });
-      kv[k] = cur; kvSave(); return send(res, 200, { ok: true, devices: cur.web.length + (cur.expo?.length ?? 0) }); }
+      const apns = b.apns ? More.cleanApns(b.apns, bundleIdsOf(R.ui)) : null;
+      if (sub) cur.web = [...cur.web.filter((s: any) => s.endpoint !== sub.endpoint), sub].slice(-5); else if (More.isExpoToken(b.expo)) cur.expo = [...(cur.expo ?? []), b.expo].slice(-5); else if (apns) cur.apns = [...(cur.apns ?? []).filter((x: any) => x.t !== apns.t), apns].slice(-5); else return send(res, 400, { ok: false, error: "bad_subscription" });
+      kv[k] = cur; kvSave(); return send(res, 200, { ok: true, devices: cur.web.length + (cur.expo?.length ?? 0) + (cur.apns?.length ?? 0) }); }
     if (p === "/api/push/inbox") { const me = who(req); if (!me) return send(res, 200, { ok: true, items: [] }); const items = kv[`inbox:${me.email}`] ?? []; kv[`inbox:${me.email}`] = []; kvSave(); return send(res, 200, { ok: true, items }); }
     if (p === "/auth/nonce" && req.method === "POST") return send(res, 200, { ok: true, nonce: `${Math.floor(clock() / 1000) + 600}.${randomUUID().slice(0, 8)}.preview` });
     // Sign in with Apple, simulated: the preview cannot reach Apple, so a token "preview:<email>" stands for a checked one.
