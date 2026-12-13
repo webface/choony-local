@@ -24,6 +24,6 @@
   "cantLoadTitle": "Chargement impossible",
   "cantLoad": "L’app n’a pas pu se charger. Réessayez.",
   "offline": "Impossible de joindre l’app. Vérifiez votre connexion, puis réessayez.",
-  "notForYouTitle": "Pas pour votre rôle",
-  "notForYou": "La personne qui gère cette app peut vous donner un rôle pour voir ceci."
+  "notForYouTitle": "Non disponible",
+  "notForYou": "Cette partie est réservée aux personnes qui gèrent l’app, ou à un rôle que vous n’avez pas."
 }

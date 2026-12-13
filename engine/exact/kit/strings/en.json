@@ -24,6 +24,6 @@
   "cantLoadTitle": "Can’t Load",
   "cantLoad": "The app could not be loaded. Try again.",
   "offline": "Can’t reach the app. Check your connection, then try again.",
-  "notForYouTitle": "Not for Your Role",
-  "notForYou": "The person who runs this app can give you a role to see this."
+  "notForYouTitle": "Not Available",
+  "notForYou": "This part is for the people who run the app, or for a role you don’t have."
 }

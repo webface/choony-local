@@ -24,6 +24,6 @@
   "cantLoadTitle": "No se puede cargar",
   "cantLoad": "La app no se pudo cargar. Vuelve a intentarlo.",
   "offline": "No se puede conectar con la app. Revisa tu conexión y vuelve a intentarlo.",
-  "notForYouTitle": "No es para tu rol",
-  "notForYou": "Quien lleva esta app puede darte un rol para ver esto."
+  "notForYouTitle": "No disponible",
+  "notForYou": "Esta parte es para quienes llevan la app, o para un rol que no tienes."
 }

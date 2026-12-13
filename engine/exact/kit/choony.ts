@@ -15,21 +15,21 @@ const T: Record<Lang, Record<string, string>> = {
     ownerOnly: 'Only the person who runs this app can do that.', signIn: 'Sign in first.', offline: 'Can’t reach the app. Check your connection, then try again.',
     failed: 'Something went wrong. Try again.', invalid: 'Please check what you entered.', tooMany: 'Too many tries. Wait a few minutes, then try again.',
     badEmail: 'Enter a valid email.', badName: 'Enter your name.', badCode: 'That code is not right, or it has expired.', mailFailed: 'The email could not be sent. Try again.',
-    fileWeb: 'Add files on the web version of this app.', testPaid: 'Test payment taken', pay: 'Pay', more: 'more' },
+    fileWeb: 'Add files on the web version of this app.', testPaid: 'Test payment taken', pay: 'Pay', more: 'more', perDay: '/ day' },
   fr: { yes: 'Oui', no: 'Non', empty: 'Rien pour l’instant.', needSignIn: 'Connectez-vous pour voir ceci.', loading: 'Chargement…', as: 'En tant que', acting: 'En tant que',
     choose: 'Choisir…', noneYet: 'Rien à choisir pour l’instant', fill: 'Remplissez', payNote: 'Vous payez sur une page Stripe sécurisée. Si l’app ne peut pas le faire, vous êtes remboursé.',
     done: 'C’est fait.', refused: 'Impossible.', roleOnly: 'Votre rôle ne le permet pas. La personne qui gère cette app peut vous donner un rôle.',
     ownerOnly: 'Seule la personne qui gère cette app peut faire cela.', signIn: 'Connectez-vous d’abord.', offline: 'Impossible de joindre l’app. Vérifiez votre connexion, puis réessayez.',
     failed: 'Un problème est survenu. Réessayez.', invalid: 'Vérifiez ce que vous avez saisi.', tooMany: 'Trop d’essais. Attendez quelques minutes, puis réessayez.',
     badEmail: 'Entrez un courriel valide.', badName: 'Entrez votre nom.', badCode: 'Ce code n’est pas bon, ou il a expiré.', mailFailed: 'Le courriel n’a pas pu partir. Réessayez.',
-    fileWeb: 'Ajoutez les fichiers sur la version web de cette app.', testPaid: 'Paiement test reçu', pay: 'Payer', more: 'de plus' },
+    fileWeb: 'Ajoutez les fichiers sur la version web de cette app.', testPaid: 'Paiement test reçu', pay: 'Payer', more: 'de plus', perDay: '/ jour' },
   es: { yes: 'Sí', no: 'No', empty: 'Nada por ahora.', needSignIn: 'Entra para ver esto.', loading: 'Cargando…', as: 'Como', acting: 'Actuando como',
     choose: 'Elegir…', noneYet: 'Nada que elegir todavía', fill: 'Rellena', payNote: 'Pagas en una página segura de Stripe. Si la app no puede hacerlo, se te devuelve el dinero.',
     done: 'Hecho.', refused: 'No se puede hacer.', roleOnly: 'Tu rol no lo permite. Quien lleva esta app puede darte un rol.',
     ownerOnly: 'Solo quien lleva esta app puede hacer eso.', signIn: 'Entra primero.', offline: 'No se puede conectar con la app. Revisa tu conexión y vuelve a intentarlo.',
     failed: 'Algo salió mal. Vuelve a intentarlo.', invalid: 'Revisa lo que escribiste.', tooMany: 'Demasiados intentos. Espera unos minutos y vuelve a intentarlo.',
     badEmail: 'Escribe un correo válido.', badName: 'Escribe tu nombre.', badCode: 'Ese código no es correcto, o caducó.', mailFailed: 'No se pudo enviar el correo. Vuelve a intentarlo.',
-    fileWeb: 'Añade archivos en la versión web de esta app.', testPaid: 'Pago de prueba recibido', pay: 'Pagar', more: 'más' },
+    fileWeb: 'Añade archivos en la versión web de esta app.', testPaid: 'Pago de prueba recibido', pay: 'Pagar', more: 'más', perDay: '/ día' },
 };
 
 // A screen's tab route and path, exactly as engine/exact/translate.mjs writes them into app.contract.
@@ -104,6 +104,8 @@ export function makeAnswer(API: string) {
     for (const f of c.fields) if (spec[f.name]?.me || spec[f.name]?.myRole || f.name in prefill) hidden.add(f.name);
     const allowed = roleList(sec.role), usable = (ME?.owner ? roleList(M.roles) : ME?.roles || []).filter((r: string) => !allowed.length || allowed.includes(r));
     const roleField = c.fields.find((f: Any) => spec[f.name]?.myRole);
+    // The two date fields a per-day price counts between are dates, whatever they are called.
+    const dayFields: string[] = priceOf(c.tag)?.per?.days || [];
     const fields: Any[] = [];
     if (roleField && usable.length > 1) fields.push({ key: `${key}/${roleField.name}`, name: roleField.name, label: t.acting, hint: '', placeholder: '', kind: 'select', required: true, options: usable.map((r: string) => ({ value: r, label: r })) });
     for (const f of c.fields) {
@@ -119,14 +121,15 @@ export function makeAnswer(API: string) {
       }
       if (f.type === 'enum') { fields.push({ ...base, kind: 'select', options: (f.enum || []).map((v: Any) => ({ value: String(v), label: String(v) })) }); continue; }
       if (f.type === 'boolean') { fields.push({ ...base, kind: 'bool' }); continue; }
-      if (isIsoTime(f) || isTime(f)) { fields.push({ ...base, kind: 'datetime' }); continue; }
+      if (isIsoTime(f) || isTime(f) || dayFields.includes(f.name)) { fields.push({ ...base, kind: 'datetime' }); continue; }
       if (f.type === 'integer' || f.type === 'number') { fields.push({ ...base, kind: 'number' }); continue; }
       fields.push({ ...base, kind: /email/i.test(f.name) ? 'email' : 'text' });
     }
     const pr = priceOf(c.tag), mine = c.fields.some((f: Any) => spec[f.name]?.me);
-    const cost = pr ? (pr.amount ? cash(pr.amount, String(pr.currency).toUpperCase()) : (pr.column && prefill.__row ? moneyLabel(sec, prefill.__row) : '')) : '';
+    const unitCost = pr ? (pr.amount ? cash(pr.amount, String(pr.currency).toUpperCase()) : (pr.column && prefill.__row ? moneyLabel(sec, prefill.__row) : '')) : '';
+    const cost = unitCost && dayFields.length ? `${unitCost} ${t.perDay}` : unitCost;
     const roleNote = roleField && usable.length === 1 ? ` · ${usable[0]}` : '';
-    FORMS.set(key, { command: c.tag, fields: c.fields, spec, prefill, done: sec.done || '', role: roleField && usable.length === 1 ? { name: roleField.name, value: usable[0] } : null });
+    FORMS.set(key, { command: c.tag, fields: c.fields, spec, prefill, dayFields, done: sec.done || '', role: roleField && usable.length === 1 ? { name: roleField.name, value: usable[0] } : null });
     return {
       key, command: c.tag, title: sec.title || sec.label || words(c.tag), text: sec.text || '', submit: pr ? `${sec.submit || sec.label || t.pay}${cost ? ` · ${cost}` : ''}` : (sec.submit || sec.label || words(c.tag)),
       done: sec.done || '', paid: !!pr,
@@ -147,11 +150,12 @@ export function makeAnswer(API: string) {
       const title = itemText(it.title, r) || String(Object.values(r)[0] ?? ''), sub = it.subtitle ? itemText(it.subtitle, r) : '';
       const part = /(\d+)\s*(?:of|\/|de|sur|von)\s*(\d+)/i.exec(sub), meter = part && +part[2] > 0 ? Math.min(1, +part[1] / +part[2]) : -1;
       const chips = (it.meta || []).filter((m: string) => /\{/.test(m) || (!/(^id|Id|ID)$/.test(m) && r[m] !== false)).map((m: string) => {
-        const text = /\{/.test(m) ? itemText(m, r) : r[m] === true ? words(m) : `${words(m)}: ${fmt(m, r[m])}`; return { text, tone: tone(text) }; });
+        const label = priceCols().has(m) ? words(m).replace(/ Cents$/, '') : words(m);
+        const text = /\{/.test(m) ? itemText(m, r) : r[m] === true ? words(m) : `${label}: ${fmt(m, r[m])}`; return { text, tone: tone(text) }; });
       const cells = sec.layout === 'table' ? cols.map((c: Any) => { const raw = /\{/.test(c.value) ? itemText(c.value, r) : fmt(c.value, r[c.value]), v = r[c.value], n = numeric(c.value);
-        return { label: c.label || words(String(c.value).replace(/[{}]/g, '')), text: raw, tone: n ? '' : tone(raw), numeric: n, sign: n && typeof v === 'number' && sec.signed ? (v < 0 ? 'neg' : v > 0 ? 'pos' : '') : '' }; }) : [];
+        return { label: c.label || words(String(c.value).replace(/[{}]/g, '')).replace(/ Cents$/, ''), text: raw, tone: n ? '' : tone(raw), numeric: n, sign: n && typeof v === 'number' && sec.signed ? (v < 0 ? 'neg' : v > 0 ? 'pos' : '') : '' }; }) : [];
       const amt = sec.layout === 'feed' && sec.amount && r[sec.amount] != null ? r[sec.amount] : null;
-      const price = moneyLabel(acts[0]?.a, r);
+      const price = moneyLabel(acts[0]?.a, r) + (acts[0] && priceOf(acts[0].a.command)?.per?.days ? ` ${t.perDay}` : '');
       const actions = acts.map(({ a, ai }: Any, n: number) => {
         const key = `${sKey}.a${ai}.r${ri}`, prefill: Any = { __row: r };
         for (const [field, col] of Object.entries<string>(a.fill || {})) prefill[field] = r[col];
@@ -238,7 +242,7 @@ export function makeAnswer(API: string) {
       if (raw === '') { if (!f.optional && !o.file) return { error: `${t.fill}: ${o.label || words(f.name)}` }; continue; }
       if (f.type === 'boolean') body[f.name] = raw === 'true';
       else if (isIsoTime(f)) body[f.name] = new Date(raw).toISOString();
-      else if (isTime(f)) body[f.name] = new Date(raw).getTime();
+      else if (isTime(f) || form.dayFields.includes(f.name)) { const ms = new Date(raw).getTime(); if (!Number.isFinite(ms)) return { error: `${t.invalid} (${o.label || words(f.name)})` }; body[f.name] = ms; }
       else if (f.type === 'integer' || f.type === 'number') { const n = Number(raw); if (!Number.isFinite(n)) return { error: `${t.invalid} (${o.label || words(f.name)})` }; body[f.name] = f.type === 'integer' ? Math.round(n) : n; }
       else body[f.name] = raw;
     }
@@ -274,7 +278,7 @@ export function makeAnswer(API: string) {
         if (priceOf(form.command)) {
           const r = await post(store, `/api/pay/${form.command}`, body);
           if (r.body.url) return { ok: true, error: '', url: String(r.body.url), message: '' };
-          if (r.body.ok && r.body.paid) return { ok: true, error: '', url: '', message: `${form.done || t.done} ${t.testPaid}: ${cash(r.body.paid.amount, String(r.body.paid.currency).toUpperCase())}` };
+          if (r.body.ok && r.body.paid) return { ok: true, error: '', url: '', message: `${(form.done || t.done).replace(/([^.!?])$/, '$1.')} ${t.testPaid}: ${cash(r.body.paid.amount, String(r.body.paid.currency).toUpperCase())}.` };
           return { ok: false, error: explain(r.body), url: '', message: '' };
         }
         const r = await post(store, `/api/cmd/${form.command}`, body);

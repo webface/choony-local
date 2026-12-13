@@ -358,10 +358,10 @@ component App
                                 button press=openSignIn buttonStyle="bordered" testId=`signin-list-${sec.key}`
                                   text t("signIn")
                           if sec.type == "list" and not sec.needSignIn and (sec.layout == "board" or sec.layout == "agenda") and sec.groups.length > 0
-                            for g in sec.groups key=g.name
+                            for g, gi in sec.groups key=g.name
                               section
                                 header
-                                  text `${sec.title != "" ? sec.title + " · " : ""}${g.name} (${g.rows.length})`
+                                  text `${gi == 0 and sec.title != "" ? sec.title + " · " : ""}${g.name} (${g.rows.length})`
                                 if g.rows.length == 0
                                   row
                                     text sec.empty color="-exact-secondary-label"

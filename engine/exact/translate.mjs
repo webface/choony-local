@@ -40,7 +40,9 @@ function expand(tmpl, parts) {
     const m = /^#(ROW|FORM|FIELDS) (\d+)$/.exec(line);
     if (!m) return [line];
     const pad = " ".repeat(Number(m[2]));
-    const body = m[1] === "ROW" ? parts.row : m[1] === "FIELDS" ? parts.fields : parts.fields + "\n" + parts.submit;
+    // In a sheet the bar already carries the form's title, so its section has no header of its own.
+    const bare = parts.fields.replace(/^section\n  header\n    text form\.title\n/, "section\n");
+    const body = m[1] === "ROW" ? parts.row : m[1] === "FIELDS" ? bare : parts.fields + "\n" + parts.submit;
     return body.trimEnd().split("\n").map((l) => (l ? pad + l : l));
   }).join("\n");
 }
