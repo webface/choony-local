@@ -15,6 +15,7 @@ import { spawnSync } from "node:child_process";
 import { fileURLToPath } from "node:url";
 
 const KIT = path.join(path.dirname(fileURLToPath(import.meta.url)), "kit");
+const SCAFFOLD = path.join(path.dirname(fileURLToPath(import.meta.url)), "scaffold");
 
 // Same as kit/choony.ts routeOf/pathOf: the runtime and the routes must agree.
 export const routeOf = (id) => "r_" + String(id).replace(/[^A-Za-z0-9]/g, "_");
@@ -207,9 +208,20 @@ function run(cmd, args, cwd) {
 export function translate({ appDir, api, out, exact = process.env.EXACT || path.join(os.homedir(), "PROJECTS/tools/exact"), web = api }) {
   const app = readApp(appDir), name = app.title.slice(0, 30), slug = slugOf(app.ui.brand?.name || app.title), bundleId = `app.choony.${slug.replace(/-/g, "")}`;
   if (!/^https?:\/\/[^\s/]+$/.test(api)) throw new Error("--api must be the app's address, such as https://name.choony.app");
-  if (!fs.existsSync(path.join(exact, "scripts/exact.mjs"))) throw new Error(`no Exact checkout at ${exact} (clone github.com/expo/exact; set EXACT)`);
+  // Without an Exact checkout (the hosted runner), the project is laid out from the vendored scaffold
+  // (vendor.mjs): the same files `exact new` writes, pinned to one Exact commit.
+  const hasCheckout = fs.existsSync(path.join(exact, "scripts/exact.mjs"));
+  if (!hasCheckout && !fs.existsSync(path.join(SCAFFOLD, "exact.mjs"))) throw new Error(`no Exact checkout at ${exact} and no scaffold (clone github.com/expo/exact; set EXACT)`);
   out = path.resolve(out);
-  if (!fs.existsSync(path.join(out, "exact.mjs"))) {
+  const fill = (text) => text.replaceAll("__NAME__", path.basename(out)).replaceAll("__TITLE__", name).replaceAll("__BUNDLE__", bundleId).replaceAll("__SLUG__", slug);
+  if (!hasCheckout && !fs.existsSync(path.join(out, "exact.mjs"))) {
+    for (const f of ["exact.mjs", ".gitignore", "AGENTS.md", "CLAUDE.md", ".vscode/tasks.json", "app.json", "package.json"]) {
+      fs.mkdirSync(path.dirname(path.join(out, f)), { recursive: true });
+      fs.writeFileSync(path.join(out, f), fill(fs.readFileSync(path.join(SCAFFOLD, f), "utf8")));
+    }
+    fs.chmodSync(path.join(out, "exact.mjs"), 0o755);
+  }
+  if (hasCheckout && !fs.existsSync(path.join(out, "exact.mjs"))) {
     fs.mkdirSync(path.dirname(out), { recursive: true });
     run("bun", [path.join(exact, "scripts/exact.mjs"), "new", out, "--name", name, "--bundle-id", bundleId, "--with", "ios", "--with", "mac", "--with", "android"], path.dirname(out));
     run("bun", ["exact.mjs", "add", "@exact/in-app-browser"], out);
@@ -227,7 +239,17 @@ export function translate({ appDir, api, out, exact = process.env.EXACT || path.
   const icon = iconFrom(out, app);
   if (icon) manifest.icons = [{ src: "assets/icon-1024.png", purpose: "any maskable" }];
   fs.writeFileSync(path.join(out, "app.json"), JSON.stringify(manifest, null, 2) + "\n");
-  const missing = expoFiles(out, exact, { name, slug, bundleId });
+  let missing = [];
+  if (hasCheckout) missing = expoFiles(out, exact, { name, slug, bundleId });
+  else {
+    const walk = (d) => fs.readdirSync(d, { withFileTypes: true }).flatMap((e) => (e.isDirectory() ? walk(path.join(d, e.name)) : [path.join(d, e.name)]));
+    for (const f of walk(path.join(SCAFFOLD, "expo"))) {
+      const rel = path.relative(path.join(SCAFFOLD, "expo"), f), to = path.join(out, rel);
+      fs.mkdirSync(path.dirname(to), { recursive: true });
+      fs.writeFileSync(to, fill(fs.readFileSync(f, "utf8")));
+      if (to.endsWith(".sh")) fs.chmodSync(to, 0o755);
+    }
+  }
   fs.writeFileSync(path.join(out, "README.md"), readme({ name, api, bundleId, missing, icon }));
   return { out, name, slug, bundleId, screens: app.ui.screens.length, icon, expoMissing: missing };
 }

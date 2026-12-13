@@ -1,0 +1,11 @@
+{
+  "name": "__NAME__",
+  "private": true,
+  "scripts": {
+    "build": "bun exact.mjs web-build --out dist",
+    "start": "bun exact.mjs serve dist"
+  },
+  "dependencies": {
+    "@exact/in-app-browser": "file:.exact/checkout/packages/in-app-browser"
+  }
+}
