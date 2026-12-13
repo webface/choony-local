@@ -176,7 +176,7 @@ function readme({ name, api, bundleId, missing, icon, commit }) {
 Built by Choony from the app at ${api}. The screens, rules, sign-in and payments all come from that
 server while the app runs, so a change made on Choony reaches this app without a new build (unless
 it adds or removes a screen). It is an Exact project: the iPhone, iPad and Mac apps draw each
-platform's own controls.
+platform's native controls.
 
 Exact is a preview from Expo (pre-1.0, built from a checkout of github.com/expo/exact). This app is
 not an Expo SDK or React Native project; Expo Build only compiles and signs it.
@@ -196,7 +196,7 @@ iPhone and Mac builds need Xcode 27 or later.
     bun exact.mjs web          # in a browser
     bun exact.mjs mac --run    # on this Mac
     bun exact.mjs ios --run    # on an iPhone Simulator (Xcode 27 or later)
-    bun exact.mjs share        # a link that installs it on your own iPhone
+    bun exact.mjs share        # a link that installs it on your iPhone
 
 The first native build takes several minutes; later ones a minute or two.
 
@@ -207,7 +207,7 @@ The first native build takes several minutes; later ones a minute or two.
 3. Add Expo's tools: \`bun add --dev expo-modules-autolinking\` and \`bun add --dev --exact eas-cli\`, then \`bun install\`.
 4. Signing (iOS): either let Expo manage credentials, or add the secret files \`CI_IOS_P12\`, \`EXACT_PROFILE\`
    and the secret \`CI_IOS_P12_PASSWORD\` to the Expo project's production environment.
-   You need your own Apple Developer account; Choony cannot sign for you.
+   You need an Apple Developer account; Choony cannot sign for you.
 5. Build: \`bunx eas build --platform ios --profile exact\` (and \`--platform android\`).
 6. Submit from App Store Connect and the Play Console as usual.
 

@@ -136,16 +136,16 @@ A finished app can also be exported as a native app built with [Exact](https://g
 Expo's agent-native framework (a preview: pre-1.0, built from a checkout). Press **Export the native
 app** on the app's page, or run `./bin/choony exact <id>`.
 
-- **Same app, native controls.** The screens, rules, sign-in and payments come from the app's own
+- **Same app, native controls.** The screens, rules, sign-in and payments come from the app's
   server while it runs, so a change made here reaches the native app without a new build (unless it
-  adds or removes a screen). Each platform draws its own controls: UIKit on iPhone and iPad, AppKit
+  adds or removes a screen). Each platform uses its native controls: UIKit on iPhone and iPad, AppKit
   on the Mac, plus a web build.
 - **Sign-in** is an eight-character code by email (a native app cannot take the web link's cookie).
   The session is the same signed value the web cookie carries, sent as a bearer token.
 - **Payments** open Stripe Checkout in Safari's sheet, with Apple Pay where Stripe offers it. Apple's
   guideline 3.1.3(e) requires this for real-world goods and services; anything that unlocks content
   inside the app needs in-app purchase (3.1.1), which the export does not set up.
-- **Checked** with Exact's own compiler and the export's smoke tests (they only sign in and read).
+- **Checked** with Exact's compiler and the export's smoke tests (they only sign in and read).
 - **Continue in Expo:** each export carries Expo Build's files, a 1024 px icon and a README for
   building and submitting to the App Store and Google Play on your own accounts.
 - **Needs** a checkout of github.com/expo/exact (`EXACT`, default `~/PROJECTS/tools/exact`) after
