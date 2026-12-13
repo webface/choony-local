@@ -195,6 +195,22 @@ export function unitsOf(per: Per | undefined, input: any): number {
   if (per.times) { const n = Number(input?.[per.times]); return Number.isInteger(n) && n >= 1 && n <= 100 ? n : 0; }
   return 1;
 }
+// Priced actions that sell something used inside the app (credits, content, features): marked
+// "iap": "<product id>" on the price. In the native iPhone and Mac app they are bought through Apple's
+// in-app purchase (App Store guideline 3.1.1); on the web they stay on Stripe.
+export function iapOf(ui: any): Map<string, string> {
+  const out = new Map<string, string>();
+  const add = (s: any) => { const id = s?.price?.iap; if (typeof s?.command === "string" && typeof id === "string" && /^[A-Za-z0-9._-]{1,100}$/.test(id)) out.set(s.command, id); };
+  for (const sc of ui?.screens ?? []) for (const sec of sc?.sections ?? []) { if (sec?.type === "form") add(sec); for (const a of sec?.actions ?? []) add(a); }
+  return out;
+}
+// The bundle id the native export gives the app (engine/exact/translate.mjs), unless the screen spec names its own.
+export function bundleIdsOf(ui: any): string[] {
+  if (Array.isArray(ui?.iapBundleIds) && ui.iapBundleIds.length) return ui.iapBundleIds.map(String);
+  const slug = String(ui?.brand?.name || "app").toLowerCase().normalize("NFKD").replace(/[^a-z0-9]+/g, "-").replace(/^-+|-+$/g, "").slice(0, 40) || "app";
+  return [`app.choony.${slug.replace(/-/g, "")}`];
+}
+
 export function pricesOf(ui: any): Map<string, Price> {
   const out = new Map<string, Price>();
   const add = (s: any, sec?: any) => {

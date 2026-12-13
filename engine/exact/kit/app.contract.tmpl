@@ -3,6 +3,7 @@
 // (choony.ts); only the tabs below are fixed at export.
 use Badge, EmptyState from "exact:content"
 use openBrowser, BrowserResult from "@exact/in-app-browser"
+#IAP use purchase, unfinishedPurchases, PurchaseDetails from "@exact/purchases"
 
 routes nav
 __ROUTES__
@@ -125,6 +126,7 @@ shape Reply
   error: string
   url: string
   message: string
+  iap: string
 
 shape Draft
   key: string
@@ -165,7 +167,16 @@ component App
   mutation browser as shape BrowserResult refreshes app
   mutation uploaded as shape Uploaded then afterUpload
   state uploading = ""
-  derive sendReply = match sent { case some(r) => r, case none => Reply(ok=true, error="", url="", message="") }
+  derive sendReply = match sent { case some(r) => r, case none => Reply(ok=true, error="", url="", message="", iap="") }
+#IAP   // In-app purchases (App Store guideline 3.1.1): the store takes the payment, the delivery loop sends
+#IAP   // each purchased transaction to the app's server, and finishes it once the app has it.
+#IAP   mutation bought as shape PurchaseDetails then afterBuy
+#IAP   resource queue = unfinishedPurchases() as shape PurchaseDetails[] else empty()
+#IAP   mutation delivered as shape Reply refreshes app, queue then afterDeliver
+#IAP   derive due = queue.filter(p => p.purchaseState == "purchased").map(p => p.purchaseToken).join(",")
+#IAP   derive buyError = match failure(bought) { case some(f) => (f.code == "AbortError" ? "" : t("purchaseFailed")), case none => "" }
+#IAP   task delivering when due != "" key=due
+#IAP     after(1, deliver)
   derive askReply = match codeAsked { case some(r) => r.error, case none => "" }
   derive signReply = match signedIn { case some(r) => r.error, case none => "" }
   derive loadError = pending(app) ? "" : match failure(app) { case some(f) => (f.code == "offline" ? t("offline") : t("cantLoad")), case none => "" }
@@ -225,8 +236,29 @@ component App
         nav = back(nav)
       if sendReply.url != ""
         send browser = openBrowser(url=sendReply.url)
+#IAP       if sendReply.iap != ""
+#IAP         send bought = purchase(itemId=sendReply.iap)
     else
       formError = sendReply.error
+#IAP   action afterBuy
+#IAP     if buyError != ""
+#IAP       formError = buyError
+#IAP     match bought
+#IAP       case some(p)
+#IAP         notice = (p.purchaseState == "pending" ? t("purchasePending") : "")
+#IAP       case none
+#IAP         notice = notice
+#IAP   action deliver
+#IAP     send delivered = deliver()
+#IAP   action afterDeliver
+#IAP     match delivered
+#IAP       case some(r)
+#IAP         if r.ok
+#IAP           notice = r.message
+#IAP         else
+#IAP           formError = r.error
+#IAP       case none
+#IAP         notice = notice
   action manage
     send browser = openBrowser(url=webAddress())
   // A photo or PDF for a form: the system picker, then the app's own upload, whose address fills the field.

@@ -11,7 +11,7 @@ import { App } from "../src/App.model.ts";
 import { AppApi } from "./Api.ts";
 import { page, rules, fonts } from "./assets.ts";
 import { shapeOf } from "./shape.ts";
-import { normFieldsOf, normalized, meFieldsOf, pricesOf, unitsOf, ownerCmdsOf, viewAccessOf, viewFor, rolesOf, roleCmdsOf, myRoleFieldsOf, roleGate } from "./auth.ts";
+import { iapOf, normFieldsOf, normalized, meFieldsOf, pricesOf, unitsOf, ownerCmdsOf, viewAccessOf, viewFor, rolesOf, roleCmdsOf, myRoleFieldsOf, roleGate } from "./auth.ts";
 import fs from "node:fs";
 const viewAccess = viewAccessOf((rules as any).ui);
 
@@ -26,7 +26,7 @@ const viewNames = new Set(shape.views.map((v: any) => v.name));
 const meFields = meFieldsOf(R.ui), ownerCmds = ownerCmdsOf(R.ui), normFields = normFieldsOf(R.ui);
 // Payments in the preview are test charges: priced the same way as the cloud server (never from the page),
 // then the command runs and the charge is kept in a ledger only the owner can read. No card, no money.
-const prices = pricesOf(R.ui);
+const prices = pricesOf(R.ui), iap = iapOf(R.ui);
 const DATA = process.env.PREVIEW_DATA ?? "";
 // The records live in memory; a journal of every action that went through (and the test charges)
 // is kept on disk and replayed at start, so a restart, or a new version of the app, keeps the data.
@@ -46,6 +46,7 @@ const assetFiles = new Map<string, { type: string; bytes: Buffer }>();
 for (const [name, uri] of Object.entries<string>(R.assets ?? {})) { const m = /^data:([\w/+.-]+);base64,(.*)$/.exec(uri ?? ""); if (m && /^[a-z]+$/.test(name)) assetFiles.set(name, { type: m[1], bytes: Buffer.from(m[2], "base64") }); }
 const manifest = {
   shape, ui: R.ui ?? null, assets: Object.fromEntries([...assetFiles].map(([k, f]) => [k, `/assets/${k}?v=${f.bytes.length.toString(36)}${(f.bytes[f.bytes.length >> 1] ?? 0).toString(36)}${(f.bytes[f.bytes.length >> 2] ?? 0).toString(36)}`])), title: R.title ?? "App", signIn: R.ui?.signIn === true, ownerOnly: [...ownerCmds], roles: ROLES, roleOnly: Object.fromEntries([...roleCmds].map(([k, v]) => [k, [...v]])), prices: Object.fromEntries([...prices].map(([k, v]) => [k, { ...(v.from ? { column: v.from.column } : { amount: v.amount }), currency: v.currency, per: v.per, ...(v.cart ? { cart: true } : {}) }])), testPay: true,
+  iap: Object.fromEntries(iap),
   brief: R.brief ?? "", rules: R.rules ?? [], proof: R.proof ?? [],
   commands: commands.map((c: any) => ({ tag: c.tag ?? c.identifier, schema: Schema.toJsonSchemaDocument(c), rejects: (c.rejects ?? []).map((r: any) => r.identifier ?? r.name), events: (c.events ?? []).map((e: any) => e.identifier ?? e.name) })),
 };
@@ -164,6 +165,10 @@ const server = http.createServer(async (req, res) => {
       return send(res, 404, { ok: false, error: "not found" }); }
     if (p === "/api/charges") { const me = personOf(req); if (!me) return send(res, 401, { ok: false, error: "sign_in" }); if (me.email !== OWNER) return send(res, 403, { ok: false, error: "owner_only" });
       return send(res, 200, { ok: true, test: true, total: charges.reduce((n, c) => n + c.amount, 0), charges }); }
+    // A native app's in-app purchase, simulated: no App Store here, so it is a test charge like /api/pay's.
+    const iq = p.match(/^\/api\/iap\/([A-Za-z0-9_]+)$/);
+    if (iq && req.method === "POST") { if (!iap.has(iq[1]!)) return send(res, 404, { ok: false, error: "this action is not sold in the app" });
+      const { jws: _j, ...fields } = (await bodyOf(req)) as any; const out = await runOne(iq[1]!, true, personOf(req), fields); return send(res, out.code, out.body); }
     const m = p.match(/^\/api\/(cmd|pay)\/([A-Za-z0-9_]+)$/);
     if (m && req.method === "POST") { const out = await runOne(m[2]!, m[1] === "pay", personOf(req), await bodyOf(req)); return send(res, out.code, out.body); }
     if (p === "/api/checkout" && req.method === "POST") {

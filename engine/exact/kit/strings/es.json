@@ -32,5 +32,7 @@
   "signedIn": "Has entrado.",
   "uploading": "Subiendo…",
   "choosePhoto": "Elegir",
-  "changePhoto": "Cambiar"
+  "changePhoto": "Cambiar",
+  "purchaseFailed": "La compra no se completó. Vuelve a intentarlo.",
+  "purchasePending": "Esperando aprobación."
 }

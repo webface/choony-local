@@ -12,7 +12,8 @@ import { AppApi } from "./Api.ts";
 import { page, rules, fonts } from "./assets.ts";
 import { shapeOf } from "./shape.ts";
 import { sendSignInLink, sendSignInCode, sendNotice, stripe, stripeEventFrom, useCloudflareMail, type Secrets } from "./own.ts";
-import { makeAuth, normFieldsOf, normalized, meFieldsOf, mailOf, sendMail, pricesOf, unitsOf, sign, same, ownerCmdsOf, viewAccessOf, viewFor, rolesOf, roleCmdsOf, myRoleFieldsOf, roleGate, sessionCookies } from "./auth.ts";
+import { verifyAppleTransaction } from "./apple.ts";
+import { iapOf, bundleIdsOf, makeAuth, normFieldsOf, normalized, meFieldsOf, mailOf, sendMail, pricesOf, unitsOf, sign, same, ownerCmdsOf, viewAccessOf, viewFor, rolesOf, roleCmdsOf, myRoleFieldsOf, roleGate, sessionCookies } from "./auth.ts";
 
 const AppLive = App.layer(Layer.empty).pipe(Layer.provide(DomainCloudflare.layerDurableObjects()));
 
@@ -44,6 +45,8 @@ const meFields = meFieldsOf((rules as any).ui);
 const normFields = normFieldsOf((rules as any).ui);
 const mail = mailOf((rules as any).ui);
 const prices = pricesOf((rules as any).ui);
+// In-app purchases (native app only): command -> App Store product id, and the bundle ids allowed to sell them.
+const iap = iapOf((rules as any).ui), iapBundles = bundleIdsOf((rules as any).ui);
 const viewAccess = viewAccessOf((rules as any).ui);
 // The person who built the app runs it: owner-only commands are refused from anyone else.
 const ownerCmds = ownerCmdsOf((rules as any).ui);
@@ -65,6 +68,7 @@ const manifest = {
   signIn,
   ownerOnly: [...ownerCmds],
   prices: Object.fromEntries([...prices].map(([k, v]) => [k, { ...(v.from && !v.from.lookup ? { column: v.from.column } : { amount: v.amount }), currency: v.currency, per: v.per, ...(v.cart && (OWN || !!(rules as any).auth?.secret) ? { cart: true } : {}) }])),
+  iap: Object.fromEntries(iap),
   brief: (rules as any).brief ?? "",
   rules: (rules as any).rules ?? [],
   proof: (rules as any).proof ?? [],
@@ -87,7 +91,8 @@ export default class AppWorker extends Cloudflare.Worker<AppWorker>()(
     const api = yield* AppApi;
     const teamKv = ROLES.length ? yield* Cloudflare.KV.ReadWriteNamespace(Cloudflare.KV.Namespace("Team")) : null;
     // Own keys: one namespace for rate limits and payments in progress, one bucket for uploads.
-    const store = OWN ? yield* Cloudflare.KV.ReadWriteNamespace(Cloudflare.KV.Namespace("Store")) : null;
+    // An app that sells in-app purchases needs the store too: it remembers which App Store transactions it has delivered.
+    const store = OWN || iap.size ? yield* Cloudflare.KV.ReadWriteNamespace(Cloudflare.KV.Namespace("Store")) : null;
     const bucket = R2_FILES ? yield* Cloudflare.R2.ReadWriteBucket(Cloudflare.R2.Bucket("Files")) : null;
     // Own keys with Cloudflare email: mail goes out through this Worker's send_email binding (no key).
     const cfMail = OWN && (rules as any).mail?.provider === "cloudflare" ? yield* Cloudflare.Email.Send(Cloudflare.Email.SendEmail("Mail")) : null;
@@ -468,6 +473,35 @@ export default class AppWorker extends Cloudflare.Worker<AppWorker>()(
           // Something unexpected: put it back and let Stripe send the message again later.
           yield* kvPut(`pay:${id}`, { ...row, status: "pending" });
           return json({ ok: false, error: "try_again" }, 500);
+        }
+        // An in-app purchase from the native app: Apple's signed transaction is checked (apple.ts), its
+        // product and bundle must be this action's, and each transaction runs the action once.
+        // Sandbox purchases are accepted too: App Review and TestFlight buy in Sandbox against the live app.
+        const iapM = url.pathname.match(/^\/api\/iap\/([A-Za-z0-9_]+)$/);
+        if (iapM && request.method === "POST") {
+          const tag = iapM[1]!, product = iap.get(tag);
+          if (!product || !store) return json({ ok: false, error: "this action is not sold in the app" }, 404);
+          const person = signIn && auth ? yield* Effect.promise(() => auth.person(sessionCookies(request.cookies, request.headers["authorization"]))) : null;
+          if (signIn && !person) return json({ ok: false, error: "sign_in" }, 401);
+          const body: any = yield* Effect.orElseSucceed(request.json, () => ({}));
+          const { jws, ...fields } = body ?? {};
+          const v = yield* Effect.promise(() => verifyAppleTransaction(String(jws ?? "")));
+          if (!v.tx) return json({ ok: false, error: "purchase_not_verified" }, 400);
+          if (v.tx.productId !== product || !iapBundles.includes(v.tx.bundleId)) return json({ ok: false, error: "purchase_not_for_this" }, 400);
+          if (!["Production", "Sandbox"].includes(String(v.tx.environment))) return json({ ok: false, error: "purchase_not_verified" }, 400);
+          const q = yield* quote(tag, fields, person);
+          if (!q.ok) return json({ ok: false, error: q.error }, q.status);
+          const key = `iap:${v.tx.transactionId}`, seen: any = yield* kvGet(key);
+          if (seen?.status === "done") return json({ ok: true, already: true });
+          if (seen?.status === "running") return json({ ok: false, error: "try_again" }, 409);
+          // Kept ten years: an Apple transaction never expires, so neither may the record that it was used.
+          const TEN_YEARS = 10 * 365 * 86400;
+          yield* kvPut(key, { status: "running", command: tag, at: Date.now() }, 600);
+          const out = yield* runPaid({ command: tag, input: q.input, ...(person?.email ? { email: person.email } : {}), lang: ["en", "fr", "es"].includes(body?.lang) ? body.lang : "en" });
+          if (out.ok) { yield* kvPut(key, { status: "done", command: tag, product, env: v.tx.environment, who: person?.handle ?? "", at: Date.now() }, TEN_YEARS); return json({ ok: true }); }
+          // Refused: the purchase stays undelivered (Apple refunds it on request); the same transaction may try again.
+          yield* kvPut(key, { status: "refused", command: tag, refused: out.refused ?? out.error ?? "", at: Date.now() }, TEN_YEARS);
+          return out.refused ? json({ ok: false, refused: out.refused }, 400) : json({ ok: false, error: out.error ?? "failed" }, 500);
         }
         if (url.pathname === "/api/paid" && request.method === "POST") {
           const a = (rules as any).auth;

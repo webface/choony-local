@@ -40,7 +40,11 @@ export const pathOf = (id: string, first: boolean) => (first ? '' : '/' + String
 const ICONS: Record<string, string> = { calendar: 'calendar', users: 'people', box: 'package', tool: 'settings', book: 'book', cart: 'cart', star: 'star',
   home: 'home', list: 'list', plus: 'add', chat: 'messages', heart: 'heart', clock: 'timer', shield: 'lock' };
 
-export function makeAnswer(API: string) {
+declare const exactHost: undefined | (() => string);
+// The App Store side of in-app purchases, passed in by app.ts only for apps that sell any (@exact/purchases).
+type Purchases = { unfinishedPurchases: () => Promise<Any[]>; consume: (o: { purchaseToken: string }) => Promise<unknown> };
+
+export function makeAnswer(API: string, purchases?: Purchases) {
   let M: Any = null; // the manifest, fetched once per launch
   let lang: Lang = 'en';
   let t = T.en;
@@ -288,12 +292,39 @@ export function makeAnswer(API: string) {
         return { ok: true, error: '', url: '', message: '' };
       } catch (e) { return offline(e); }
     },
+    // Bought on the App Store and not yet delivered: each goes to the app's server with its signed
+    // transaction; once the app has it (or refused it), the purchase is finished so it is never sent twice.
+    deliver: async (_args, store) => {
+      if (!purchases) return { ok: true, error: '', url: '', message: '' };
+      const said: string[] = [], failed: string[] = [];
+      for (const p of await purchases.unfinishedPurchases()) {
+        if (p.purchaseState !== 'purchased') continue;
+        const pend = (() => { try { return JSON.parse(store.get(`iap:${p.itemId}`) || 'null'); } catch { return null; } })();
+        if (!pend) continue;
+        try {
+          const r = await post(store, `/api/iap/${pend.command}`, { ...pend.body, jws: p.apple?.jwsRepresentation ?? null });
+          if (r.body.ok || r.body.refused) {
+            await purchases.consume({ purchaseToken: p.purchaseToken });
+            store.forget(`iap:${p.itemId}`);
+            (r.body.ok ? said : failed).push(r.body.ok ? pend.done : explain(r.body));
+          } else failed.push(explain(r.body));
+        } catch (e) { if ((e as { code?: string })?.code === 'bake') throw e; failed.push(t.offline); }
+      }
+      return failed.length ? { ok: false, error: failed.join(' '), url: '', message: '' } : { ok: true, error: '', url: '', message: said.join(' ') };
+    },
     signOut: async (_args, store) => { store.forget('session'); ME = { signedIn: false }; return { ok: true, error: '', url: '', message: '' }; },
     submit: async ([key, drafts], store) => {
       const form = FORMS.get(key); if (!form) return { ok: false, error: t.failed, url: '', message: '' };
       const b = bodyOf(form, drafts || [], key); if (b.error) return { ok: false, error: b.error, url: '', message: '' };
       try {
         const body = { ...b.body, lang };
+        // Sold in the app (guideline 3.1.1): on a native device Apple takes the payment; the view asks for it,
+        // and delivery (deliver) sends the signed transaction with these fields once it is bought.
+        const product = (M?.iap || {})[form.command];
+        if (product && purchases && typeof exactHost === 'function' && exactHost() === 'native') {
+          store.set(`iap:${product}`, JSON.stringify({ command: form.command, body, done: form.done || t.done }));
+          return { ok: true, error: '', url: '', message: '', iap: String(product) };
+        }
         if (priceOf(form.command)) {
           const r = await post(store, `/api/pay/${form.command}`, body);
           if (r.body.url) return { ok: true, error: '', url: String(r.body.url), message: '' };
@@ -305,5 +336,9 @@ export function makeAnswer(API: string) {
       } catch (e) { return offline(e); }
     },
   };
-  return (source: string, args: Any[], store: Any, storage?: Any) => sources[source]!(args, store, storage);
+  // Every reply the view reads as a Reply carries iap (empty unless the App Store should take over).
+  const REPLY = new Set(['askCode', 'signIn', 'signOut', 'submit', 'deliver']);
+  return (source: string, args: Any[], store: Any, storage?: Any) => REPLY.has(source)
+    ? sources[source]!(args, store, storage).then((r: Any) => ({ iap: '', ...r }))
+    : sources[source]!(args, store, storage);
 }

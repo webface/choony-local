@@ -32,5 +32,7 @@
   "signedIn": "You’re signed in.",
   "uploading": "Uploading…",
   "choosePhoto": "Choose",
-  "changePhoto": "Change"
+  "changePhoto": "Change",
+  "purchaseFailed": "The purchase didn’t go through. Try again.",
+  "purchasePending": "Waiting for approval."
 }
