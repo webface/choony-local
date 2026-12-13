@@ -325,6 +325,22 @@ export default class AppWorker extends Cloudflare.Worker<AppWorker>()(
           // The owner's back office: orders and refunds (own keys), checked against the owner's email.
           const person = auth ? yield* Effect.promise(() => auth.person(request.cookies)) : null;
           if (!isOwner(person)) return json({ ok: false, error: person ? "owner_only" : "sign_in" }, person ? 403 : 401);
+          // Hosted on choony.app: the payments live in Choony's backend; ask it, signed with this app's secret.
+          const ha = (rules as any).auth;
+          const hosted = (path: string, extra: Record<string, unknown>) => Effect.promise(async () => {
+            const raw = JSON.stringify({ project: ha.project, at: Math.floor(Date.now() / 1000), ...extra });
+            const sig = await sign(ha.secret, raw);
+            return fetch(ha.relay.replace(/\/app-mail$/, path), { method: "POST", headers: { "content-type": "application/json", "x-proof-sig": sig }, body: raw })
+              .then(async (x) => ({ status: x.status, j: (await x.json().catch(() => ({}))) as any }), () => ({ status: 502, j: { ok: false, error: "unreachable" } as any }));
+          });
+          if (url.pathname === "/api/owner/orders" && !OWN && ha?.secret && ha?.relay) { const r = yield* hosted("/app-orders", {}); return json({ ok: r.status === 200, live: true, orders: r.j?.orders ?? [] }, r.status === 200 ? 200 : 502); }
+          if (url.pathname === "/api/owner/refund" && request.method === "POST" && !OWN && ha?.secret && ha?.relay) {
+            const b: any = yield* Effect.orElseSucceed(request.json, () => ({}));
+            const id = String(b?.id ?? "");
+            if (!/^[a-z0-9]{15}$/.test(id)) return json({ ok: false, error: "no such payment" }, 404);
+            const r = yield* hosted("/app-refund", { pay: id });
+            return json(r.j, r.status);
+          }
           if (url.pathname === "/api/owner/orders") return json({ ok: true, live: OWN, orders: OWN ? ((yield* kvGet("orders")) ?? []) : [] });
           if (url.pathname === "/api/owner/refund" && request.method === "POST" && OWN && store) {
             const b: any = yield* Effect.orElseSucceed(request.json, () => ({}));
