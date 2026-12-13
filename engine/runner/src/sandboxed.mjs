@@ -1,3 +1,5 @@
+import { request as httpRequest } from "node:http";
+import { request as httpsRequest } from "node:https";
 // The host side: every run of AI-written code goes into a fresh container that is thrown away after.
 // Gate runs get no network. Deploy runs get network (to reach the broker) but no secrets.
 import { spawn } from "node:child_process";
@@ -11,14 +13,30 @@ const REMOTE = process.env.PROOFBOX_SANDBOX_URL;
 
 // On Cloudflare: one fresh gates container per call. A dropped call (container start, network)
 // is retried twice; deploys are not retried here (ship reports the error instead).
+function postJson(url, body, timeoutMs) {
+  const u = new URL(url), payload = JSON.stringify(body);
+  return new Promise((resolve, reject) => {
+    const req = (u.protocol === "https:" ? httpsRequest : httpRequest)({ hostname: u.hostname, port: u.port || undefined, path: u.pathname + u.search, method: "POST", timeout: timeoutMs,
+      headers: { "content-type": "application/json", "content-length": Buffer.byteLength(payload) } }, (res) => {
+      let b = ""; res.setEncoding("utf8"); res.on("data", (c) => (b += c));
+      res.on("end", () => { let j = null; try { j = JSON.parse(b); } catch {} resolve({ status: res.statusCode, j }); }); res.on("error", reject);
+    });
+    req.on("timeout", () => req.destroy(new Error(`the sandbox did not answer within ${Math.round(timeoutMs / 60000)} minutes`)));
+    req.on("error", reject);
+    req.end(payload);
+  });
+}
+
 async function remote(job, timeoutMs) {
   const tries = job.op === "gates" && !job.deep ? 3 : 1;
   let last;
   for (let i = 0; i < tries; i++) {
     const started = Date.now();
     try {
-      const r = await fetch(REMOTE, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify(job), signal: AbortSignal.timeout(timeoutMs) });
-      const j = await r.json().catch(() => null);
+      // Plain http, not fetch: fetch gives up after 300 s without response headers, and a proof
+      // may take its full six minutes before the container answers.
+      const r = await postJson(REMOTE, job, timeoutMs);
+      const j = r.j;
       if (j && !(job.op === "gates" && j.error && !j.results)) return j;
       last = new Error(j?.error ?? `the sandbox answered ${r.status} without a result`);
     } catch (e) { last = e; }
