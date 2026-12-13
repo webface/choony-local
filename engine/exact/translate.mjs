@@ -29,6 +29,24 @@ const ICONS = { calendar: "calendar", users: "people", box: "package", tool: "se
 const hex = (s) => typeof s === "string" && /^#[0-9a-f]{6}$/i.test(s);
 const mix = (h, w, t) => "#" + [1, 3, 5].map((i) => Math.round(parseInt(h.slice(i, i + 2), 16) * (1 - t) + parseInt(w.slice(i, i + 2), 16) * t).toString(16).padStart(2, "0")).join("");
 
+// A live app's spec, from its own public /manifest.json (screens, rules, title) and logo, laid out as a
+// built app folder (ui/app.json + server/rules.json), so any live Choony app can be exported by address.
+export async function appFromLive(api, dir) {
+  const m = await (await fetch(`${api}/manifest.json`)).json();
+  if (!m?.ui?.screens?.length) throw new Error(`${api} has no screens in its manifest`);
+  const assets = {};
+  if (m.assets?.logo) {
+    const r = await fetch(new URL(m.assets.logo, api));
+    if (r.ok) assets.logo = `data:${r.headers.get("content-type") || "image/svg+xml"};base64,${Buffer.from(await r.arrayBuffer()).toString("base64")}`;
+  }
+  // The hero is read from the server at run time; marking it present gives the smoke tests their cover steps.
+  if (m.assets?.hero) assets.hero = "live";
+  fs.mkdirSync(path.join(dir, "ui"), { recursive: true }); fs.mkdirSync(path.join(dir, "server"), { recursive: true });
+  fs.writeFileSync(path.join(dir, "ui/app.json"), JSON.stringify(m.ui));
+  fs.writeFileSync(path.join(dir, "server/rules.json"), JSON.stringify({ title: m.title, brief: m.brief ?? "", rules: m.rules ?? [], ui: m.ui, assets }));
+  return dir;
+}
+
 export function readApp(dir) {
   const rules = JSON.parse(fs.readFileSync(path.join(dir, "server/rules.json"), "utf8"));
   const ui = rules.ui ?? JSON.parse(fs.readFileSync(path.join(dir, "ui/app.json"), "utf8"));
@@ -267,7 +285,11 @@ export function translate({ appDir, api, out, exact = process.env.EXACT || path.
 
 if (process.argv[1] && fileURLToPath(import.meta.url) === path.resolve(process.argv[1])) {
   const a = Object.fromEntries(process.argv.slice(2).reduce((acc, x, i, all) => (x.startsWith("--") ? [...acc, [x.slice(2), all[i + 1]]] : acc), []));
-  if (!a.app || !a.api || !a.out) { console.error("usage: translate.mjs --app <built app dir> --api <https://name.choony.app> --out <dir> [--exact <checkout>]"); process.exit(2); }
-  try { console.log(JSON.stringify(translate({ appDir: a.app, api: a.api, out: a.out, exact: a.exact, web: a.web || a.api }))); }
+  if (a.live && !a.api) a.api = a.live.replace(/\/$/, "");
+  if ((!a.app && !a.live) || !a.api || !a.out) { console.error("usage: translate.mjs (--app <built app dir> --api <https://name.choony.app> | --live <https://name.choony.app>) --out <dir> [--exact <checkout>]"); process.exit(2); }
+  try {
+    if (a.live) a.app = await appFromLive(a.api, fs.mkdtempSync(path.join(os.tmpdir(), "choony-live-")));
+    console.log(JSON.stringify(translate({ appDir: a.app, api: a.api, out: a.out, exact: a.exact, web: a.web || a.api })));
+  }
   catch (e) { console.error(String(e.message || e)); process.exit(1); }
 }
