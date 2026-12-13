@@ -180,7 +180,7 @@ function iconFrom(out, app) {
   return r.status === 0 && fs.existsSync(png);
 }
 
-function readme({ name, api, bundleId, missing, icon, commit }) {
+function readme({ name, api, bundleId, missing, icon, commit, iap = false }) {
   return `# ${name}: the native app
 
 Built by Choony from the app at ${api}. The screens, rules, sign-in and payments all come from that
@@ -209,6 +209,17 @@ iPhone and Mac builds need Xcode 27 or later.
     bun exact.mjs share        # a link that installs it on your iPhone
 
 The first native build takes several minutes; later ones a minute or two.
+
+## Android
+
+Android builds need the Android SDK (platform 37.2, build-tools 37, the NDK) and a JDK 17 or later;
+\`bun exact.mjs setup --check --platform android\` in ~/exact names anything missing.
+
+    bun exact.mjs android --release --no-install   # an .apk you can send to any Android phone
+    bun exact.mjs android                          # on a connected phone or a running emulator
+
+An .apk installs on any Android phone once its owner allows installs from that app (Android asks).
+${iap ? "This app sells in-app, so the first Android build needs \`--write-locks\` once: it pins the billing library." : "The Android libraries are already pinned (\`gradle.lockfile\`)."}
 
 ## Continue in Expo (App Store and Google Play)
 
@@ -277,6 +288,9 @@ export function translate({ appDir, api, out, exact = process.env.EXACT || path.
   fs.writeFileSync(path.join(out, "app.contract"), contractFor(app, web));
   fs.writeFileSync(path.join(out, "app.ts"), dataModuleFor(api, sold.size > 0));
   fs.copyFileSync(path.join(KIT, "choony.ts"), path.join(out, "choony.ts"));
+  // Android pins its Maven libraries: the kit's lock files cover the in-app browser. An app that
+  // sells in-app adds the billing library, so it writes its own (README: --write-locks, once).
+  if (!sold.size) for (const f of ["gradle.lockfile", "gradle-verification.xml"]) fs.copyFileSync(path.join(KIT, "android", f), path.join(out, f));
   fs.mkdirSync(path.join(out, "strings"), { recursive: true });
   for (const f of fs.readdirSync(path.join(KIT, "strings"))) fs.copyFileSync(path.join(KIT, "strings", f), path.join(out, "strings", f));
   fs.writeFileSync(path.join(out, "app.test.contract"), testsFor(app));
@@ -300,7 +314,7 @@ export function translate({ appDir, api, out, exact = process.env.EXACT || path.
     }
   }
   const commit = hasCheckout ? spawnSync("git", ["-C", exact, "rev-parse", "HEAD"], { encoding: "utf8" }).stdout.trim() : fs.readFileSync(path.join(SCAFFOLD, "COMMIT"), "utf8").trim();
-  fs.writeFileSync(path.join(out, "README.md"), readme({ name, api, bundleId, missing, icon, commit }));
+  fs.writeFileSync(path.join(out, "README.md"), readme({ name, api, bundleId, missing, icon, commit, iap: sold.size > 0 }));
   return { out, name, slug, bundleId, screens: app.ui.screens.length, icon, expoMissing: missing };
 }
 
