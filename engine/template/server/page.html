@@ -597,6 +597,7 @@ function formHTML(sec, prefill = {}) {
 function sectionHTML(sec, si) {
   if (sec.type === "hero") return heroHTML(sec);
   if (sec.type === "team") return teamHTML();
+  if (sec.type === "gift") return `<section class="section"><div id="gift"><div class="empty">${esc(t.loading)}</div></div></section>`;
   if (sec.type === "tickets") return `<section class="section"><h2>${esc(TK.mine)}</h2><div id="tickets"><div class="empty">${esc(t.loading)}</div></div></section>`;
   if (sec.type === "door") return `<section class="section"><h2>${esc(TK.door)}</h2><div id="door"><div class="empty">${esc(t.loading)}</div></div></section>`;
   if (sec.type === "manage") return `<section class="section"><div id="manage"><div class="empty">${esc(t.loading)}</div></div></section>`;
@@ -670,6 +671,7 @@ function renderMain() {
   bindManage();
   bindTickets();
   bindDoor();
+  bindGift();
 }
 // Buttons inside the cards (bound again whenever a list is redrawn on its own).
 function bindCards(root) {
@@ -777,9 +779,10 @@ async function ownerTools(box) {
   const c0 = Object.values(M.prices || {})[0]?.currency || "cad";
   const draw = () => {
     box.innerHTML = `${codes ? `<h2>${esc(XT.codesTitle)}</h2><form class="f" id="cdf"><div class="grid2"><label class="fl">${esc(XT.code)}<input name="code" required maxlength="24" autocapitalize="characters"></label><label class="fl">${esc(XT.percent)}<input name="percent" type="number" min="1" max="100" step="1"></label><label class="fl">${esc(XT.amountOff)} (${esc(c0.toUpperCase())})<input name="amount" type="number" min="1" step="0.01"></label><label class="fl">${esc(XT.maxUses)}<input name="max" type="number" min="1" step="1"></label><label class="fl">${esc(XT.until)}<input name="until" type="date"></label></div><div class="go"><button class="btn">${esc(XT.add)}</button></div></form>
-      ${(codes.codes || []).length ? `<div class="mg-wrap"><table class="mg"><tbody>${codes.codes.map((x) => `<tr><td><b>${esc(x.code)}</b></td><td>${x.percent ? `${x.percent}%` : esc(cur(x.cents, c0))}</td><td>${x.used}${x.max ? ` / ${x.max}` : ""} ${esc(XT.used)}</td><td>${x.until ? esc(new Date(x.until).toLocaleDateString()) : ""}</td><td><span class="chip ${x.off || (x.max && x.used >= x.max) ? "bad" : "good"}">${esc(x.off ? XT.off : x.max && x.used >= x.max ? XT.usedUp : XT.on)}</span></td><td><button class="btn quiet" data-code="${esc(x.code)}" data-to="${x.off ? "on" : "off"}">${esc(x.off ? XT.resume : XT.pause)}</button></td></tr>`).join("")}</tbody></table></div>` : ""}` : ""}
+      ${(codes.codes || []).length ? `<div class="mg-wrap"><table class="mg"><tbody>${codes.codes.map((x) => `<tr><td><b>${esc(x.code)}</b></td><td>${x.percent ? `${x.percent}%` : esc(cur(x.cents, c0))}${x.balance != null ? ` · ${esc(cur(x.balance, c0))} ${esc(GT.left)}` : ""}</td><td>${x.used}${x.max ? ` / ${x.max}` : ""} ${esc(XT.used)}</td><td>${x.until ? esc(new Date(x.until).toLocaleDateString()) : ""}</td><td><span class="chip ${x.off || (x.max && x.used >= x.max) || x.balance === 0 ? "bad" : "good"}">${esc(x.off ? XT.off : (x.max && x.used >= x.max) || x.balance === 0 ? XT.usedUp : XT.on)}</span></td><td><button class="btn quiet" data-code="${esc(x.code)}" data-to="${x.off ? "on" : "off"}">${esc(x.off ? XT.resume : XT.pause)}</button></td></tr>`).join("")}</tbody></table></div>` : ""}` : ""}
     ${inv ? `<h2>${esc(XT.inviteTitle)}</h2><p class="s">${esc(XT.inviteNote)}</p><form class="f" id="ivf"><div class="grid2"><label class="fl">Email<input name="email" type="email" multiple required></label></div><div class="go"><button class="btn">${esc(XT.invite)}</button></div></form>${(inv.invited || []).length ? `<div class="mg-wrap"><table class="mg"><tbody>${inv.invited.map((e) => `<tr><td>${esc(e)}</td><td class="a"><button class="btn quiet" data-uninv="${esc(e)}">${esc(XT.remove)}</button></td></tr>`).join("")}</tbody></table></div>` : ""}` : ""}
     ${tix ? `<h2>${esc(XT.msgTitle)}</h2><p class="s">${esc(XT.msgNote)}</p><form class="f" id="msgf"><div class="grid2"><label class="fl">${esc(XT.msgTo)}<select name="event"><option value="all">${esc(XT.msgAll)}</option>${evs.map((x) => `<option value="${esc(`${x.title}|${x.at ?? ""}`)}">${esc(x.title)}${x.at ? ` · ${esc(new Date(x.at).toLocaleString(lang, { weekday: "short", month: "short", day: "numeric", hour: "numeric", minute: "2-digit" }))}` : ""}</option>`).join("")}</select></label><label class="fl">${esc(XT.msgSubject)}<input name="subject" maxlength="120" required></label></div><label class="fl">${esc(XT.msgBody)}<textarea name="body" rows="5" maxlength="2000" required></textarea></label><label class="chip" style="cursor:pointer;margin:8px 0"><input type="checkbox" name="refund"> ${esc(XT.msgRefund)}</label><div class="go"><button class="btn">${esc(XT.msgSend)}</button></div></form>` : ""}
+    ${codes && set ? `<h2>${esc(GT.owner)}</h2><form class="f" id="gsf"><label class="chip" style="cursor:pointer"><input type="checkbox" name="on" ${set.settings?.gift?.on ? "checked" : ""}> ${esc(GT.on)}</label><label class="fl">${esc(GT.amounts)} (${esc(c0.toUpperCase())})<input name="amounts" value="${esc((set.settings?.gift?.amounts || [2500, 5000, 10000]).map((n) => n / 100).join(", "))}"></label><div class="go"><button class="btn">${esc(GT.save)}</button></div></form>` : ""}
     ${set ? `<h2>${esc(XT.securityTitle)}</h2><label class="chip" style="cursor:pointer"><input type="checkbox" id="stsf" ${set.settings?.twoStepStaff ? "checked" : ""}> ${esc(XT.staffTwoStep)}</label>` : ""}`;
     if ($("cdf")) $("cdf").onsubmit = async (e) => { e.preventDefault(); const fd = new FormData(e.currentTarget), amt = fd.get("amount"), u = fd.get("until");
       const r = await postJ("/api/owner/codes", { code: fd.get("code"), percent: fd.get("percent") || undefined, cents: amt ? Math.round(Number(amt) * 100) : undefined, max: fd.get("max") || undefined, until: u ? new Date(u + "T23:59:59").getTime() : undefined });
@@ -790,9 +793,29 @@ async function ownerTools(box) {
     if ($("msgf")) $("msgf").onsubmit = async (e) => { e.preventDefault(); const f = e.currentTarget, fd = new FormData(f);
       const r = await postJ("/api/owner/message", { event: fd.get("event"), subject: fd.get("subject"), body: fd.get("body"), refund: !!fd.get("refund"), lang });
       if (r.ok) { f.reset(); toast("ok", XT.msgSent.replace("{n}", r.sent), r.refunded || r.failed ? XT.msgRefunded.replace("{n}", r.refunded) + (r.failed ? ` · ${XT.msgFailed.replace("{n}", r.failed)}` : "") : ""); } else toast("no", r.error === "too_many" ? t.tooMany : t.invalid); };
+    if ($("gsf")) $("gsf").onsubmit = async (e) => { e.preventDefault(); const fd = new FormData(e.currentTarget);
+      const r = await postJ("/api/owner/settings", { gift: { on: !!fd.get("on"), amounts: String(fd.get("amounts") || "").split(/[,\s]+/).filter(Boolean).map((x) => Math.round(Number(x) * 100)) } });
+      if (r.ok) { set.settings = r.settings; toast("ok", XT.saved); } else toast("no", t.failed); };
     if ($("stsf")) $("stsf").onchange = async (e) => { const r = await postJ("/api/owner/settings", { twoStepStaff: e.currentTarget.checked }); toast(r.ok ? "ok" : "no", r.ok ? XT.saved : t.failed); };
   };
   draw();
+}
+
+// ---------- Gift cards ----------
+let GIFT = null;
+const GT = ({ en: { title: "Gift cards", lede: "Give someone credit to spend here. They get a code by email to use when they pay; what they don't spend stays on the card.", amount: "Amount", to: "Their email", from: "From (your name)", msg: "A message (optional)", buy: "Buy the gift card", sent: "Gift card sent", owner: "Gift cards", ownerNote: "Let people buy gift cards for this app. Amounts in", on: "Sell gift cards", amounts: "Amounts, separated by commas", left: "left", save: "Save" },
+  fr: { title: "Cartes-cadeaux", lede: "Offrez un montant à dépenser ici. La personne reçoit un code par courriel à utiliser en payant ; ce qui n'est pas dépensé reste sur la carte.", amount: "Montant", to: "Son courriel", from: "De (votre nom)", msg: "Un message (facultatif)", buy: "Acheter la carte-cadeau", sent: "Carte-cadeau envoyée", owner: "Cartes-cadeaux", ownerNote: "Permettre d'acheter des cartes-cadeaux pour cette app. Montants en", on: "Vendre des cartes-cadeaux", amounts: "Montants, séparés par des virgules", left: "restant", save: "Enregistrer" },
+  es: { title: "Tarjetas regalo", lede: "Regala saldo para gastar aquí. La persona recibe un código por correo para usarlo al pagar; lo que no gaste queda en la tarjeta.", amount: "Importe", to: "Su correo", from: "De (tu nombre)", msg: "Un mensaje (opcional)", buy: "Comprar la tarjeta regalo", sent: "Tarjeta regalo enviada", owner: "Tarjetas regalo", ownerNote: "Permitir comprar tarjetas regalo de esta app. Importes en", on: "Vender tarjetas regalo", amounts: "Importes, separados por comas", left: "disponible", save: "Guardar" } })[typeof lang === "string" && ["fr", "es"].includes(lang) ? lang : "en"];
+function bindGift() {
+  const box = $("gift"); if (!box || box.dataset.on || !GIFT) return; box.dataset.on = "1";
+  box.innerHTML = `<form class="f" id="giftF"><h3>${esc(GT.title)}</h3><p class="s">${esc(GT.lede)}</p><div class="chips" role="radiogroup" aria-label="${esc(GT.amount)}">${GIFT.amounts.map((a, i) => `<label class="chip" style="cursor:pointer;min-height:44px;display:inline-flex;align-items:center"><input type="radio" name="amount" value="${a}" ${i === 0 ? "checked" : ""}> ${esc(cur(a, GIFT.currency))}</label>`).join(" ")}</div><div class="grid2"><label class="fl">${esc(GT.to)}<input name="to" type="email" required autocomplete="off"></label><label class="fl">${esc(GT.from)}<input name="from" maxlength="60" value="${esc(ME?.name || "")}"></label></div><label class="fl">${esc(GT.msg)}<textarea name="message" rows="3" maxlength="500"></textarea></label><p class="paynote">${icon("shield", 15)}${esc(t.payNote)}</p><div class="go"><button class="btn">${esc(GT.buy)}</button></div></form>`;
+  $("giftF").onsubmit = async (e) => {
+    e.preventDefault(); if (M.signIn && !ME?.signedIn) { openSignIn(); return; }
+    const fd = new FormData(e.currentTarget), r = await postJ("/api/gift", { amount: Number(fd.get("amount")), to: fd.get("to"), from: fd.get("from"), message: fd.get("message"), lang });
+    if (r.url) { location.href = r.url; return; }
+    if (r.ok) { e.currentTarget.reset(); toast("ok", GT.sent); return; }
+    toast("no", t.invalid, r.error === "bad_email" ? GT.to : "");
+  };
 }
 
 // ---------- Tickets and check-in ----------
@@ -970,6 +993,8 @@ fetch("/manifest.json").then((r) => r.json()).then(async (m) => {
   M = m; UI = m.ui && m.ui.screens?.length ? m.ui : defaultUI();
   // The owner's back office: orders, refunds and every record the app holds, on every app with sign-in.
   if (M.signIn && !UI.screens.some((x) => x.id === "__manage")) UI.screens.push({ id: "__manage", title: MG.title, icon: "shield", sections: [{ type: "manage" }] });
+  // Gift cards, when the owner has turned them on.
+  if (M.codes) { const g = await fetch("/api/gift").then((r) => r.json()).catch(() => ({})); if (g.on && !UI.screens.some((x) => x.id === "__gift")) { GIFT = g; UI.screens.push({ id: "__gift", title: GT.title, icon: "heart", sections: [{ type: "gift" }] }); } }
   // Tickets: each booking's QR code for the person who booked, and a check-in screen for the door.
   if (M.tickets && M.signIn && !UI.screens.some((x) => x.id === "__tickets")) UI.screens.push({ id: "__tickets", title: TK.mine, icon: "star", sections: [{ type: "tickets" }] }, { id: "__door", title: TK.door, icon: "shield", sections: [{ type: "door" }] });
   if ((UI.roles || []).length && M.signIn && !UI.screens.some((x) => x.id === "__team")) UI.screens.push({ id: "__team", title: t.team || "Team", icon: "users", sections: [{ type: "team" }] });

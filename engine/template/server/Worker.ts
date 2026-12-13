@@ -144,9 +144,25 @@ export default class AppWorker extends Cloudflare.Worker<AppWorker>()(
       return true;
     }) as any : Effect.succeed(true);
     const kvGet = (k: string): Effect.Effect<any> => store ? Effect.map(Effect.orElseSucceed(store.get(k, "text") as any, () => null), (t: any) => { try { return t ? JSON.parse(t) : null; } catch { return null; } }) as any : Effect.succeed(null);
-    const useCode = (code: string): Effect.Effect<void> => Effect.gen(function* () {
+    // off: what the code took off; a gift card's balance goes down by it.
+    const useCode = (code: string, off = 0): Effect.Effect<void> => Effect.gen(function* () {
       const codes: any[] = (yield* kvGet("codes")) ?? [], c = codes.find((x) => x.code === code);
-      if (c) { c.used = Number(c.used ?? 0) + 1; yield* kvPut("codes", codes, 3650 * 86400); }
+      if (c) { c.used = Number(c.used ?? 0) + 1; if (c.balance != null) c.balance = Math.max(0, Number(c.balance) - Math.max(0, Number(off) || 0)); yield* kvPut("codes", codes, 3650 * 86400); }
+    }) as any;
+    const PRICE_CUR = String([...prices.values()][0]?.currency ?? "cad").toLowerCase();
+    // A gift card was paid for: its code is made, the person it is for gets it by email, and the buyer a copy.
+    const issueGift = (job: any): Effect.Effect<{ ok: boolean; refused?: string; error?: string }> => Effect.gen(function* () {
+      const g = job.input ?? {}, cents = Math.round(Number(g.amount)), to = String(g.to ?? "").trim().toLowerCase();
+      if (!(cents >= 500) || !/^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/.test(to)) return { ok: false, refused: "NotAGiftCard" };
+      const codes: any[] = (yield* kvGet("codes")) ?? [], code = More.giftCode();
+      codes.push({ code, cents, balance: cents, gift: true, used: 0, from: String(g.from ?? "").slice(0, 60), at: Date.now() });
+      yield* kvPut("codes", codes.slice(-2000), 3650 * 86400);
+      const amount = `${(cents / 100).toFixed(2)} ${PRICE_CUR.toUpperCase()}`, lang = ["en", "fr", "es"].includes(String(job.lang)) ? String(job.lang) : "en";
+      const line = ({ en: `A gift card for ${brandName}`, fr: `Une carte-cadeau pour ${brandName}`, es: `Una tarjeta regalo para ${brandName}` } as Record<string, string>)[lang]!;
+      const fields = { code, amount, ...(g.from ? { from: String(g.from).slice(0, 60) } : {}) };
+      yield* Effect.promise(() => notifyMail({ to: "me", email: to, line, fields, lang, ...(g.message ? { body: String(g.message).slice(0, 500) } : {}) }));
+      if (job.email && String(job.email).toLowerCase() !== to) yield* Effect.promise(() => notifyMail({ to: "me", email: String(job.email), line: ({ en: "Your gift card was sent", fr: "Votre carte-cadeau a été envoyée", es: "Tu tarjeta regalo fue enviada" } as Record<string, string>)[lang]!, fields: { to, amount }, lang }));
+      return { ok: true };
     }) as any;
     const kvPut = (k: string, v: unknown, ttl = 90 * 86400): Effect.Effect<void> => store ? Effect.asVoid(Effect.orElseSucceed(store.put(k, JSON.stringify(v), { expirationTtl: ttl }) as any, () => undefined)) as any : Effect.void;
     // The app's emails: through the hosted relay, or (own keys) straight from Resend.
@@ -162,7 +178,8 @@ export default class AppWorker extends Cloudflare.Worker<AppWorker>()(
     const services = yield* Effect.context<never>();
     // Runs a paid action after the payment went through (hosted relay or Stripe webhook).
     // pay/amount: which payment this was (a cancel may refund it later); code: the discount code it used.
-    const runPaid = (job: { command: string; input: any; email?: string; lang?: string; extra?: Record<string, string>; quiet?: boolean; pay?: string; line?: number; amount?: number; code?: string }): Effect.Effect<{ ok: boolean; refused?: string; error?: string }> => {
+    const runPaid = (job: { command: string; input: any; email?: string; lang?: string; extra?: Record<string, string>; quiet?: boolean; pay?: string; line?: number; amount?: number; code?: string; off?: number }): Effect.Effect<{ ok: boolean; refused?: string; error?: string }> => {
+      if (job.command === "__gift") return issueGift(job);
       const cmd = byTag.get(job.command);
       if (!cmd || !prices.has(job.command)) return Effect.succeed({ ok: false, refused: "NoSuchCommand" });
       return Effect.gen(function* () {
@@ -179,7 +196,7 @@ export default class AppWorker extends Cloudflare.Worker<AppWorker>()(
         const lang = ["en", "fr", "es"].includes(String(job.lang)) ? String(job.lang) : "en";
         if (how?.me && typeof job.email === "string" && job.email) yield* Effect.promise(() => notifyMail({ to: "me", email: String(job.email), line: how.line, fields, lang }));
         if (!job.quiet && (how?.owner || (OWN && job.extra && Object.keys(job.extra).length))) yield* Effect.promise(() => notifyMail({ to: "owner", line: how?.line ?? `New order: ${job.command}`, fields: { ...fields, ...(job.extra ?? {}) }, lang }));
-        if (job.code) yield* useCode(job.code);
+        if (job.code) yield* useCode(job.code, job.off);
         yield* after(job.command, fields, String(job.email ?? ""), lang, job.pay ? { pay: String(job.pay), amount: Number(job.amount ?? 0), ...(job.line != null ? { line: job.line } : {}) } : undefined);
         return { ok: true };
       }).pipe(
@@ -676,6 +693,35 @@ export default class AppWorker extends Cloudflare.Worker<AppWorker>()(
             Effect.scoped,
           ) as Effect.Effect<HttpServerResponse.HttpServerResponse>;
         }
+        // Gift cards: on when the owner turns them on, at the amounts they chose.
+        if (url.pathname === "/api/gift" && prices.size) {
+          const g: any = ((yield* settingsOf()) as any).gift ?? {}, amounts = More.giftAmounts(g.amounts);
+          if (request.method === "GET") return json({ ok: true, on: g.on === true && amounts.length > 0, amounts, currency: PRICE_CUR });
+          if (!(g.on === true && amounts.length)) return json({ ok: false, error: "no_gift_cards" }, 404);
+          const person = yield* who(request);
+          if (signIn && !person) return json({ ok: false, error: "sign_in" }, 401);
+          const b: any = yield* Effect.orElseSucceed(request.json, () => ({}));
+          const cents = Math.round(Number(b?.amount)), to = String(b?.to ?? "").trim().toLowerCase(), lang = ["en", "fr", "es"].includes(b?.lang) ? b.lang : "en";
+          if (!amounts.includes(cents)) return json({ ok: false, error: "bad_amount" }, 400);
+          if (!/^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/.test(to)) return json({ ok: false, error: "bad_email" }, 400);
+          const input = { amount: cents, to, from: String(b?.from ?? person?.name ?? "").replace(/[<>\r\n]/g, "").slice(0, 60), message: String(b?.message ?? "").slice(0, 500) };
+          const label = ({ en: "Gift card", fr: "Carte-cadeau", es: "Tarjeta regalo" } as Record<string, string>)[lang]!;
+          if (OWN) {
+            if (!store) return json({ ok: false, error: "payments_unavailable" }, 404);
+            const id = crypto.randomUUID().replace(/-/g, "");
+            yield* kvPut(`pay:${id}`, { command: "__gift", input, amount: cents, currency: PRICE_CUR, label, email: person?.email ?? "", lang, status: "pending", at: Date.now() }, 400 * 86400);
+            const s = yield* Effect.promise(() => stripe(sec, "POST", "/v1/checkout/sessions", { mode: "payment", payment_method_types: ["card"],
+              line_items: [{ quantity: 1, price_data: { currency: PRICE_CUR, unit_amount: cents, product_data: { name: `${appTitle}: ${label}` } } }], customer_email: person?.email || undefined,
+              metadata: { choony: "app-pay", pay: id }, payment_intent_data: { metadata: { choony: "app-pay", pay: id } }, success_url: `${origin}/?paid=${id}`, cancel_url: `${origin}/` }, `gift-${id}`).then((x) => String(x.url), () => ""));
+            return s ? json({ url: s }) : json({ ok: false, error: "payments_unavailable" }, 502);
+          }
+          const ha = (rules as any).auth;
+          if (!ha?.secret || !ha?.relay) return json({ ok: false, error: "payments_unavailable" }, 404);
+          const raw = JSON.stringify({ project: ha.project, command: "__gift", input, amount: cents, currency: PRICE_CUR, label, email: person?.email, lang, at: Math.floor(Date.now() / 1000) });
+          const sig = yield* Effect.promise(() => sign(ha.secret, raw));
+          const r = yield* Effect.promise(() => fetch(ha.relay.replace(/\/app-mail$/, "/app-pay"), { method: "POST", headers: { "content-type": "application/json", "x-proof-sig": sig }, body: raw }).then(async (x) => ({ status: x.status, j: (await x.json().catch(() => ({}))) as any }), () => ({ status: 502, j: { ok: false, error: "payments_unavailable" } as any })));
+          return json(r.j, r.status);
+        }
         // A member manages or cancels their membership on Stripe's own page.
         if (url.pathname === "/api/membership" && request.method === "POST") {
           const person = yield* who(request);
@@ -703,18 +749,18 @@ export default class AppWorker extends Cloudflare.Worker<AppWorker>()(
           const q = yield* quote(pay[1], body, person);
           if (!q.ok) return json({ ok: false, error: q.error }, q.status);
           const { input } = q, price = q.price;
-          let { amount, label } = q, code: string | undefined;
+          let { amount, label } = q, code: string | undefined, off = 0;
           const lang0 = ["en", "fr", "es"].includes(body?.lang) ? body.lang : "en";
           // A discount code: checked here against the owner's codes, taken off before Stripe sees the price.
           if (body?.code) {
             if (price.every) return json({ ok: false, error: "code_not_for_membership" }, 400);
             const d = More.discount((yield* kvGet("codes")) ?? [], body.code, amount);
             if (d && !d.ok) return json({ ok: false, error: d.error }, 400);
-            if (d?.ok) { code = d.code; amount -= d.off; label = `${label} (${d.code})`.slice(0, 80); }
+            if (d?.ok) { code = d.code; off = d.off; amount -= d.off; label = `${label} (${d.code})`.slice(0, 80); }
           }
           // Free with the code (or under what a card can be charged): the action runs now, no card.
           if (code && amount < 50) {
-            const out = yield* runPaid({ command: pay[1], input, ...(person?.email ? { email: person.email } : {}), lang: lang0, code });
+            const out = yield* runPaid({ command: pay[1], input, ...(person?.email ? { email: person.email } : {}), lang: lang0, code, off });
             if (out.ok && OWN) yield* indexOrder({ id: crypto.randomUUID().replace(/-/g, ""), at: Date.now(), email: person?.email ?? "", currency: price.currency, amount: 0, refunded: 0, items: [{ label, amount: 0 }], status: "free" });
             return out.ok ? json({ ok: true, free: true }) : out.refused ? json({ ok: false, refused: out.refused }, 400) : json({ ok: false, error: out.error ?? "failed" }, 500);
           }
@@ -739,7 +785,7 @@ export default class AppWorker extends Cloudflare.Worker<AppWorker>()(
             // (KV) under a random id; Stripe only carries the id back in its "paid" message.
             if (!(yield* within(`pay:app:${Math.floor(Date.now() / 3600000)}`, 120, 3600))) return json({ ok: false, error: "too_many" }, 429);
             const id = crypto.randomUUID().replace(/-/g, ""), lang = ["en", "fr", "es"].includes(body?.lang) ? body.lang : "en";
-            yield* kvPut(`pay:${id}`, { command: pay[1], input, amount, currency: price.currency, label, email: person?.email ?? "", lang, status: "pending", at: Date.now(), ...(code ? { code } : {}) }, 400 * 86400);
+            yield* kvPut(`pay:${id}`, { command: pay[1], input, amount, currency: price.currency, label, email: person?.email ?? "", lang, status: "pending", at: Date.now(), ...(code ? { code, off } : {}) }, 400 * 86400);
             const s = yield* Effect.promise(() => stripe(sec, "POST", "/v1/checkout/sessions", {
               mode: "payment", payment_method_types: ["card"],
               line_items: [{ quantity: 1, price_data: { currency: String(price.currency || "usd").toLowerCase(), unit_amount: amount, product_data: { name: `${appTitle}: ${label || pay[1]}`.slice(0, 120) }, ...(shop.tax ? { tax_behavior: "exclusive" } : {}) } }],
@@ -752,7 +798,7 @@ export default class AppWorker extends Cloudflare.Worker<AppWorker>()(
             if (!s.ok) console.error("checkout failed", s.error);
             return s.ok ? json({ url: s.url }) : json({ ok: false, error: "payments_unavailable" }, 502);
           }
-          const raw = JSON.stringify({ project: a.project, command: pay[1], input, amount, currency: price.currency, label, email: person?.email, lang: lang0, at: Math.floor(Date.now() / 1000), ...(code ? { code } : {}), ...(price.every ? { every: price.every } : {}) });
+          const raw = JSON.stringify({ project: a.project, command: pay[1], input, amount, currency: price.currency, label, email: person?.email, lang: lang0, at: Math.floor(Date.now() / 1000), ...(code ? { code, off } : {}), ...(price.every ? { every: price.every } : {}) });
           const sig = yield* Effect.promise(() => sign(a.secret, raw));
           const r = yield* Effect.promise(() => fetch(a.relay.replace(/\/app-mail$/, "/app-pay"), { method: "POST", headers: { "content-type": "application/json", "x-proof-sig": sig }, body: raw }).then(async (x) => ({ status: x.status, j: await x.json().catch(() => ({})) as any })));
           return json(r.j, r.status);
@@ -856,6 +902,7 @@ export default class AppWorker extends Cloudflare.Worker<AppWorker>()(
             if (request.method === "POST") {
               const b: any = yield* Effect.orElseSucceed(request.json, () => ({}));
               if (typeof b?.twoStepStaff === "boolean") cur.twoStepStaff = b.twoStepStaff;
+              if (b?.gift && typeof b.gift === "object") cur.gift = { on: b.gift.on === true, amounts: More.giftAmounts(b.gift.amounts) };
               yield* kvPut("settings", cur, 3650 * 86400);
             }
             return json({ ok: true, settings: cur });
@@ -882,14 +929,14 @@ export default class AppWorker extends Cloudflare.Worker<AppWorker>()(
             priced.push({ command: tag, input: q.input, amount: q.amount, label: q.label, currency: String(q.price.currency || "usd").toLowerCase() });
           }
           if (new Set(priced.map((x) => x.currency)).size > 1) return json({ ok: false, error: "please check this" }, 400);
-          let total = priced.reduce((n, x) => n + x.amount, 0), code: string | undefined;
+          let total = priced.reduce((n, x) => n + x.amount, 0), code: string | undefined, off = 0;
           if (total > 5_000_000) return json({ ok: false, error: "please check this" }, 400);
           // A discount code over the whole basket, spread over its lines so a refund of one line stays fair.
           if (body?.code) {
             const d = More.discount((yield* kvGet("codes")) ?? [], body.code, total);
             if (d && !d.ok) return json({ ok: false, error: d.error }, 400);
             if (d?.ok && d.off > 0) {
-              code = d.code;
+              code = d.code; off = d.off;
               const cut = More.spread(priced.map((x) => x.amount), d.off);
               priced.forEach((x, i) => { x.amount = cut[i]!; x.label = `${x.label} (${d.code})`.slice(0, 80); });
               total -= d.off;
@@ -898,21 +945,21 @@ export default class AppWorker extends Cloudflare.Worker<AppWorker>()(
           if (code && total < 50) {
             const lang = ["en", "fr", "es"].includes(body?.lang) ? body.lang : "en";
             let done = 0;
-            for (const [i, x] of priced.entries()) { const r = yield* runPaid({ command: x.command, input: x.input, ...(person?.email ? { email: person.email } : {}), lang, quiet: true, ...(i === 0 ? { code } : {}) }); if (r.ok) done++; }
+            for (const [i, x] of priced.entries()) { const r = yield* runPaid({ command: x.command, input: x.input, ...(person?.email ? { email: person.email } : {}), lang, quiet: true, ...(i === 0 ? { code, off } : {}) }); if (r.ok) done++; }
             if (OWN) yield* indexOrder({ id: crypto.randomUUID().replace(/-/g, ""), at: Date.now(), email: person?.email ?? "", currency: priced[0]!.currency, amount: 0, refunded: 0, items: priced.map((x) => ({ label: x.label, amount: 0 })), status: "free" });
             return json({ ok: done > 0, free: true, done, total: 0 }, done > 0 ? 200 : 400);
           }
           if (!OWN) {
             // Hosted on choony.app: the backend opens one Checkout for every line and, once it is paid,
             // runs each line here through /api/paid; a refused line is refunded by itself.
-            const raw = JSON.stringify({ project: ha.project, lines: priced.map((x) => ({ command: x.command, input: x.input, amount: x.amount, label: x.label })), currency: priced[0]!.currency, label: "Basket", email: person?.email, lang: ["en", "fr", "es"].includes(body?.lang) ? body.lang : "en", at: Math.floor(Date.now() / 1000), ...(code ? { code } : {}) });
+            const raw = JSON.stringify({ project: ha.project, lines: priced.map((x) => ({ command: x.command, input: x.input, amount: x.amount, label: x.label })), currency: priced[0]!.currency, label: "Basket", email: person?.email, lang: ["en", "fr", "es"].includes(body?.lang) ? body.lang : "en", at: Math.floor(Date.now() / 1000), ...(code ? { code, off } : {}) });
             const sig = yield* Effect.promise(() => sign(ha.secret, raw));
             const r = yield* Effect.promise(() => fetch(ha.relay.replace(/\/app-mail$/, "/app-pay"), { method: "POST", headers: { "content-type": "application/json", "x-proof-sig": sig }, body: raw }).then(async (x) => ({ status: x.status, j: (await x.json().catch(() => ({}))) as any }), () => ({ status: 502, j: { ok: false, error: "payments_unavailable" } as any })));
             return json(r.status === 200 ? { url: r.j.url, total } : r.j, r.status);
           }
           if (!(yield* within(`pay:app:${Math.floor(Date.now() / 3600000)}`, 120, 3600))) return json({ ok: false, error: "too_many" }, 429);
           const id = crypto.randomUUID().replace(/-/g, ""), lang = ["en", "fr", "es"].includes(body?.lang) ? body.lang : "en";
-          yield* kvPut(`pay:${id}`, { lines: priced, amount: total, currency: priced[0]!.currency, email: person?.email ?? "", lang, status: "pending", at: Date.now(), ...(code ? { code } : {}) }, 400 * 86400);
+          yield* kvPut(`pay:${id}`, { lines: priced, amount: total, currency: priced[0]!.currency, email: person?.email ?? "", lang, status: "pending", at: Date.now(), ...(code ? { code, off } : {}) }, 400 * 86400);
           const s = yield* Effect.promise(() => stripe(sec, "POST", "/v1/checkout/sessions", {
             mode: "payment", payment_method_types: ["card"],
             line_items: priced.map((x) => ({ quantity: 1, price_data: { currency: x.currency, unit_amount: x.amount, product_data: { name: `${x.label || x.command}`.slice(0, 120) }, ...(shop.tax ? { tax_behavior: "exclusive" } : {}) } })),
@@ -959,7 +1006,7 @@ export default class AppWorker extends Cloudflare.Worker<AppWorker>()(
             const email = row.email || o.customer_details?.email || "";
             const done: any[] = [], refused: any[] = [];
             for (const [li, line] of row.lines.entries()) {
-              const r = yield* runPaid({ command: line.command, input: line.input, email, lang: row.lang, quiet: true, pay: id, line: li, amount: line.amount, ...(li === 0 && row.code ? { code: row.code } : {}) });
+              const r = yield* runPaid({ command: line.command, input: line.input, email, lang: row.lang, quiet: true, pay: id, line: li, amount: line.amount, ...(li === 0 && row.code ? { code: row.code, off: row.off } : {}) });
               // Anything unexpected on one line is refunded too: earlier lines already ran, so the basket is never run twice.
               (r.ok ? done : refused).push({ ...line, why: r.refused ?? r.error });
             }
@@ -982,7 +1029,7 @@ export default class AppWorker extends Cloudflare.Worker<AppWorker>()(
             yield* kvPut(`sub:${o.subscription}`, id, 3650 * 86400);
             if (o.customer && (row.email || o.customer_details?.email)) yield* kvPut(`cust:${String(row.email || o.customer_details?.email).toLowerCase()}`, String(o.customer), 3650 * 86400);
           }
-          const out = yield* runPaid({ command: row.command, input: row.input, email: row.email || o.customer_details?.email || "", lang: row.lang, extra: shipTo ? { "ship to": shipTo } : {}, ...(row.every ? {} : { pay: id, amount: row.amount }), ...(row.code ? { code: row.code } : {}) });
+          const out = yield* runPaid({ command: row.command, input: row.input, email: row.email || o.customer_details?.email || "", lang: row.lang, extra: shipTo ? { "ship to": shipTo } : {}, ...(row.every ? {} : { pay: id, amount: row.amount }), ...(row.code ? { code: row.code, off: row.off } : {}) });
           const single = (status: string, refunded: number) => indexOrder({ id, at: Date.now(), email: row.email || o.customer_details?.email || "", shipTo, currency: row.currency, amount: row.amount, refunded, items: [{ label: row.label || row.command, amount: row.amount }], status });
           if (out.ok) { yield* kvPut(`pay:${id}`, { ...row, status: "done", intent: o.payment_intent }); yield* single("paid", 0); yield* kvPut(`evt:${ev.id}`, 1, 30 * 86400); return json({ ok: true }); }
           if (out.refused) {
@@ -1032,7 +1079,7 @@ export default class AppWorker extends Cloudflare.Worker<AppWorker>()(
           if (!a?.secret || !same(String(request.headers["x-proof-sig"] ?? ""), yield* Effect.promise(() => sign(a.secret, raw)))) return json({ error: "forbidden" }, 403);
           const job: any = JSON.parse(raw);
           if (Math.abs(Date.now() / 1000 - Number(job.at ?? 0)) > 300 || job.project !== a.project) return json({ error: "stale" }, 403);
-          if (!byTag.get(job.command) || !prices.has(job.command)) return json({ error: "no such command" }, 404);
+          if (job.command !== "__gift" && (!byTag.get(job.command) || !prices.has(job.command))) return json({ error: "no such command" }, 404);
           if (job.phase === "renew" || job.phase === "end") return json({ ok: true, ...(yield* memberPhase(job, job.phase)) });
           const out = yield* runPaid(job);
           return out.ok ? json({ ok: true }) : out.refused ? json({ ok: false, refused: out.refused }, 400) : json({ ok: false, error: out.error }, 500);

@@ -182,7 +182,7 @@ async function runOne(tag: string, paying: boolean, person: any, body0: any): Pr
         console.log(new Date().toISOString().slice(11, 19), tag, `repeat made ${made}`);
         return { code: 200, body: made > 0 ? { ok: true, made, skipped } : { ok: false, refused: skipped[0] ?? "failed" } };
       }
-      let amount = 0, label = "", code: string | undefined;
+      let amount = 0, label = "", code: string | undefined, codeOff = 0;
       if (price) {
         const { _tag: _t, lang: _l, ...input } = { ...body, ...mine } as any;
         amount = price.amount; label = price.label;
@@ -204,7 +204,7 @@ async function runOne(tag: string, paying: boolean, person: any, body0: any): Pr
           if (price.every) return { code: 400, body: { ok: false, error: "code_not_for_membership" } };
           const d = More.discount(kv.codes ?? [], body.code, amount, clock());
           if (d && !d.ok) return { code: 400, body: { ok: false, error: d.error } };
-          if (d?.ok) { code = d.code; amount -= d.off; label = `${label} (${d.code})`.slice(0, 80); if (amount < 50) amount = 0; }
+          if (d?.ok) { code = d.code; codeOff = d.off; amount -= d.off; label = `${label} (${d.code})`.slice(0, 80); if (amount < 50) amount = 0; }
         }
       }
       const { code: _code, ...plain } = body ?? {};
@@ -219,7 +219,7 @@ async function runOne(tag: string, paying: boolean, person: any, body0: any): Pr
       // A refused command charges nothing: the test charge is kept only when the command went through.
       let paid: { pay: string; amount: number } | undefined;
       if (price && out.body.ok) { const id = randomUUID().replace(/-/g, ""); saveLater(); charges.push({ id, at: new Date().toISOString(), command: tag, who: person?.handle ?? "-", amount, currency: price.currency, label, ...(price.every ? { every: price.every, email: person?.email ?? "", input: out.fields } : {}) } as any); out.body.paid = { amount, currency: price.currency, label, test: true, ...(price.every ? { every: price.every } : {}), ...(amount === 0 ? { free: true } : {}) }; if (amount > 0 && !price.every) paid = { pay: id, amount };
-        if (code) { const c = (kv.codes ?? []).find((x: any) => x.code === code); if (c) { c.used = (c.used ?? 0) + 1; kvSave(); } } }
+        if (code) { const c = (kv.codes ?? []).find((x: any) => x.code === code); if (c) { c.used = (c.used ?? 0) + 1; if (c.balance != null) c.balance = Math.max(0, c.balance - codeOff); kvSave(); } } }
       if (out.body.ok && out.fields) await after(tag, out.fields, person?.email ?? "", paid);
       delete out.fields;
       console.log(new Date().toISOString().slice(11, 19), tag, person?.handle ?? "-", out.body.ok ? (price ? `ok paid ${amount}` : "ok") : out.body.refused ?? out.body.error);
@@ -317,6 +317,18 @@ const server = http.createServer(async (req, res) => {
       if (p === "/auth/2fa/off") { if (!cur.on) return send(res, 200, { ok: true, on: false }); const st = await check(cur.n); if (st == null || !once(st)) return send(res, 400, { ok: false, error: "bad_code" });
         delete kv[`2fa:${email}`]; kvSave(); return reply(false, { on: false }); }
       return send(res, 404, { ok: false, error: "no such route" }); }
+    // Gift cards, in test mode: bought at once (a test charge), the code made and "emailed" to the outbox.
+    if (p === "/api/gift" && prices.size) { const g = kv.settings?.gift ?? {}, amounts = More.giftAmounts(g.amounts), cur = String([...prices.values()][0]?.currency ?? "cad");
+      if (req.method === "GET") return send(res, 200, { ok: true, on: g.on === true && amounts.length > 0, amounts, currency: cur });
+      if (!(g.on === true && amounts.length)) return send(res, 404, { ok: false, error: "no_gift_cards" });
+      const me = who(req); if (manifest.signIn && !me) return send(res, 401, { ok: false, error: "sign_in" });
+      const b: any = await bodyOf(req), cents = Math.round(Number(b.amount)), to = String(b.to ?? "").trim().toLowerCase();
+      if (!amounts.includes(cents)) return send(res, 400, { ok: false, error: "bad_amount" });
+      if (!/^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/.test(to)) return send(res, 400, { ok: false, error: "bad_email" });
+      const code = More.giftCode(); kv.codes = kv.codes ?? []; kv.codes.push({ code, cents, balance: cents, gift: true, used: 0, from: String(b.from ?? me?.name ?? "") }); kvSave();
+      charges.push({ id: randomUUID().replace(/-/g, ""), at: new Date().toISOString(), command: "__gift", who: me?.handle ?? "-", amount: cents, currency: cur, label: "Gift card" }); saveCharges();
+      mailOut({ to, line: `A gift card for ${brandName}`, fields: { code, amount: (cents / 100).toFixed(2), ...(b.message ? { body: String(b.message) } : {}) } });
+      return send(res, 200, { ok: true, paid: { amount: cents, currency: cur, label: "Gift card", test: true } }); }
     // A member manages their membership on Stripe's page in the cloud app; here, a note that it is test mode.
     if (p === "/api/membership" && req.method === "POST") { const me = who(req); if (!me) return send(res, 401, { ok: false, error: "sign_in" });
       const mem = charges.find((c: any) => c.every && c.email === me.email && !c.ended); return mem ? send(res, 200, { ok: true, test: true, url: "/?membership=test" }) : send(res, 404, { ok: false, error: "no_membership" }); }
@@ -372,7 +384,7 @@ const server = http.createServer(async (req, res) => {
         for (const r of picked) { const to = kv[`who:${String(r[TICKETS.who])}`]; if (to?.e && !seen.has(to.e)) { seen.add(to.e); mailOut({ to: to.e, line: subject, fields: { body: text } }); sent++; }
           if (b.refund === true) for (const [c, x] of cancels) if (x.refund) { const k = `paid:${await More.matchKey(x.of, cancelKeys.get(c) ?? [], r)}`, ref = kv[k]; if (ref) { const ch = charges.find((y) => y.id === ref.pay); if (ch && !ch.refunded) { ch.refunded = true; refunded++; } delete kv[k]; } } }
         saveCharges(); kvSave(); return send(res, 200, { ok: true, sent, refunded, failed: 0, bookings: picked.length }); }
-      if (p === "/api/owner/settings") { kv.settings = kv.settings ?? {}; if (req.method === "POST") { const b: any = await bodyOf(req); if (typeof b.twoStepStaff === "boolean") kv.settings.twoStepStaff = b.twoStepStaff; kvSave(); }
+      if (p === "/api/owner/settings") { kv.settings = kv.settings ?? {}; if (req.method === "POST") { const b: any = await bodyOf(req); if (typeof b.twoStepStaff === "boolean") kv.settings.twoStepStaff = b.twoStepStaff; if (b.gift && typeof b.gift === "object") kv.settings.gift = { on: b.gift.on === true, amounts: More.giftAmounts(b.gift.amounts) }; kvSave(); }
         return send(res, 200, { ok: true, settings: kv.settings }); }
       // Preview only: move the clock forward, run the quarter-hour timer now, end or renew a test membership, read the outbox.
       if (p === "/api/owner/clock" && req.method === "POST") { const b: any = await bodyOf(req); clockOffset += Math.max(0, Number(b.add ?? 0)); return send(res, 200, { ok: true, now: clock(), ran: await tick(clock()) }); }

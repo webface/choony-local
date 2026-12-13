@@ -178,7 +178,8 @@ export type Every = "month" | "year";
 export const everyOf = (price: any): Every | null => (price?.every === "month" || price?.every === "year" ? price.every : null);
 
 // ---------- Discount codes ----------
-export type Code = { code: string; percent?: number; cents?: number; max?: number; used: number; until?: number; off?: boolean };
+// A gift card is a code with a balance: each use takes what it pays for, until nothing is left.
+export type Code = { code: string; percent?: number; cents?: number; max?: number; used: number; until?: number; off?: boolean; balance?: number; gift?: boolean };
 export const cleanCode = (x: unknown) => String(x ?? "").trim().toUpperCase().replace(/[^A-Z0-9-]/g, "").slice(0, 24);
 export function newCode(b: any): Code | string {
   const code = cleanCode(b?.code);
@@ -202,6 +203,7 @@ export function discount(codes: Code[], asked: unknown, total: number, now = Dat
   if (!c || c.off) return { ok: false, error: "code_unknown" };
   if (c.until != null && now > c.until) return { ok: false, error: "code_expired" };
   if (c.max != null && c.used >= c.max) return { ok: false, error: "code_used_up" };
+  if (c.balance != null) return c.balance > 0 ? { ok: true, code: c.code, off: Math.min(total, c.balance) } : { ok: false, error: "code_used_up" };
   const off = c.percent != null ? Math.round((total * c.percent) / 100) : Math.min(total, c.cents ?? 0);
   return { ok: true, code: c.code, off: Math.min(total, Math.max(0, off)) };
 }
@@ -337,4 +339,15 @@ export function ics(calName: string, items: { uid: string; title: string; at: nu
   lines.push("END:VCALENDAR");
   // Lines over 75 octets are folded (RFC 5545 3.1).
   return lines.map((l) => { const b = new TextEncoder().encode(l); if (b.length <= 75) return l; let out = "", cur = ""; for (const ch of l) { if (new TextEncoder().encode(cur + ch).length > (out ? 74 : 75)) { out += (out ? "\r\n " : "") + cur; cur = ""; } cur += ch; } return out + "\r\n " + cur; }).join("\r\n") + "\r\n";
+}
+
+// ---------- Gift cards ----------
+// The owner turns them on with the amounts on offer (settings.gift); a bought card becomes a code with a balance.
+export function giftCode() {
+  const r = crypto.getRandomValues(new Uint8Array(8)); let out = "";
+  for (const b of r) out += B32C[b % 30];
+  return `GIFT-${out.slice(0, 4)}-${out.slice(4)}`;
+}
+export function giftAmounts(x: unknown): number[] {
+  return (Array.isArray(x) ? x : []).map((n) => Math.round(Number(n))).filter((n) => n >= 500 && n <= 100000).slice(0, 6);
 }

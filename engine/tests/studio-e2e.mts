@@ -84,6 +84,24 @@ await t("a full class: the waitlist, then a cancel refunds and seats the first p
   assert.ok(m.some((x) => x.to === "cat@kiln.test" && /seat opened/.test(x.line)), "Cat is told");
   assert.ok(m.some((x) => x.to === "ann@kiln.test" && /refunded/.test(x.line)), "Ann is told");
 });
+await t("gift cards: the owner turns them on, someone buys one, it pays in parts until spent", async () => {
+  assert.equal((await req("/api/gift", { tok: ann })).j.on, false);
+  await req("/api/owner/settings", { tok: owner, body: { gift: { on: true, amounts: [2500, 5000] } } });
+  assert.deepEqual((await req("/api/gift", { tok: ann })).j.amounts, [2500, 5000]);
+  assert.equal((await req("/api/gift", { tok: ann, body: { amount: 999, to: "dan@kiln.test" } })).j.error, "bad_amount");
+  assert.equal((await req("/api/gift", { tok: ann, body: { amount: 2500, to: "dan@kiln.test", message: "Happy birthday" } })).j.ok, true);
+  const m = (await mail()).filter((x) => x.to === "dan@kiln.test" && /gift card/.test(x.line)).at(-1);
+  const code = m.fields.code; assert.match(code, /^GIFT-[A-Z0-9]{4}-[A-Z0-9]{4}$/);
+  // CA$20 booking from a CA$25 card: free, CA$5 left; the next one costs CA$15.
+  for (const id of ["gala", "gala2"]) await req("/api/cmd/AddClass", { tok: owner, body: { classId: id, name: id, startsAt: t0 + 12 * D, seats: 5 } });
+  const a1 = await req("/api/pay/Book", { tok: dan, body: { classId: "gala", code } });
+  assert.equal(a1.j.paid.amount, 0, JSON.stringify(a1.j));
+  assert.equal((await req("/api/owner/codes", { tok: owner })).j.codes.find((c: any) => c.code === code).balance, 500);
+  const a2 = await req("/api/pay/Book", { tok: dan, body: { classId: "gala2", code } });
+  assert.equal(a2.j.paid?.amount, 1500, JSON.stringify(a2.j));
+  assert.equal((await req("/api/owner/codes", { tok: owner })).j.codes.find((c: any) => c.code === code).balance, 0);
+  assert.equal((await req("/api/pay/Book", { tok: ann, body: { classId: "gala", code } })).j.error, "code_used_up");
+});
 await t("tickets: QR code, calendar file and link; staff admit once; a cancelled booking's ticket is void", async () => {
   const mine = await req("/api/tickets", { tok: bob });
   const tk = mine.j.tickets.find((x: any) => x.title === "Tiny");
