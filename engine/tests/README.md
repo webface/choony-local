@@ -14,3 +14,10 @@
       node -e 'const fs=require("fs");const ui=JSON.parse(fs.readFileSync(process.argv[1]+"/ui/app.json"));fs.writeFileSync(process.argv[1]+"/server/rules.json",JSON.stringify({title:"Kiln Club",brief:"",rules:[],ui,assets:{},proof:[]}))' $A
       (cd $A && node server/pack.mjs && PORT=8931 PREVIEW_DATA=$A/data PREVIEW_OWNER=owner@kiln.test node server/preview.ts &)
       node engine/tests/studio-e2e.mts
+- `workerd-e2e.mts` and `workerd-relay.mjs`: the same app on the real Worker (`server/Worker.ts`) under
+  `alchemy dev` (workerd, its Durable Objects, KV and cron trigger, on this machine), with the relay
+  standing in for Choony's hosted backend (checkout answers "paid" at once, refunds and emails are
+  recorded). Put the app's secret in `.secret`, the app's `auth` in `server/rules.json` as
+  `{ "project": "local-studio", "secret": <it>, "relay": "http://127.0.0.1:8940/app-mail", "owner": "owner@kiln.test" }`,
+  start the relay and `npx alchemy dev --stage local`, then run the script from a fresh `.alchemy`
+  state (the timer runs once per quarter hour, so a probe of the cron trigger uses up that period).
