@@ -1,0 +1,286 @@
+// Choony's native client runtime: the data module behind every generated Exact app.
+// It reads the app's own /manifest.json (screens, rules, prices, the model's shape), so a rebuilt
+// app's screens and rules reach the native app without a new native build; only the tabs are fixed
+// at export. It formats rows the way server/page.html does, so the web page and the app say the same.
+// Sign-in: an emailed code (/auth/start with client "native", then /auth/code); the session token is
+// kept in the device's secure store and sent as a bearer token. It never reaches the view.
+
+type Any = any;
+type Lang = 'en' | 'fr' | 'es';
+
+const T: Record<Lang, Record<string, string>> = {
+  en: { yes: 'Yes', no: 'No', empty: 'Nothing here yet.', needSignIn: 'Sign in to see this.', loading: 'Loading…', as: 'As', acting: 'Acting as',
+    choose: 'Choose…', noneYet: 'Nothing to choose yet', fill: 'Fill in', payNote: 'You pay on a secure Stripe page. If the app can’t do it, you are refunded.',
+    done: 'Done.', refused: 'That can’t be done.', roleOnly: 'Your role does not allow that. The person who runs this app can give you a role.',
+    ownerOnly: 'Only the person who runs this app can do that.', signIn: 'Sign in first.', offline: 'Can’t reach the app. Check your connection, then try again.',
+    failed: 'Something went wrong. Try again.', invalid: 'Please check what you entered.', tooMany: 'Too many tries. Wait a few minutes, then try again.',
+    badEmail: 'Enter a valid email.', badName: 'Enter your name.', badCode: 'That code is not right, or it has expired.', mailFailed: 'The email could not be sent. Try again.',
+    fileWeb: 'Add files on the web version of this app.', testPaid: 'Test payment taken', pay: 'Pay', more: 'more' },
+  fr: { yes: 'Oui', no: 'Non', empty: 'Rien pour l’instant.', needSignIn: 'Connectez-vous pour voir ceci.', loading: 'Chargement…', as: 'En tant que', acting: 'En tant que',
+    choose: 'Choisir…', noneYet: 'Rien à choisir pour l’instant', fill: 'Remplissez', payNote: 'Vous payez sur une page Stripe sécurisée. Si l’app ne peut pas le faire, vous êtes remboursé.',
+    done: 'C’est fait.', refused: 'Impossible.', roleOnly: 'Votre rôle ne le permet pas. La personne qui gère cette app peut vous donner un rôle.',
+    ownerOnly: 'Seule la personne qui gère cette app peut faire cela.', signIn: 'Connectez-vous d’abord.', offline: 'Impossible de joindre l’app. Vérifiez votre connexion, puis réessayez.',
+    failed: 'Un problème est survenu. Réessayez.', invalid: 'Vérifiez ce que vous avez saisi.', tooMany: 'Trop d’essais. Attendez quelques minutes, puis réessayez.',
+    badEmail: 'Entrez un courriel valide.', badName: 'Entrez votre nom.', badCode: 'Ce code n’est pas bon, ou il a expiré.', mailFailed: 'Le courriel n’a pas pu partir. Réessayez.',
+    fileWeb: 'Ajoutez les fichiers sur la version web de cette app.', testPaid: 'Paiement test reçu', pay: 'Payer', more: 'de plus' },
+  es: { yes: 'Sí', no: 'No', empty: 'Nada por ahora.', needSignIn: 'Entra para ver esto.', loading: 'Cargando…', as: 'Como', acting: 'Actuando como',
+    choose: 'Elegir…', noneYet: 'Nada que elegir todavía', fill: 'Rellena', payNote: 'Pagas en una página segura de Stripe. Si la app no puede hacerlo, se te devuelve el dinero.',
+    done: 'Hecho.', refused: 'No se puede hacer.', roleOnly: 'Tu rol no lo permite. Quien lleva esta app puede darte un rol.',
+    ownerOnly: 'Solo quien lleva esta app puede hacer eso.', signIn: 'Entra primero.', offline: 'No se puede conectar con la app. Revisa tu conexión y vuelve a intentarlo.',
+    failed: 'Algo salió mal. Vuelve a intentarlo.', invalid: 'Revisa lo que escribiste.', tooMany: 'Demasiados intentos. Espera unos minutos y vuelve a intentarlo.',
+    badEmail: 'Escribe un correo válido.', badName: 'Escribe tu nombre.', badCode: 'Ese código no es correcto, o caducó.', mailFailed: 'No se pudo enviar el correo. Vuelve a intentarlo.',
+    fileWeb: 'Añade archivos en la versión web de esta app.', testPaid: 'Pago de prueba recibido', pay: 'Pagar', more: 'más' },
+};
+
+// A screen's tab route and path, exactly as engine/exact/translate.mjs writes them into app.contract.
+export const routeOf = (id: string) => 'r_' + String(id).replace(/[^A-Za-z0-9]/g, '_');
+export const pathOf = (id: string, first: boolean) => (first ? '' : '/' + String(id).toLowerCase().replace(/[^a-z0-9]+/g, '-'));
+
+// Choony's screen icons as Exact symbol roles (roles draw on every host).
+const ICONS: Record<string, string> = { calendar: 'calendar', users: 'people', box: 'package', tool: 'settings', book: 'book', cart: 'cart', star: 'star',
+  home: 'home', list: 'list', plus: 'add', chat: 'messages', heart: 'heart', clock: 'timer', shield: 'lock' };
+
+export function makeAnswer(API: string) {
+  let M: Any = null; // the manifest, fetched once per launch
+  let lang: Lang = 'en';
+  let t = T.en;
+  let ME: Any = { signedIn: false };
+  // What a submit needs that the view does not hold: each form's fields, command, price and row fill.
+  const FORMS = new Map<string, Any>();
+
+  const headers = (store: Any): Record<string, string> => {
+    const token = store.get('session');
+    return token ? { authorization: `Bearer ${token}`, 'content-type': 'application/json' } : { 'content-type': 'application/json' };
+  };
+  const get = async (store: Any, path: string) => {
+    const res: Any = await fetch(`${API}${path}`, { headers: headers(store), exactTimeout: 10000 } as Any);
+    return { status: res.status, body: (await res.json().catch(() => ({}))) as Any };
+  };
+  const post = async (store: Any, path: string, body: unknown) => {
+    const res: Any = await fetch(`${API}${path}`, { method: 'POST', headers: headers(store), body: JSON.stringify(body), exactTimeout: 15000 } as Any);
+    return { status: res.status, body: (await res.json().catch(() => ({}))) as Any };
+  };
+  const offline = (e: unknown) => { if ((e as { code?: string })?.code === 'bake') throw e; return { ok: false, error: t.offline, url: '', message: '' }; };
+  const abs = (u: string) => (u.startsWith('/') ? API + u : u);
+
+  // ---- formatting, as server/page.html does it ----
+  const words = (s: string) => String(s).replace(/(At|Time|Date|Day)(Ms|Millis|Epoch)$/, '$1').replace(/([a-z0-9])([A-Z])/g, '$1 $2').replace(/^./, (c) => c.toUpperCase());
+  const roleList = (x: unknown): string[] => (typeof x === 'string' ? [x] : Array.isArray(x) ? x : []);
+  const canSee = (x: Any) => (!x?.owner || !!ME?.owner) && (!roleList(x?.role).length || !!ME?.owner || roleList(x.role).some((r) => (ME?.roles || []).includes(r)));
+  const timeName = (n: string) => /^(at|time|date|when|until|since|day|start|end|starts|ends|begins|opens|closes|due|deadline)$/i.test(n) || /(At|Time|Date|When|Until|Since|Day)(Ms|Millis|Epoch)?$/.test(n);
+  const isIsoTime = (f: Any) => f.type === 'string' && timeName(f.name);
+  const isTime = (f: Any) => (f.type === 'integer' || f.type === 'number') && timeName(f.name);
+  const moneyCols = () => { const s = new Set<string>(); for (const sc of M?.ui?.screens || []) for (const x of sc.sections || []) for (const c of x.money || []) s.add(c); return s; };
+  const priceCols = () => new Set<string>([...Object.values<Any>(M?.prices || {}).map((p) => p.column).filter(Boolean), ...moneyCols()]);
+  const currency = () => String(Object.values<Any>(M?.prices || {})[0]?.currency || 'cad').toUpperCase();
+  const cash = (cents: number, cur = currency()) => (cents / 100).toLocaleString(lang, { style: 'currency', currency: cur, maximumFractionDigits: cents % 100 ? 2 : 0 });
+  const day = (v: number) => new Date(v).toLocaleDateString(lang, { weekday: 'short', month: 'short', day: 'numeric', timeZone: 'UTC' });
+  const stamp = (v: number | string) => new Date(v).toLocaleString(lang, { dateStyle: 'medium', timeStyle: 'short' });
+  const fmt = (k: string, v: Any): string => {
+    if (typeof v === 'boolean') return v ? t.yes : t.no;
+    if (typeof v === 'number' && priceCols().has(k)) return cash(v);
+    if (typeof v === 'number' && v > 1e12 && v < 1e14) return v % 86400000 === 0 ? day(v) : stamp(v);
+    if (typeof v === 'number' && /(^at$|At|Time|Date)(Ms)?$/.test(k) && v > 1e11) return stamp(v);
+    if (typeof v === 'string' && /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}/.test(v)) return stamp(v);
+    return v == null ? '' : String(v);
+  };
+  const itemText = (tpl: Any, row: Any): string => tpl == null ? '' : /\{\w+\}/.test(tpl)
+    ? String(tpl).replace(/(?:CA\$|US\$|C\$|\$)?\s?\{(\w+)\}(\s?(?:¢|cents?\b))?/g, (m: string, k: string, unit: string) => (priceCols().has(k) || (unit && typeof row[k] === 'number')
+      ? (priceCols().has(k) ? fmt(k, row[k]) : m.replace(`{${k}}`, '').replace(unit, '').trim() + cash(row[k])) : m.replace(`{${k}}`, fmt(k, row[k])))).trim()
+    : fmt(tpl, row[tpl]);
+  const tone = (s: string) => /\b(full|closed|cancel|ended|sold out|out of stock|overdue|late|reject|complet|fermé|annul|terminé|épuisé|retard|lleno|cerrad|cancelad|terminad|agotad|atrasad)/i.test(s) ? 'bad'
+    : /\b(open|available|active|confirmed|paid|free|in stock|ready|approved|ouvert|disponible|actif|confirmé|payé|libre|prêt|abiert|activ|confirmad|pagad|list)/i.test(s) ? 'good' : '';
+  const isFile = (v: Any) => typeof v === 'string' && (/^\/files\/[a-f0-9]{32}\.(jpg|png|webp|gif)$/.test(v) || /^https:\/\/run\.choony\.app\/files\/[a-z0-9]+\/[a-f0-9]{32}\.(jpg|png|webp|gif)$/.test(v));
+  const priceOf = (cmd: string) => (M?.prices || {})[cmd];
+  const moneyLabel = (a: Any, r: Any) => { const pr = a && priceOf(a.command); const cents = pr ? (pr.column ? Number(r?.[pr.column]) : pr.amount) : 0; return pr && cents >= 100 ? cash(cents, String(pr.currency).toUpperCase()) : ''; };
+  const cmdOf = (tag: string) => (M?.shape?.commands || []).find((c: Any) => c.tag === tag);
+  const viewShape = (n: string) => (M?.shape?.views || []).find((v: Any) => v.name === n);
+  const ruleFor = (refusal: string) => (M?.rules || []).find((r: Any) => r.refusal && String(r.refusal).toLowerCase() === String(refusal).toLowerCase());
+
+  // ---- forms ----
+  function fieldsOf(key: string, sec: Any, prefill: Any, views: Map<string, Any>) {
+    const c = cmdOf(sec.command); if (!c) return null;
+    const spec = sec.fields || {}, hidden = new Set<string>(sec.hide || []);
+    for (const f of c.fields) if (spec[f.name]?.me || spec[f.name]?.myRole || f.name in prefill) hidden.add(f.name);
+    const allowed = roleList(sec.role), usable = (ME?.owner ? roleList(M.roles) : ME?.roles || []).filter((r: string) => !allowed.length || allowed.includes(r));
+    const roleField = c.fields.find((f: Any) => spec[f.name]?.myRole);
+    const fields: Any[] = [];
+    if (roleField && usable.length > 1) fields.push({ key: `${key}/${roleField.name}`, name: roleField.name, label: t.acting, hint: '', placeholder: '', kind: 'select', required: true, options: usable.map((r: string) => ({ value: r, label: r })) });
+    for (const f of c.fields) {
+      if (hidden.has(f.name)) continue;
+      const o = spec[f.name] || {}, base = { key: `${key}/${f.name}`, name: f.name, label: o.label || words(f.name), hint: '', placeholder: o.placeholder || '', required: !f.optional, options: [] as Any[] };
+      const machine = (isTime(f) || isIsoTime(f)) && /epoch|millisecond|timestamp|unix|\biso\b|\d{10,}|yyyy|T\d\d:/i.test(o.hint || '');
+      base.hint = o.hint && !machine ? o.hint : '';
+      if (o.file) { fields.push({ ...base, kind: 'file', hint: t.fileWeb }); continue; }
+      if (o.from) {
+        const [vn, list, col] = String(o.from).split('.'), st = views.get(vn) || {}, rows: Any[] = st[list] || [];
+        fields.push({ ...base, kind: 'select', options: rows.map((r) => ({ value: String(r[col]), label: o.show ? itemText(o.show, r) : String(r[col]) })) });
+        continue;
+      }
+      if (f.type === 'enum') { fields.push({ ...base, kind: 'select', options: (f.enum || []).map((v: Any) => ({ value: String(v), label: String(v) })) }); continue; }
+      if (f.type === 'boolean') { fields.push({ ...base, kind: 'bool' }); continue; }
+      if (isIsoTime(f) || isTime(f)) { fields.push({ ...base, kind: 'datetime' }); continue; }
+      if (f.type === 'integer' || f.type === 'number') { fields.push({ ...base, kind: 'number' }); continue; }
+      fields.push({ ...base, kind: /email/i.test(f.name) ? 'email' : 'text' });
+    }
+    const pr = priceOf(c.tag), mine = c.fields.some((f: Any) => spec[f.name]?.me);
+    const cost = pr ? (pr.amount ? cash(pr.amount, String(pr.currency).toUpperCase()) : (pr.column && prefill.__row ? moneyLabel(sec, prefill.__row) : '')) : '';
+    const roleNote = roleField && usable.length === 1 ? ` · ${usable[0]}` : '';
+    FORMS.set(key, { command: c.tag, fields: c.fields, spec, prefill, done: sec.done || '', role: roleField && usable.length === 1 ? { name: roleField.name, value: usable[0] } : null });
+    return {
+      key, command: c.tag, title: sec.title || sec.label || words(c.tag), text: sec.text || '', submit: pr ? `${sec.submit || sec.label || t.pay}${cost ? ` · ${cost}` : ''}` : (sec.submit || sec.label || words(c.tag)),
+      done: sec.done || '', paid: !!pr,
+      note: [sec.text, ...fields.map((f) => f.hint).filter(Boolean), (mine || roleField) && ME?.signedIn ? `${t.as} ${ME.handle}${roleNote}` : '', pr ? t.payNote : ''].filter(Boolean).join(' · '),
+      asLine: (mine || roleField) && ME?.signedIn ? `${t.as} ${ME.handle}${roleNote}` : '',
+      blocked: fields.some((f) => f.kind === 'file' && f.required) ? t.fileWeb : '', fields,
+    };
+  }
+
+  // ---- one list section's rows ----
+  function rowsOf(sKey: string, sec: Any, rows: Any[], views: Map<string, Any>, base: string) {
+    const it = sec.item || {}, acts = (sec.actions || []).map((a: Any, ai: number) => ({ a, ai })).filter((y: Any) => canSee(y.a));
+    const own = sec.mine ? (r: Any) => !!ME?.signedIn && String(r[sec.mine]) === String(ME.handle) : () => true;
+    const imgCol = it.image ? String(it.image).replace(/[{}]/g, '') : '';
+    const cols = (sec.columns && sec.columns.length ? sec.columns : (it.meta || []).filter((m: string) => !/\{/.test(m))).map((c: Any) => (typeof c === 'string' ? { value: c } : c));
+    const numeric = (k: string) => moneyCols().has(k) || priceCols().has(k) || !!viewShape(sec.view)?.state?.lists?.[sec.list]?.find((f: Any) => f.name === k && (f.type === 'integer' || f.type === 'number') && !isTime(f));
+    return rows.map((r, ri) => ({ r, ri })).filter((x) => own(x.r)).map(({ r, ri }) => {
+      const title = itemText(it.title, r) || String(Object.values(r)[0] ?? ''), sub = it.subtitle ? itemText(it.subtitle, r) : '';
+      const part = /(\d+)\s*(?:of|\/|de|sur|von)\s*(\d+)/i.exec(sub), meter = part && +part[2] > 0 ? Math.min(1, +part[1] / +part[2]) : -1;
+      const chips = (it.meta || []).filter((m: string) => /\{/.test(m) || (!/(^id|Id|ID)$/.test(m) && r[m] !== false)).map((m: string) => {
+        const text = /\{/.test(m) ? itemText(m, r) : r[m] === true ? words(m) : `${words(m)}: ${fmt(m, r[m])}`; return { text, tone: tone(text) }; });
+      const cells = sec.layout === 'table' ? cols.map((c: Any) => { const raw = /\{/.test(c.value) ? itemText(c.value, r) : fmt(c.value, r[c.value]), v = r[c.value], n = numeric(c.value);
+        return { label: c.label || words(String(c.value).replace(/[{}]/g, '')), text: raw, tone: n ? '' : tone(raw), numeric: n, sign: n && typeof v === 'number' && sec.signed ? (v < 0 ? 'neg' : v > 0 ? 'pos' : '') : '' }; }) : [];
+      const amt = sec.layout === 'feed' && sec.amount && r[sec.amount] != null ? r[sec.amount] : null;
+      const price = moneyLabel(acts[0]?.a, r);
+      const actions = acts.map(({ a, ai }: Any, n: number) => {
+        const key = `${sKey}.a${ai}.r${ri}`, prefill: Any = { __row: r };
+        for (const [field, col] of Object.entries<string>(a.fill || {})) prefill[field] = r[col];
+        const form = fieldsOf(key, { ...a, title: a.label, submit: a.label }, prefill, views);
+        return { key, label: `${a.label}${n === 0 && price && !/\d/.test(a.label) ? ` · ${price}` : ''}`, sheet: !!form && form.fields.length > 0, href: `${base}/do/${key}`, forms: form ? [form] : [] };
+      });
+      const when = sec.date ? r[sec.date] : null, d = when == null ? null : new Date(typeof when === 'number' ? when : Date.parse(when));
+      return {
+        key: `${sKey}.r${ri}`, title, subtitle: sub, image: imgCol && isFile(r[imgCol]) ? abs(r[imgCol]) : '', initial: title.trim().charAt(0).toUpperCase(),
+        meter, chips, cells, group: sec.group ? String(r[sec.group] ?? '') : '',
+        day: d && !isNaN(+d) ? d.toLocaleDateString(lang, { weekday: 'long', month: 'long', day: 'numeric' }) : '', sortAt: d && !isNaN(+d) ? +d : 0,
+        amount: amt == null ? '' : `${sec.signed && typeof amt === 'number' && amt > 0 ? '+' : ''}${fmt(sec.amount, amt)}`,
+        amountSign: sec.signed && typeof amt === 'number' ? (amt < 0 ? 'neg' : amt > 0 ? 'pos' : '') : '', actions,
+      };
+    });
+  }
+
+  async function loadApp([wanted]: Any[], store: Any) {
+    lang = (['en', 'fr', 'es'].includes(wanted) ? wanted : 'en') as Lang; t = T[lang];
+    if (!M) { const m = await get(store, '/manifest.json'); if (m.status !== 200) throw new Error('The app could not be loaded.'); M = m.body; }
+    ME = { signedIn: false };
+    if (M.signIn && store.get('session')) {
+      const me = await get(store, '/auth/me');
+      if (me.status === 200 && me.body.signedIn) ME = me.body; else if (me.status === 200) store.forget('session');
+    }
+    const UI = M.ui || { screens: [] };
+    // Each view the screens show, fetched once per refresh.
+    const names = new Set<string>();
+    for (const sc of UI.screens || []) for (const sec of sc.sections || []) { if (sec.view) names.add(sec.view); for (const f of Object.values<Any>(sec.fields || {})) if (f?.from) names.add(String(f.from).split('.')[0]); for (const a of sec.actions || []) for (const f of Object.values<Any>(a.fields || {})) if (f?.from) names.add(String(f.from).split('.')[0]); }
+    const views = new Map<string, Any>(), denied = new Set<string>();
+    await Promise.all([...names].map(async (n) => {
+      const r = await get(store, `/api/view/${n}/${encodeURIComponent(viewShape(n)?.constKey ?? 'all')}`);
+      if (r.status === 200 && r.body.ok) views.set(n, r.body.state); else if (r.status === 401 || r.status === 403) denied.add(n); else throw new Error('The app could not load a list.');
+    }));
+    FORMS.clear();
+    const screens = (UI.screens || []).map((sc: Any, sn: number) => {
+      const path = pathOf(sc.id, sn === 0);
+      const sections = (sc.sections || []).map((sec: Any, si: number) => {
+        const key = `${sc.id}.s${si}`;
+        const base = { key, type: String(sec.type), layout: String(sec.layout || 'cards'), title: sec.title || '', text: sec.text || '', headline: '', kicker: '', ctaLabel: '', ctaScreen: '', image: '',
+          empty: sec.empty || t.empty, needSignIn: false, visible: true, rows: [] as Any[], groups: [] as Any[], stat: '', forms: [] as Any[] };
+        if (sec.type === 'hero') return { ...base, headline: sec.headline || UI.brand?.name || '', kicker: UI.brand?.tagline || '', ctaLabel: sec.cta?.label || '', ctaScreen: sec.cta?.screen ? routeOf(sec.cta.screen) : '', image: M.assets?.hero ? abs(M.assets.hero) : '' };
+        if (!canSee(sec)) return { ...base, visible: false };
+        if (sec.type === 'stat') {
+          const st = views.get(sec.view), rows: Any[] = st ? st[sec.list] || [] : [];
+          const n = st == null ? '–' : sec.count ? rows.length : sec.sum ? rows.reduce((a, r) => a + (Number(r[sec.sum]) || 0), 0) : st[sec.field];
+          return { ...base, title: sec.label || '', stat: sec.sum && typeof n === 'number' && priceCols().has(sec.sum) ? cash(n) : String(n ?? '') };
+        }
+        if (sec.type === 'form') { const form = fieldsOf(key, sec, {}, views); return { ...base, title: sec.title || '', forms: form ? [form] : [] }; }
+        if (sec.type === 'list') {
+          if ((sec.mine || sec.private) && M.signIn && !ME?.signedIn) return { ...base, needSignIn: true };
+          if (denied.has(sec.view)) return { ...base, needSignIn: !ME?.signedIn, visible: !!ME?.signedIn ? false : true };
+          const st = views.get(sec.view) || {}, rows = rowsOf(key, sec, st[sec.list] || [], views, path);
+          let groups: Any[] = [];
+          if (sec.layout === 'board' && sec.group) {
+            const order = [...(sec.groups || [])]; for (const r of rows) if (!order.includes(r.group)) order.push(r.group);
+            groups = order.map((g) => ({ name: words(g) || '—', rows: rows.filter((r) => r.group === g) }));
+          } else if (sec.layout === 'agenda' && sec.date) {
+            const days = new Map<string, Any[]>(); for (const r of [...rows].sort((a, b) => a.sortAt - b.sortAt)) { if (!days.has(r.day)) days.set(r.day, []); days.get(r.day)!.push(r); }
+            groups = [...days].map(([name, rs]) => ({ name, rows: rs }));
+          }
+          return { ...base, rows: rows.map(({ sortAt, ...r }) => r), groups: groups.map((g) => ({ name: g.name, rows: g.rows.map(({ sortAt, ...r }: Any) => r) })) };
+        }
+        return { ...base, visible: false };
+      });
+      const main = sections.filter((x: Any) => x.type === 'form' || x.type === 'list');
+      return { id: sc.id, route: routeOf(sc.id), title: sc.title || words(sc.id), icon: `symbol:${ICONS[sc.icon] || 'list'}`, visible: main.length === 0 || main.some((x: Any) => x.visible), sections };
+    });
+    return { title: M.title || UI.brand?.name || 'App', tagline: UI.brand?.tagline || '', signIn: !!M.signIn,
+      me: { signedIn: !!ME?.signedIn, name: String(ME?.handle ?? ''), owner: !!ME?.owner, roles: roleList(ME?.roles) }, screens };
+  }
+
+  // A form's drafts become the command's body, typed as the model wants.
+  function bodyOf(form: Any, drafts: Any[], key: string): { body?: Any; error?: string } {
+    const val = (n: string) => String(drafts.find((d: Any) => d.key === `${key}/${n}`)?.value ?? '');
+    const body: Any = {};
+    for (const [k, v] of Object.entries<Any>(form.prefill)) if (k !== '__row') body[k] = v;
+    for (const f of form.fields) {
+      const o = form.spec[f.name] || {};
+      if (f.name in body) continue;
+      if (o.me) { body[f.name] = 'me'; continue; }
+      if (o.myRole) { body[f.name] = form.role?.value ?? val(f.name); continue; }
+      const raw = val(f.name).trim();
+      if (raw === '') { if (!f.optional && !o.file) return { error: `${t.fill}: ${o.label || words(f.name)}` }; continue; }
+      if (f.type === 'boolean') body[f.name] = raw === 'true';
+      else if (isIsoTime(f)) body[f.name] = new Date(raw).toISOString();
+      else if (isTime(f)) body[f.name] = new Date(raw).getTime();
+      else if (f.type === 'integer' || f.type === 'number') { const n = Number(raw); if (!Number.isFinite(n)) return { error: `${t.invalid} (${o.label || words(f.name)})` }; body[f.name] = f.type === 'integer' ? Math.round(n) : n; }
+      else body[f.name] = raw;
+    }
+    return { body };
+  }
+  const explain = (b: Any) => b.refused ? (ruleFor(b.refused)?.always || ruleFor(b.refused)?.story || words(b.refused))
+    : b.error === 'role_only' ? t.roleOnly : b.error === 'owner_only' ? t.ownerOnly : b.error === 'sign_in' ? t.signIn : b.error === 'too_many' ? t.tooMany : b.error === 'invalid' || b.error === 'please check this' ? t.invalid : t.failed;
+
+  const sources: Record<string, (args: Any[], store: Any) => Promise<Any>> = {
+    loadApp: (args, store) => loadApp(args, store),
+    // Sign-in step one: an emailed code (the preview signs in without one).
+    askCode: async ([email, name], store) => {
+      try {
+        const r = await post(store, '/auth/start', { email, name, client: 'native', lang });
+        return r.body.ok ? { ok: true, error: '', url: '', message: '' } : { ok: false, error: r.body.error === 'bad_email' ? t.badEmail : r.body.error === 'bad_name' ? t.badName : r.body.error === 'too_many' ? t.tooMany : t.mailFailed, url: '', message: '' };
+      } catch (e) { return offline(e); }
+    },
+    // Step two: the code gives the session, kept in the secure store.
+    signIn: async ([email, name, code], store) => {
+      try {
+        const r = await post(store, '/auth/code', { email, name, code });
+        if (!r.body.ok || typeof r.body.token !== 'string') return { ok: false, error: r.body.error === 'too_many' ? t.tooMany : t.badCode, url: '', message: '' };
+        store.set('session', r.body.token);
+        return { ok: true, error: '', url: '', message: '' };
+      } catch (e) { return offline(e); }
+    },
+    signOut: async (_args, store) => { store.forget('session'); ME = { signedIn: false }; return { ok: true, error: '', url: '', message: '' }; },
+    submit: async ([key, drafts], store) => {
+      const form = FORMS.get(key); if (!form) return { ok: false, error: t.failed, url: '', message: '' };
+      const b = bodyOf(form, drafts || [], key); if (b.error) return { ok: false, error: b.error, url: '', message: '' };
+      try {
+        const body = { ...b.body, lang };
+        if (priceOf(form.command)) {
+          const r = await post(store, `/api/pay/${form.command}`, body);
+          if (r.body.url) return { ok: true, error: '', url: String(r.body.url), message: '' };
+          if (r.body.ok && r.body.paid) return { ok: true, error: '', url: '', message: `${form.done || t.done} ${t.testPaid}: ${cash(r.body.paid.amount, String(r.body.paid.currency).toUpperCase())}` };
+          return { ok: false, error: explain(r.body), url: '', message: '' };
+        }
+        const r = await post(store, `/api/cmd/${form.command}`, body);
+        return r.body.ok ? { ok: true, error: '', url: '', message: form.done || t.done } : { ok: false, error: explain(r.body), url: '', message: '' };
+      } catch (e) { return offline(e); }
+    },
+  };
+  return (source: string, args: Any[], store: Any) => sources[source]!(args, store);
+}

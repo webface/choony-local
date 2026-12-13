@@ -1,0 +1,3 @@
+section
+  button press=submit(form.key) disabled=(pending(sent) or form.blocked != "") testId=`submit-${form.key}`
+    text form.submit

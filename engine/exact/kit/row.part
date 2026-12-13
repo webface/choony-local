@@ -1,0 +1,24 @@
+row testId=`row-${r.key}` gap=12 align-items="center"
+  if r.image != ""
+    image r.image alt="" width=56 height=56 object-fit="cover" border-radius=10
+  column flex=1 min-width=0 gap=3 padding-top=6 padding-bottom=6
+    text r.title testId=`title-${r.key}`
+    if r.subtitle != ""
+      text r.subtitle font="-exact-subheadline" color="-exact-secondary-label" testId=`sub-${r.key}`
+    if r.meter >= 0
+      progress value=r.meter max=1 aria-label=r.subtitle
+    for c in r.cells key=c.label
+      row gap=8
+        text c.label font="-exact-footnote" color="-exact-secondary-label" flex=1 min-width=0
+        text c.text font="-exact-footnote" font-variant-numeric="tabular-nums" color=(c.sign == "neg" ? "-exact-system-red" : c.sign == "pos" ? "-exact-system-green" : "-exact-label")
+    if r.chips.length > 0
+      row gap=6 flex-wrap="wrap"
+        for c in r.chips key=c.text
+          Badge(label=c.text, tint=(c.tone == "bad" ? some("-exact-system-red") : c.tone == "good" ? some("-exact-system-green") : none))
+    if r.actions.length > 0
+      row gap=8 flex-wrap="wrap" padding-top=4
+        for a in r.actions key=a.key
+          button press=act(a.key, a.sheet, a.href) buttonStyle="bordered" testId=`act-${a.key}`
+            text a.label
+  if r.amount != ""
+    text r.amount font-variant-numeric="tabular-nums" color=(r.amountSign == "neg" ? "-exact-system-red" : r.amountSign == "pos" ? "-exact-system-green" : "-exact-label")
