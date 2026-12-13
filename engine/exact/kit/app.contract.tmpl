@@ -113,8 +113,14 @@ shape Cover
   kicker: string
   text: string
 
+// Corner radius for pictures, from the brand (square, slightly rounded or round).
+shape Corners
+  thumb: number
+  image: number
+
 shape AppData
   title: string
+  corners: Corners
   tagline: string
   signIn: bool
   cover: Cover
@@ -343,7 +349,7 @@ component App
             scroll flex=1 min-height=0 testId="signin-page"
               column min-height="100%" box-sizing="border-box" padding=24 padding-top=64 gap=14 max-width="30rem" margin="0 auto" width="100%"
                 if app.cover.image != ""
-                  image app.cover.image alt="" width="100%" aspect-ratio="16/9" object-fit="cover" border-radius=16
+                  image app.cover.image alt="" width="100%" aspect-ratio="16/9" object-fit="cover" border-radius=app.corners.image
                 text app.title role="heading" aria-level=1 font="-exact-large-title" testId="signin-title"
                 text (codeSent ? t("codeSent", email=email.trim()) : (app.tagline != "" ? app.tagline : t("emailNote"))) color="-exact-secondary-label" testId="signin-lede"
                 if codeSent
@@ -420,7 +426,7 @@ component App
                                 row padding-top=12 padding-bottom=12
                                   column flex=1 min-width=0 gap=6
                                     if sec.image != ""
-                                      image sec.image alt="" width="100%" aspect-ratio="16/9" object-fit="cover" border-radius=12
+                                      image sec.image alt="" width="100%" aspect-ratio="16/9" object-fit="cover" border-radius=app.corners.image
                                     if sec.kicker != ""
                                       text sec.kicker font="-exact-footnote" color="-exact-secondary-label"
                                     text sec.headline font="-exact-title2" testId=`headline-${sec.key}`

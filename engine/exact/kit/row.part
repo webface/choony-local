@@ -1,6 +1,6 @@
 row testId=`row-${r.key}` gap=12 align-items="center"
   if r.image != ""
-    image r.image alt="" width=56 height=56 object-fit="cover" border-radius=10
+    image r.image alt="" width=56 height=56 object-fit="cover" border-radius=app.corners.thumb align-self="flex-start" margin-top=6 testId=`thumb-${r.key}`
   column flex=1 min-width=0 gap=3 padding-top=6 padding-bottom=6
     text r.title testId=`title-${r.key}`
     if r.subtitle != ""

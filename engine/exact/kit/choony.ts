@@ -232,7 +232,11 @@ export function makeAnswer(API: string, purchases?: Purchases) {
     // The cover: the first screen's hero, shown full screen at first launch.
     const hero = (UI.screens?.[0]?.sections || []).find((x: Any) => x.type === 'hero');
     const cover = { image: M.assets?.hero ? abs(M.assets.hero) : '', headline: hero?.headline || UI.brand?.name || M.title || '', kicker: UI.brand?.tagline || '', text: hero?.text || '' };
-    return { title: M.title || UI.brand?.name || 'App', tagline: UI.brand?.tagline || '', signIn: !!M.signIn, cover,
+    // Corners follow the brand like the web page: brand.theme.corners, else its look's own radius.
+    const th = UI.brand?.theme || {}, LOOK_R: Record<string, number> = { editorial: 3, bold: 0, night: 18, soft: 28, ledger: 6, market: 14, civic: 4, gallery: 0 };
+    const r = ({ sharp: 0, soft: 10, round: 26 } as Record<string, number>)[th.corners] ?? LOOK_R[th.look] ?? 24; // no look: the original web look's rounded cards
+    const corners = r === 0 ? { thumb: 0, image: 0 } : r <= 6 ? { thumb: 4, image: 6 } : r <= 14 ? { thumb: 10, image: 12 } : { thumb: 16, image: 20 };
+    return { title: M.title || UI.brand?.name || 'App', tagline: UI.brand?.tagline || '', signIn: !!M.signIn, cover, corners,
       me: { signedIn: !!ME?.signedIn, name: String(ME?.handle ?? ''), owner: !!ME?.owner, roles: roleList(ME?.roles) }, screens };
   }
 

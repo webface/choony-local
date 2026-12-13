@@ -30,7 +30,7 @@ export function uiCheck(spec, shape) {
     const one = (k, xs) => { if (th[k] !== undefined && !xs.includes(th[k])) p.push(`brand.theme.${k} can be ${xs.map((x) => `"${x}"`).join(", ")}`); };
     if (!th || typeof th !== "object") p.push("brand.theme must be an object");
     else {
-      one("look", ["editorial", "bold", "night", "soft", "ledger", "market", "civic", "gallery"]); if (!th.look) p.push("brand.theme.look is required");
+      one("look", ["editorial", "bold", "night", "soft", "ledger", "market", "civic", "gallery"]); if (!th.look && Object.keys(th).some((k) => k !== "corners")) p.push("brand.theme.look is required");
       one("base", ["light", "dark"]); one("cards", ["flat", "outlined", "raised", "brutal", "glass", "edge", "photo"]); one("hero", ["photo", "split", "poster", "type", "frame", "band"]);
       one("texture", ["none", "grain", "grid", "dots", "glow"]); one("corners", ["sharp", "soft", "round"]); one("numbers", ["mono", "default"]);
       const fonts = ["serif", "didone", "grotesk", "avenir", "condensed", "din", "rounded", "geometric", "humanist", "mono", "system"]; one("display", fonts); one("body", fonts);
