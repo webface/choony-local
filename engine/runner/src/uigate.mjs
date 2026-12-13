@@ -52,6 +52,11 @@ export function uiCheck(spec, shape) {
         if (o.file !== true) p.push(`${where}: "file" can only be true`);
         else if (field && field.type !== "string") p.push(`${where}: ${c.tag}.${k} is a file field but is not text (it stores the file's address)`);
       }
+      if (o?.normalize !== undefined) {
+        if (o.normalize !== true) p.push(`${where}: "normalize" can only be true`);
+        else if (field && field.type !== "string") p.push(`${where}: ${c.tag}.${k} is marked "normalize" but is not text`);
+        if (o.me || o.file || o.myRole) p.push(`${where}: ${c.tag}.${k} cannot be "normalize" and also "me", "file" or "myRole"`);
+      }
       if (o?.me !== undefined) {
         usesMe = true;
         if (o.me !== true) p.push(`${where}: "me" can only be true`);

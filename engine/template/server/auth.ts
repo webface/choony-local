@@ -63,6 +63,28 @@ export function makeAuth(cfg: Config) {
 }
 
 // Which fields of which command are filled from the signed-in person (marked "me" in ui/app.json).
+// Fields marked "normalize": true are trimmed, have their inner spaces collapsed and are lowercased by
+// the server before the command reaches the model, so "Salad " and "salad" are the same value. The
+// model then compares plain values, which the prover can read (it cannot read string methods).
+export function normFieldsOf(ui: any): Map<string, string[]> {
+  const out = new Map<string, Set<string>>();
+  const add = (cmd: unknown, fields: any) => {
+    if (typeof cmd !== "string" || !fields || typeof fields !== "object") return;
+    for (const [f, spec] of Object.entries<any>(fields)) if (spec && spec.normalize === true) { if (!out.has(cmd)) out.set(cmd, new Set()); out.get(cmd)!.add(f); }
+  };
+  for (const s of ui?.screens ?? []) for (const sec of s?.sections ?? []) {
+    if (sec?.type === "form") add(sec.command, sec.fields);
+    for (const a of sec?.actions ?? []) add(a?.command, a?.fields);
+  }
+  return new Map([...out].map(([k, v]) => [k, [...v]]));
+}
+export function normalized(body: any, fields: string[] | undefined): any {
+  if (!fields?.length || !body || typeof body !== "object") return body;
+  const out = { ...body };
+  for (const f of fields) if (typeof out[f] === "string") out[f] = out[f].trim().replace(/\s+/g, " ").toLowerCase();
+  return out;
+}
+
 export function meFieldsOf(ui: any): Map<string, string[]> {
   const out = new Map<string, Set<string>>();
   const add = (cmd: unknown, fields: any) => {

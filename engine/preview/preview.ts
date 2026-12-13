@@ -11,7 +11,7 @@ import { App } from "../src/App.model.ts";
 import { AppApi } from "./Api.ts";
 import { page, rules, fonts } from "./assets.ts";
 import { shapeOf } from "./shape.ts";
-import { meFieldsOf, pricesOf, unitsOf, ownerCmdsOf, viewAccessOf, viewFor, rolesOf, roleCmdsOf, myRoleFieldsOf, roleGate } from "./auth.ts";
+import { normFieldsOf, normalized, meFieldsOf, pricesOf, unitsOf, ownerCmdsOf, viewAccessOf, viewFor, rolesOf, roleCmdsOf, myRoleFieldsOf, roleGate } from "./auth.ts";
 import fs from "node:fs";
 const viewAccess = viewAccessOf((rules as any).ui);
 
@@ -23,7 +23,7 @@ const commands: any[] = (App as any).commands ?? [];
 const byTag = new Map(commands.map((c: any) => [c.tag ?? c.identifier, c]));
 const shape = shapeOf(App);
 const viewNames = new Set(shape.views.map((v: any) => v.name));
-const meFields = meFieldsOf(R.ui), ownerCmds = ownerCmdsOf(R.ui);
+const meFields = meFieldsOf(R.ui), ownerCmds = ownerCmdsOf(R.ui), normFields = normFieldsOf(R.ui);
 // Payments in the preview are test charges: priced the same way as the cloud server (never from the page),
 // then the command runs and the charge is kept in a ledger only the owner can read. No card, no money.
 const prices = pricesOf(R.ui);
@@ -61,7 +61,8 @@ const send = (res: http.ServerResponse, code: number, body: unknown, headers: Re
 const bodyOf = async (req: http.IncomingMessage) => { let b = ""; for await (const c of req) b += c; try { return JSON.parse(b || "{}"); } catch { return {}; } };
 
 // One command, free or priced (test charge), as the app's own routes would run it. A basket runs each line through here.
-async function runOne(tag: string, paying: boolean, person: any, body: any): Promise<{ code: number; body: any }> {
+async function runOne(tag: string, paying: boolean, person: any, body0: any): Promise<{ code: number; body: any }> {
+      const body = normalized(body0, normFields.get(tag));
       const cmd = byTag.get(tag); if (!cmd) return { code: 404, body: { error: "no such command" } };
       const price = prices.get(tag);
       if (paying && !price) return { code: 404, body: { error: "this action has no price" } };

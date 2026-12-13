@@ -12,7 +12,7 @@ import { AppApi } from "./Api.ts";
 import { page, rules, fonts } from "./assets.ts";
 import { shapeOf } from "./shape.ts";
 import { sendSignInLink, sendNotice, stripe, stripeEventFrom, useCloudflareMail, type Secrets } from "./own.ts";
-import { makeAuth, meFieldsOf, mailOf, sendMail, pricesOf, unitsOf, sign, same, ownerCmdsOf, viewAccessOf, viewFor, rolesOf, roleCmdsOf, myRoleFieldsOf, roleGate } from "./auth.ts";
+import { makeAuth, normFieldsOf, normalized, meFieldsOf, mailOf, sendMail, pricesOf, unitsOf, sign, same, ownerCmdsOf, viewAccessOf, viewFor, rolesOf, roleCmdsOf, myRoleFieldsOf, roleGate } from "./auth.ts";
 
 const AppLive = App.layer(Layer.empty).pipe(Layer.provide(DomainCloudflare.layerDurableObjects()));
 
@@ -40,6 +40,7 @@ const authCfg = OWN && (rules as any).auth ? { project: String((rules as any).au
 const auth = makeAuth(authCfg);
 const signIn = !!auth && (rules as any).ui?.signIn === true;
 const meFields = meFieldsOf((rules as any).ui);
+const normFields = normFieldsOf((rules as any).ui);
 const mail = mailOf((rules as any).ui);
 const prices = pricesOf((rules as any).ui);
 const viewAccess = viewAccessOf((rules as any).ui);
@@ -147,7 +148,8 @@ export default class AppWorker extends Cloudflare.Worker<AppWorker>()(
     // person's own fields, the command's schema) and works out what it costs. A per-item price is
     // read from the row the request points at, never from the page. Used by a single payment and
     // by each line of a basket.
-    const quote = (tag: string, body: any, person: any): Effect.Effect<{ ok: true; input: any; amount: number; label: string; price: any } | { ok: false; status: number; error: string }> => Effect.gen(function* () {
+    const quote = (tag: string, body0: any, person: any): Effect.Effect<{ ok: true; input: any; amount: number; label: string; price: any } | { ok: false; status: number; error: string }> => Effect.gen(function* () {
+      const body = normalized(body0, normFields.get(tag));
       const price: any = prices.get(tag), cmd = byTag.get(tag);
       if (!price || !cmd) return { ok: false as const, status: 404, error: "this action has no price" };
       if (ownerCmds.has(tag) && !isOwner(person)) return { ok: false as const, status: 403, error: "owner_only" };
@@ -478,7 +480,7 @@ export default class AppWorker extends Cloudflare.Worker<AppWorker>()(
           if (signIn && !person) return json({ ok: false, error: "sign_in" }, 401);
           if (ownerCmds.has(m[1]) && !isOwner(person)) return json({ ok: false, error: "owner_only" }, 403);
           return yield* Effect.gen(function* () {
-            const body: any = yield* request.json;
+            const body: any = normalized(yield* request.json, normFields.get(m[1]));
             const rg = roleGate(m[1], body, roleCmds, myRoles, yield* heldBy(person?.email), isOwner(person), ROLES);
           if (!rg.ok) return json({ ok: false, error: rg.error }, 403);
           const mine = { ...(person ? Object.fromEntries((meFields.get(m[1]) ?? []).map((f) => [f, person.handle])) : {}), ...rg.fill };
