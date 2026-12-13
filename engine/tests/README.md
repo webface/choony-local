@@ -29,3 +29,6 @@
 - `passkey-browser.mjs`: passkeys in Chrome with a virtual authenticator (add from the account sheet,
   sign out, sign in with the passkey alone). Needs the studio preview on 8933 at `localhost` (an IP
   address cannot hold a passkey) and a folder with `playwright`.
+- `theatre-app/` and `theatre-e2e.mts`: reserved seats (a seat map on a paid booking, one person per
+  seat per show, seats off the map refused, the seat on the ticket). Start its preview like the studio
+  app's, on 8934 with `PREVIEW_OWNER=owner@lantern.test`, then run the script.

@@ -326,7 +326,9 @@ export function ticketView(t: Tickets, row: any, events: any[]) {
   const ev = t.event ? (events ?? []).find((r) => Object.entries(t.event!.match).every(([bc, ec]) => String(r?.[ec]) === String(row?.[bc]))) : null;
   const at = ev && t.event!.at != null && Number.isFinite(Number(ev[t.event!.at])) ? Number(ev[t.event!.at]) : null;
   return { title: ev ? String(ev[t.event!.title] ?? "") : t.key.map((k) => String(row?.[k] ?? "")).filter((v) => v !== String(row?.[t.who])).join(" · "),
-    at, end: at != null ? at + t.event!.minutes * 60000 : null, who: String(row?.[t.who] ?? ""), count: t.count ? Math.max(1, Number(row?.[t.count]) || 1) : 1 };
+    at, end: at != null ? at + t.event!.minutes * 60000 : null, who: String(row?.[t.who] ?? ""), count: t.count ? Math.max(1, Number(row?.[t.count]) || 1) : 1,
+    // What else tells this booking apart (a seat, a table): the key columns that are neither the person nor the event.
+    detail: t.event ? t.key.filter((k) => k !== t.who && !(k in t.event!.match)).map((k) => String(row?.[k] ?? "")).filter(Boolean).join(" · ") : "" };
 }
 // iCalendar (RFC 5545): one event per ticket, for "Add to calendar" and a feed that stays up to date.
 const icsText = (s: string) => String(s).replace(/\\/g, "\\\\").replace(/[;,]/g, (c) => "\\" + c).replace(/\r?\n/g, "\\n");
@@ -495,3 +497,35 @@ export async function passkeyAssert(resp: any, key: Pick<Passkey, "jwk" | "alg" 
 // The user handle given to the authenticator: not the email itself (the browser may show it to other sites' code).
 export const b64urlText = (s: string) => b64url(new TextEncoder().encode(s));
 export const passkeyUser = async (email: string) => b64url((await sha(`choony-user|${email.toLowerCase()}`)).slice(0, 16));
+
+// ---------- Reserved seats ----------
+// A field of an action (or a form) with "seatMap" picks one seat on a drawn map:
+//   "seatMap": { "rows": 6 | ["A", "B", ...], "per": 12, "aisles": [4, 8], "missing": ["A1", "A12"],
+//                "from": "<View>.<list>.<seat column>", "match": { "<column of that list>": "<field of this request>" } }
+// A seat is "<row><number>" (C7). Taken seats are that list's seat values on rows whose match columns equal
+// this request's fields (the same show, the same night). The engine refuses a seat that is not on the map
+// or is taken, whatever the app's own rules say.
+export type SeatMap = { command: string; field: string; rows: string[]; per: number; aisles: number[]; missing: string[]; view: string; list: string; column: string; match: Record<string, string> };
+const ROW_NAMES = "ABCDEFGHJKLMNPQRSTUVWXYZ".split(""); // no I or O: they read as 1 and 0
+export function seatSpec(x: any): Omit<SeatMap, "command" | "field"> | null {
+  if (!x || typeof x !== "object") return null;
+  const [view, list, column] = String(x.from ?? "").split(".");
+  if (!isName(view) || !isName(list) || !isName(column)) return null;
+  const rows = Array.isArray(x.rows) ? x.rows.map((r: unknown) => String(r).trim().slice(0, 3)).filter((r: string) => /^[A-Za-z0-9]{1,3}$/.test(r)).slice(0, 40) : ROW_NAMES.slice(0, Math.max(1, Math.min(24, Math.round(Number(x.rows) || 0))));
+  const per = Math.max(1, Math.min(60, Math.round(Number(x.per) || 0)));
+  if (!rows.length || !Number(x.per)) return null;
+  const aisles = (Array.isArray(x.aisles) ? x.aisles : []).map((n: unknown) => Math.round(Number(n))).filter((n: number) => n >= 1 && n < per);
+  const missing = (Array.isArray(x.missing) ? x.missing : []).map((s: unknown) => String(s).toUpperCase());
+  return { rows: rows.map((r: string) => r.toUpperCase()), per, aisles, missing, view: view!, list: list!, column: column!, match: strMap(x.match) ?? {} };
+}
+export function seatMapsOf(ui: any): Map<string, SeatMap[]> {
+  const out = new Map<string, SeatMap[]>();
+  const add = (command: unknown, fields: any) => { if (typeof command !== "string") return; for (const [field, o] of Object.entries<any>(fields ?? {})) { const s = seatSpec(o?.seatMap); if (s) out.set(command, [...(out.get(command) ?? []).filter((x) => x.field !== field), { command, field, ...s }]); } };
+  for (const sc of ui?.screens ?? []) for (const sec of sc?.sections ?? []) { if (sec?.type === "form") add(sec.command, sec.fields); for (const a of sec?.actions ?? []) add(a?.command, a?.fields); }
+  return out;
+}
+export const seatIds = (m: Pick<SeatMap, "rows" | "per" | "missing">) => m.rows.flatMap((r) => Array.from({ length: m.per }, (_, i) => `${r}${i + 1}`)).filter((id) => !m.missing.includes(id));
+export const seatValid = (m: Pick<SeatMap, "rows" | "per" | "missing">, v: unknown) => typeof v === "string" && seatIds(m).includes(v.toUpperCase());
+export function seatsTaken(m: Pick<SeatMap, "column" | "match">, rows: any[], input: any): string[] {
+  return (rows ?? []).filter((r) => Object.entries(m.match).every(([col, field]) => String(r?.[col]) === String(input?.[field]))).map((r) => String(r?.[m.column] ?? "").toUpperCase()).filter(Boolean);
+}

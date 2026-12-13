@@ -55,7 +55,7 @@ const ownerCmds = ownerCmdsOf((rules as any).ui);
 // What the app does by itself (more.ts): the clock, scheduled actions, reminders, cancelling with a
 // refund, follow-ups, repeats. Commands the server runs by itself are the owner's from outside.
 const UI = (rules as any).ui;
-const nowFields = More.nowFieldsOf(UI), schedules = More.schedulesOf(UI), reminds = More.remindsOf(UI), cancels = More.cancelsOf(UI);
+const seatMaps = More.seatMapsOf(UI), nowFields = More.nowFieldsOf(UI), schedules = More.schedulesOf(UI), reminds = More.remindsOf(UI), cancels = More.cancelsOf(UI);
 const thens = More.thensOf(UI), repeats = More.repeatsOf(UI), INVITE = More.inviteOnly(UI);
 for (const c of More.systemCmdsOf(UI)) ownerCmds.add(c);
 const TICKS = schedules.length > 0 || reminds.size > 0;
@@ -222,6 +222,8 @@ export default class AppWorker extends Cloudflare.Worker<AppWorker>()(
         const input = yield* Schema.decodeUnknownEffect(cmd)({ ...job.input, _tag: job.command });
         const client: any = yield* AppApi.clientInProcess;
         const { _tag, ...fields } = input as any;
+        // The seat may have gone while this person was paying: then nothing is booked and the payment is refunded.
+        if (yield* seatCheck(job.command, fields)) return { ok: false, refused: "SeatTaken" };
         const receipt: any = yield* client[job.command](fields);
         // A paid action that recorded nothing did nothing for the money (for example a second
         // booking by someone already booked, which the model quietly accepts): say so, and the
@@ -261,6 +263,8 @@ export default class AppWorker extends Cloudflare.Worker<AppWorker>()(
       const mine = { ...(person ? Object.fromEntries((meFields.get(tag) ?? []).map((f) => [f, person.handle])) : {}), ...rg.fill, ...More.nowFill(nowFields.get(tag)) };
       const ok = yield* Schema.decodeUnknownEffect(cmd)({ ...body, ...mine, _tag: tag }).pipe(Effect.map(() => true), Effect.orElseSucceed(() => false));
       if (!ok) return { ok: false as const, status: 400, error: "please check this" };
+      const seatErr = yield* seatCheck(tag, { ...body, ...mine });
+      if (seatErr) return { ok: false as const, status: 409, error: seatErr };
       const { _tag, lang: _l, ...input } = { ...body, ...mine } as any;
       let amount = price.amount, label = price.label;
       if (price.from) {
@@ -342,6 +346,15 @@ export default class AppWorker extends Cloudflare.Worker<AppWorker>()(
       const state: any = yield* client[view].get(shape.views.find((v: any) => v.name === view)?.constKey ?? "all");
       return Array.isArray(state?.[list]) ? state[list] : [];
     }).pipe(Effect.provide(services), Effect.catch(() => Effect.succeed([])), Effect.scoped) as any;
+    // Reserved seats: a seat must be on the map and free for this show, whatever the app's own rules say.
+    const seatCheck = (tag: string, input: any): Effect.Effect<string | null> => Effect.gen(function* () {
+      for (const sm of seatMaps.get(tag) ?? []) {
+        const v = input?.[sm.field];
+        if (!More.seatValid(sm, v)) return "no_such_seat";
+        if (More.seatsTaken(sm, yield* readList(sm.view, sm.list), input).includes(String(v).toUpperCase())) return "seat_taken";
+      }
+      return null;
+    }) as any;
     // ---------- Tickets ----------
     const ticketRows = (): Effect.Effect<{ rows: any[]; events: any[] }> => Effect.gen(function* () {
       if (!TICKETS) return { rows: [], events: [] };
@@ -747,6 +760,13 @@ export default class AppWorker extends Cloudflare.Worker<AppWorker>()(
           return json({ ok: true, title: t.title, who: t.who, count: t.count, at: Date.now() });
         }
         // Who came and who did not, per event, for the person at the door and the back office.
+        // Which seats are taken for one show (seat ids only, never who holds them), for the seat map.
+        if (url.pathname === "/api/seats" && request.method === "GET") {
+          const sm = (seatMaps.get(url.searchParams.get("c") ?? "") ?? []).find((x) => x.field === url.searchParams.get("f"));
+          if (!sm) return json({ ok: false, error: "no such seat map" }, 404);
+          const input = Object.fromEntries(Object.values(sm.match).map((f) => [f, url.searchParams.get(f) ?? ""]));
+          return json({ ok: true, taken: More.seatsTaken(sm, yield* readList(sm.view, sm.list), input) });
+        }
         if (url.pathname === "/api/checkins" && TICKETS && auth) {
           const person = yield* who(request);
           if (!(yield* mayCheckIn(person))) return json({ ok: false, error: person ? "owner_only" : "sign_in" }, person ? 403 : 401);
@@ -1209,6 +1229,8 @@ export default class AppWorker extends Cloudflare.Worker<AppWorker>()(
             if (!rg.ok) return json({ ok: false, error: rg.error }, 403);
             // Server-filled fields: the person ("me"), their role, and the time ("now"). Whatever the page sent for them is replaced.
             const mine = { ...(person ? Object.fromEntries((meFields.get(m[1]) ?? []).map((f) => [f, person.handle])) : {}), ...rg.fill, ...More.nowFill(nowFields.get(m[1])) };
+            const seatErr = yield* seatCheck(m[1], { ...body, ...mine });
+            if (seatErr) return json({ ok: false, error: seatErr }, 409);
             const lang = ["en", "fr", "es"].includes(body?.lang) ? body.lang : "en";
             const client: any = yield* AppApi.clientInProcess;
             // A repeating form: the same action for each week (or day), each with its own id. Each one stands or is refused alone.

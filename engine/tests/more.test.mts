@@ -157,3 +157,14 @@ await t("passkeys: register and sign in (ES256 and RS256), wrong origin, replay,
   assert.notEqual(await M.passkeyUser("a@x.co"), await M.passkeyUser("b@x.co"));
 });
 console.log(`${n} passed (with passkeys)`);
+await t("reserved seats: the map, what is taken, what is refused", () => {
+  const ui = { screens: [{ sections: [{ type: "list", actions: [{ command: "Book", fields: { seat: { seatMap: { rows: 3, per: 4, aisles: [2], missing: ["a1"], from: "Bookings.items.seat", match: { showId: "showId" } } } } }] }] }] };
+  const m = M.seatMapsOf(ui).get("Book")![0]!;
+  assert.deepEqual(m.rows, ["A", "B", "C"]); assert.equal(m.per, 4); assert.deepEqual(m.aisles, [2]); assert.equal(m.field, "seat");
+  assert.equal(M.seatIds(m).length, 11); assert.ok(!M.seatValid(m, "A1")); assert.ok(M.seatValid(m, "c4")); assert.ok(!M.seatValid(m, "D1")); assert.ok(!M.seatValid(m, "A5")); assert.ok(!M.seatValid(m, 7));
+  const rows = [{ showId: "s1", seat: "B2" }, { showId: "s2", seat: "B3" }, { showId: "s1", seat: "c4" }];
+  assert.deepEqual(M.seatsTaken(m, rows, { showId: "s1" }), ["B2", "C4"]);
+  assert.equal(M.seatSpec({ rows: 2, per: 3, from: "bad" }), null);
+  assert.deepEqual(M.seatSpec({ rows: ["AA", "BB"], per: 2, from: "V.l.c" })!.rows, ["AA", "BB"]);
+});
+console.log(`${n} passed (with seats)`);

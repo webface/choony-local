@@ -29,7 +29,7 @@ const viewNames = new Set(shape.views.map((v: any) => v.name));
 const meFields = meFieldsOf(R.ui), ownerCmds = ownerCmdsOf(R.ui), normFields = normFieldsOf(R.ui);
 // What the app does by itself (server/more.ts), as the cloud server does it. The preview keeps its own
 // clock, which the owner may move forward (/api/owner/clock) to try time rules and reminders now.
-const nowFields = More.nowFieldsOf(R.ui), schedules = More.schedulesOf(R.ui), reminds = More.remindsOf(R.ui), cancels = More.cancelsOf(R.ui);
+const seatMaps = More.seatMapsOf(R.ui), nowFields = More.nowFieldsOf(R.ui), schedules = More.schedulesOf(R.ui), reminds = More.remindsOf(R.ui), cancels = More.cancelsOf(R.ui);
 const thens = More.thensOf(R.ui), repeats = More.repeatsOf(R.ui), INVITE = More.inviteOnly(R.ui);
 for (const c of More.systemCmdsOf(R.ui)) ownerCmds.add(c);
 let clockOffset = 0;
@@ -180,6 +180,9 @@ async function runOne(tag: string, paying: boolean, person: any, body0: any): Pr
       const rg = roleGate(tag, body, roleCmds, myRoles, heldBy(person?.email), person?.email === OWNER, ROLES);
       if (!rg.ok) return { code: 403, body: { ok: false, error: rg.error } };
       const mine = { ...(person ? Object.fromEntries((meFields.get(tag) ?? []).map((f: string) => [f, person.handle])) : {}), ...rg.fill, ...More.nowFill(nowFields.get(tag), clock()) };
+      for (const sm of seatMaps.get(tag) ?? []) { const v = { ...body, ...mine }[sm.field];
+        if (!More.seatValid(sm, v)) return { code: 409, body: { ok: false, error: "no_such_seat" } };
+        if (More.seatsTaken(sm, await readList(sm.view, sm.list), { ...body, ...mine }).includes(String(v).toUpperCase())) return { code: 409, body: { ok: false, error: "seat_taken" } }; }
       // A repeating form: the same action for each week (or day), each with its own id.
       const rp = repeats.get(tag);
       if (rp && !paying && body?._repeat != null && Number(body._repeat) !== 1) {
@@ -281,6 +284,9 @@ const server = http.createServer(async (req, res) => {
     const base = `http://${req.headers.host}`;
     const tk = p.match(/^\/t\/([A-Za-z0-9]{10})$/);
     if (tk) return send(res, 302, {}, { location: `/?ticket=${More.cleanTicket(tk[1])}` });
+    if (p === "/api/seats" && req.method === "GET") { const q = new URL(req.url ?? "/", "http://x").searchParams, sm = (seatMaps.get(q.get("c") ?? "") ?? []).find((x) => x.field === q.get("f"));
+      if (!sm) return send(res, 404, { ok: false, error: "no such seat map" });
+      return send(res, 200, { ok: true, taken: More.seatsTaken(sm, await readList(sm.view, sm.list), Object.fromEntries(Object.values(sm.match).map((f) => [f, q.get(f) ?? ""]))) }); }
     if (TICKETS && (p === "/api/tickets" || p === "/api/checkins" || p === "/api/checkin" || p.startsWith("/api/ticket/") || p.startsWith("/api/calendar/"))) {
       const rows = await readList(TICKETS.view, TICKETS.list), events = TICKETS.event ? await readList(TICKETS.event.view, TICKETS.event.list) : [];
       const all = await Promise.all(rows.map(async (r: any) => ({ code: await More.ticketCode(pmac, TICKETS, r), ...More.ticketView(TICKETS, r, events) })));

@@ -1,0 +1,17 @@
+{
+  "brand": { "name": "Lantern Theatre", "tagline": "Every seat is a good seat", "accent": "#7a3cc2", "theme": { "look": "soft" } },
+  "signIn": true,
+  "tickets": { "view": "Seats", "list": "items", "who": "by", "key": ["showId", "seat"], "event": { "view": "Shows", "list": "items", "match": { "showId": "showId" }, "title": "name", "at": "at", "minutes": 150 } },
+  "screens": [
+    { "id": "shows", "title": "Shows", "icon": "star", "sections": [
+      { "type": "list", "view": "Shows", "list": "items", "title": "On stage", "item": { "title": "{name}" },
+        "actions": [
+          { "label": "Pick a seat", "command": "BookSeat", "fill": { "showId": "showId" }, "price": { "amount": 2500, "currency": "cad" },
+            "fields": { "by": { "me": true }, "seat": { "label": "Your seat", "seatMap": { "rows": 6, "per": 10, "aisles": [5], "missing": ["A1", "A10"], "from": "Seats.items.seat", "match": { "showId": "showId" } } } } }
+        ] },
+      { "type": "list", "view": "Seats", "list": "items", "title": "My seats", "private": true, "mine": "by", "item": { "title": "{showId}", "meta": ["{seat}"] },
+        "actions": [ { "label": "Give it back", "command": "GiveBack", "fill": { "showId": "showId", "seat": "seat" }, "fields": { "by": { "me": true } }, "cancels": "BookSeat", "refund": true } ] },
+      { "type": "form", "title": "Add a show", "command": "AddShow", "owner": true, "fields": { "at": { "label": "When" } } }
+    ] }
+  ]
+}
