@@ -42,4 +42,6 @@ section
             input value=draftOf(drafts, f.key) input=edit(f.key) placeholder=f.placeholder
               aria-label=f.label testId=`field-${f.key}` min-width=0
   footer
+    // A refusal reads as one (red); otherwise the form's own note.
     text (formError != "" and lastKey == form.key and not pending(sent) ? formError : form.needSignIn ? t("signInToUse") : form.note) testId=`note-${form.key}`
+      color=(formError != "" and lastKey == form.key and not pending(sent) ? "-exact-system-red" : "-exact-secondary-label")

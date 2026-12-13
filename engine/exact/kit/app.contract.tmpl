@@ -195,8 +195,7 @@ component App
   // A notice or a refusal says its piece, then gets out of the way.
   task noticeShown when notice != "" key=notice
     after(4000, clearNotice)
-  task errorShown when formError != "" key=formError
-    after(7000, clearError)
+  // A refusal stays until the person changes the form, submits again or moves to another tab.
 
   action pull
     refresh app
@@ -216,8 +215,10 @@ component App
     nav = back(nav)
   action edit(k: string, v: string)
     drafts = drafts.filter(d => d.key != k).concat([Draft(key=k, value=v)])
+    formError = ""
   action editBool(k: string, v: bool)
     drafts = drafts.filter(d => d.key != k).concat([Draft(key=k, value=(v ? "true" : "false"))])
+    formError = ""
   action submit(k: string)
     if not pending(sent)
       lastKey = k
