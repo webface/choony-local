@@ -1,11 +1,17 @@
 # Choony
 
 Describe an app in a sentence. A model interviews you about the cases you didn't think of, writes
-the app as an [Alchemy](https://alchemy.run) domain model, and a prover tries every way to break
-each rule before anyone can use it. When every rule holds, you get a live app, and one button
-puts it on your own Cloudflare account, with your own email and payments.
+the app as an [Alchemy](https://alchemy.run) domain model, and a prover tries to break each rule
+before anyone can use it: a solver proves a rule for every case where it can, and every other rule
+is checked against every sequence of up to 3 requests. When every rule holds, you get a live app,
+and one button puts it on your own Cloudflare account, with your own email and payments.
 
-**Status: private R&D build (2026-12-10). Not published. No licence chosen yet (see the end).**
+Free and open source ([Apache 2.0](LICENSE)). Run it on your own machine with any model, including
+one running locally.
+
+**Don't want to run it yourself?** [choony.app](https://choony.app) is the hosted version of the
+same engine: nothing to install, no keys, the model included, apps at `your-app.choony.app` with
+sign-in, email and card payments set up for you.
 
 ## Start
 
@@ -113,7 +119,7 @@ over the wizard.
 Choony is open source under the [Apache License 2.0](LICENSE). Use it, change it, build
 things with it, sell what you build with it.
 
-The name "Choony" and its logo are trademarks of webfaCeMEdia Inc. and are not covered by the
+The name "Choony" and its logo are trademarks of webfaCeMEdia and are not covered by the
 licence ([NOTICE](NOTICE)): say your project is based on Choony, but give a fork or a hosted
 service its own name.
 
