@@ -244,6 +244,28 @@ export function uiCheck(spec, shape) {
     const isCmd = (t) => typeof t === "string" && !!cmd(t);
     const allFilled = (c, names, w) => { const miss = c.fields.map((f) => f.name).filter((n) => !names.includes(n)); if (miss.length) p.push(`${w}: ${c.tag} needs every field filled by the server, but ${miss.join(", ")} ${miss.length > 1 ? "are" : "is"} not in "fill" or "now"`); };
     const nowList = (x) => (Array.isArray(x) ? x : typeof x === "string" ? [x] : []);
+    // Tickets: each row of a bookings list is a ticket with a QR code; "event" joins it to what it is for.
+    if (spec.tickets !== undefined) {
+      const tk = spec.tickets, cols = listCols(tk?.view, tk?.list), w = "tickets";
+      if (spec.signIn !== true) p.push(`${w}: tickets need "signIn": true (each belongs to the person who booked)`);
+      if (!cols) p.push(`${w}: view/list "${tk?.view}.${tk?.list}" is not a list of a view`);
+      else {
+        if (!cols.some((x) => x.name === tk.who)) p.push(`${w}: "who" must be the column naming the person who booked`);
+        if (!Array.isArray(tk.key) || !tk.key.length || tk.key.some((k) => !cols.some((x) => x.name === k))) p.push(`${w}: "key" lists the columns that make one booking unique (for example ["classId", "by"])`);
+        if (tk.count !== undefined && !intCol(cols, tk.count)) p.push(`${w}: "count" must be a whole-number column (how many places)`);
+        if (tk.event !== undefined) {
+          const ec = listCols(tk.event?.view, tk.event?.list);
+          if (!ec) p.push(`${w}: event.view/event.list "${tk.event?.view}.${tk.event?.list}" is not a list of a view`);
+          else {
+            for (const [bc, ecol] of Object.entries(tk.event.match ?? {})) { if (!cols.some((x) => x.name === bc)) p.push(`${w}: event.match: "${bc}" is not a column of ${tk.view}.${tk.list}`); if (!ec.some((x) => x.name === ecol)) p.push(`${w}: event.match: "${ecol}" is not a column of ${tk.event.view}.${tk.event.list}`); }
+            if (!ec.some((x) => x.name === tk.event.title)) p.push(`${w}: event.title must be a column of ${tk.event.view}.${tk.event.list}`);
+            if (tk.event.at !== undefined && !intCol(ec, tk.event.at)) p.push(`${w}: event.at must be the event's whole-number time column`);
+          }
+        }
+      }
+      const known = new Set(Array.isArray(spec.roles) ? spec.roles : []);
+      for (const r of Array.isArray(tk?.checkin) ? tk.checkin : []) if (!known.has(r)) p.push(`${w}: checkin role "${r}" is not in "roles"`);
+    }
     if (spec.invite !== undefined) { if (spec.invite !== true) p.push(`"invite" can only be true`); else if (spec.signIn !== true) p.push(`"invite": true needs "signIn": true (only the people the owner invites may sign in)`); }
     if (spec.schedule !== undefined) {
       if (!Array.isArray(spec.schedule) || spec.schedule.length > 10) p.push(`"schedule" must be a list of up to 10 scheduled actions`);

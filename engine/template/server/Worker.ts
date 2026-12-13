@@ -14,6 +14,7 @@ import { shapeOf } from "./shape.ts";
 import { sendSignInLink, sendSignInCode, sendNotice, stripe, stripeEventFrom, useCloudflareMail, type Secrets } from "./own.ts";
 import { verifyAppleTransaction } from "./apple.ts";
 import * as More from "./more.ts";
+import { qrPng, qrSvg } from "./qr.ts";
 import { iapOf, bundleIdsOf, makeAuth, normFieldsOf, normalized, meFieldsOf, mailOf, sendMail, pricesOf, unitsOf, sign, same, ownerCmdsOf, viewAccessOf, viewFor, rolesOf, roleCmdsOf, myRoleFieldsOf, roleGate, sessionCookies } from "./auth.ts";
 
 const AppLive = App.layer(Layer.empty).pipe(Layer.provide(DomainCloudflare.layerDurableObjects()));
@@ -58,6 +59,7 @@ const nowFields = More.nowFieldsOf(UI), schedules = More.schedulesOf(UI), remind
 const thens = More.thensOf(UI), repeats = More.repeatsOf(UI), INVITE = More.inviteOnly(UI);
 for (const c of More.systemCmdsOf(UI)) ownerCmds.add(c);
 const TICKS = schedules.length > 0 || reminds.size > 0;
+const TICKETS = More.ticketsOf(UI);
 // Roles: the owner assigns people to roles on the Team screen. Who holds which role lives in a
 // Cloudflare KV namespace that Alchemy declares and binds with this Worker (a local one under
 // alchemy dev). An app without roles declares no namespace.
@@ -84,6 +86,7 @@ const manifest = {
   // Where those sign-ins start on the web: Choony's own sign-in service, which ends on this app's /auth/link.
   signInVia: (rules as any).auth?.relay && (rules as any).auth?.project ? `${String((rules as any).auth.relay).replace(/\/app-mail$/, "/oauth/start")}?project=${encodeURIComponent((rules as any).auth.project)}` : "",
   codes: [...pricesOf((rules as any).ui).values()].some((p) => !p.every),
+  tickets: More.ticketsOf((rules as any).ui) ? { checkin: More.ticketsOf((rules as any).ui)!.checkin } : null,
   brief: (rules as any).brief ?? "",
   rules: (rules as any).rules ?? [],
   proof: (rules as any).proof ?? [],
@@ -125,7 +128,7 @@ export default class AppWorker extends Cloudflare.Worker<AppWorker>()(
     // An app that sells in-app purchases needs the store too: it remembers which App Store transactions it has delivered.
     // So does any app with sign-in or prices: two-step settings, invites, discount codes, reminders,
     // and which payment a cancel refunds all live there.
-    const store = OWN || iap.size || signIn || prices.size || TICKS ? yield* Cloudflare.KV.ReadWriteNamespace(Cloudflare.KV.Namespace("Store")) : null;
+    const store = OWN || iap.size || signIn || prices.size || TICKS || TICKETS ? yield* Cloudflare.KV.ReadWriteNamespace(Cloudflare.KV.Namespace("Store")) : null;
     const bucket = R2_FILES ? yield* Cloudflare.R2.ReadWriteBucket(Cloudflare.R2.Bucket("Files")) : null;
     // Own keys with Cloudflare email: mail goes out through this Worker's send_email binding (no key).
     const cfMail = OWN && (rules as any).mail?.provider === "cloudflare" ? yield* Cloudflare.Email.Send(Cloudflare.Email.SendEmail("Mail")) : null;
@@ -286,6 +289,25 @@ export default class AppWorker extends Cloudflare.Worker<AppWorker>()(
       const state: any = yield* client[view].get(shape.views.find((v: any) => v.name === view)?.constKey ?? "all");
       return Array.isArray(state?.[list]) ? state[list] : [];
     }).pipe(Effect.provide(services), Effect.catch(() => Effect.succeed([])), Effect.scoped) as any;
+    // ---------- Tickets ----------
+    const ticketRows = (): Effect.Effect<{ rows: any[]; events: any[] }> => Effect.gen(function* () {
+      if (!TICKETS) return { rows: [], events: [] };
+      const rows = yield* readList(TICKETS.view, TICKETS.list), events = TICKETS.event ? yield* readList(TICKETS.event.view, TICKETS.event.list) : [];
+      return { rows, events };
+    }) as any;
+    const findTicket = (code: string): Effect.Effect<any> => Effect.gen(function* () {
+      if (!TICKETS || !auth) return null;
+      const { rows, events } = yield* ticketRows();
+      for (const r of rows) if ((yield* Effect.promise(() => More.ticketCode(auth.mac, TICKETS, r))) === code) return { row: r, ...More.ticketView(TICKETS, r, events) };
+      return null;
+    }) as any;
+    const mayCheckIn = (person: any): Effect.Effect<boolean> => Effect.gen(function* () {
+      if (!person) return false;
+      if (isOwner(person)) return true;
+      const held = yield* heldBy(person.email);
+      return !!TICKETS && TICKETS.checkin.some((r) => held.includes(r));
+    }) as any;
+
     // Refunds one earlier payment (a whole payment, or one line of a basket) for a cancel.
     const refundRef = (ref: any): Effect.Effect<boolean> => Effect.gen(function* () {
       const ha = (rules as any).auth;
@@ -572,6 +594,69 @@ export default class AppWorker extends Cloudflare.Worker<AppWorker>()(
         if (a && assetFiles.has(a[1])) {
           const f = assetFiles.get(a[1])!;
           return HttpServerResponse.uint8Array(f.bytes, { headers: { "content-type": f.type, "cache-control": "public, max-age=86400" } });
+        }
+        // ---------- Tickets: a QR code per booking, check-in at the door, calendars ----------
+        const baseOf = () => origin || `https://${String(request.headers["host"] ?? "")}`;
+        const tk = url.pathname.match(/^\/t\/([A-Za-z0-9]{10})$/);
+        if (tk && request.method === "GET") return HttpServerResponse.text("", { status: 302, headers: { location: `/?ticket=${More.cleanTicket(tk[1])}`, "referrer-policy": "no-referrer" } });
+        if (url.pathname === "/api/tickets" && TICKETS && auth) {
+          const person = yield* who(request);
+          if (!person) return json({ ok: false, error: "sign_in" }, 401);
+          const { rows, events } = yield* ticketRows();
+          const mine = rows.filter((r: any) => String(r?.[TICKETS.who]) === String(person.handle));
+          const out: any[] = [];
+          for (const r of mine) { const code = yield* Effect.promise(() => More.ticketCode(auth.mac, TICKETS, r)); out.push({ code, ...More.ticketView(TICKETS, r, events), admitted: ((yield* kvGet(`in:${code}`)) as any)?.at ?? null, row: undefined }); }
+          // The person's own calendar address: their tickets, kept up to date by the calendar app.
+          const feed = (yield* Effect.promise(() => auth.mac(`cal|${person.email}`))).slice(0, 32);
+          if (!(yield* kvGet(`cal:${feed}`))) yield* kvPut(`cal:${feed}`, { h: person.handle }, 400 * 86400);
+          return json({ ok: true, tickets: out.sort((a, b) => (a.at ?? 0) - (b.at ?? 0)), calendar: `${baseOf()}/api/calendar/${feed}.ics` });
+        }
+        const tq = url.pathname.match(/^\/api\/ticket\/([A-Za-z0-9]{10})(\.png|\.svg|\.ics)?$/);
+        if (tq && request.method === "GET" && TICKETS) {
+          const code = More.cleanTicket(tq[1]);
+          if (tq[2] === ".png" || tq[2] === ".svg") {
+            // The code itself, not the booking: a QR of the ticket's address. Anyone holding the code can see it.
+            const link = `${baseOf()}/t/${code}`;
+            return tq[2] === ".svg" ? HttpServerResponse.text(qrSvg(link), { headers: { "content-type": "image/svg+xml", "cache-control": "private, max-age=86400" } })
+              : HttpServerResponse.uint8Array(yield* Effect.promise(() => qrPng(link)), { headers: { "content-type": "image/png", "cache-control": "private, max-age=86400" } });
+          }
+          if (!(yield* within(`tk:${Math.floor(Date.now() / 60000)}`, 600, 60))) return json({ ok: false, error: "too_many" }, 429);
+          const t: any = yield* findTicket(code);
+          if (tq[2] === ".ics") {
+            if (!t || t.at == null) return json({ ok: false, error: "no_ticket" }, 404);
+            return HttpServerResponse.text(More.ics(brandName, [{ uid: code, title: t.title || brandName, at: t.at, end: t.end, url: `${baseOf()}/t/${code}` }]), { headers: { "content-type": "text/calendar; charset=utf-8", "content-disposition": `attachment; filename="${code}.ics"` } });
+          }
+          if (!t) return json({ ok: true, valid: false });
+          const inn: any = yield* kvGet(`in:${code}`);
+          return json({ ok: true, valid: true, code, title: t.title, at: t.at, who: t.who, count: t.count, admitted: inn?.at ?? null });
+        }
+        if (url.pathname === "/api/checkin" && request.method === "POST" && TICKETS) {
+          const person = yield* who(request);
+          if (!(yield* mayCheckIn(person))) return json({ ok: false, error: person ? "owner_only" : "sign_in" }, person ? 403 : 401);
+          const b: any = yield* Effect.orElseSucceed(request.json, () => ({}));
+          const code = More.cleanTicket(String(b?.code ?? "").replace(/^.*\/t\//, ""));
+          const t: any = yield* findTicket(code);
+          if (!t) return json({ ok: false, error: "not_a_ticket" }, 404);
+          const was: any = yield* kvGet(`in:${code}`);
+          if (was) return json({ ok: false, error: "already_in", at: was.at, title: t.title, who: t.who, count: t.count }, 409);
+          yield* kvPut(`in:${code}`, { at: Date.now(), by: person.handle }, 400 * 86400);
+          return json({ ok: true, title: t.title, who: t.who, count: t.count, at: Date.now() });
+        }
+        // Who came and who did not, per event, for the person at the door and the back office.
+        if (url.pathname === "/api/checkins" && TICKETS && auth) {
+          const person = yield* who(request);
+          if (!(yield* mayCheckIn(person))) return json({ ok: false, error: person ? "owner_only" : "sign_in" }, person ? 403 : 401);
+          const { rows, events } = yield* ticketRows(), out: any[] = [];
+          for (const r of rows) { const code = yield* Effect.promise(() => More.ticketCode(auth.mac, TICKETS, r)); out.push({ code, ...More.ticketView(TICKETS, r, events), admitted: ((yield* kvGet(`in:${code}`)) as any)?.at ?? null }); }
+          return json({ ok: true, tickets: out.map(({ row, ...x }: any) => x) });
+        }
+        const cal = url.pathname.match(/^\/api\/calendar\/([a-f0-9]{32})\.ics$/);
+        if (cal && TICKETS && auth) {
+          const f: any = yield* kvGet(`cal:${cal[1]}`);
+          if (!f) return json({ ok: false, error: "no_calendar" }, 404);
+          const { rows, events } = yield* ticketRows(), items: any[] = [];
+          for (const r of rows) if (String(r?.[TICKETS.who]) === String(f.h)) { const v = More.ticketView(TICKETS, r, events); if (v.at != null) items.push({ uid: yield* Effect.promise(() => More.ticketCode(auth.mac, TICKETS, r)), title: v.title || brandName, at: v.at, end: v.end! }); }
+          return HttpServerResponse.text(More.ics(brandName, items.map((x) => ({ ...x, url: `${baseOf()}/t/${x.uid}` }))), { headers: { "content-type": "text/calendar; charset=utf-8", "cache-control": "private, max-age=900" } });
         }
         const v = url.pathname.match(/^\/api\/view\/([A-Za-z0-9_]+)\/([^/]+)$/);
         if (v && request.method === "GET") {

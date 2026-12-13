@@ -318,7 +318,7 @@ const roleList = (x) => (typeof x === "string" ? [x] : Array.isArray(x) ? x : []
 const canSee = (x) => (!x?.owner || !!ME?.owner) && (!roleList(x?.role).length || !!ME?.owner || roleList(x.role).some((r) => (ME?.roles || []).includes(r)));
 // A screen whose forms and lists are all the owner's is the owner's screen: nobody else gets its tab
 // (a leftover number on it is not a reason to show it).
-const shown = (s) => { if (s.id === "__team" || s.id === "__manage") return !!ME?.owner; const main = s.sections.filter((x) => x.type === "form" || x.type === "list"); return main.length === 0 || main.some(canSee); };
+const shown = (s) => { if (s.id === "__team" || s.id === "__manage") return !!ME?.owner; if (s.id === "__tickets") return !!ME?.signedIn; if (s.id === "__door") return !!ME?.owner || (M.tickets?.checkin || []).some((r) => (ME?.roles || []).includes(r)); const main = s.sections.filter((x) => x.type === "form" || x.type === "list"); return main.length === 0 || main.some(canSee); };
 // Sheets are dialogs: Escape closes them, Tab stays inside, and focus goes back where it was.
 function openLayer(inner, label) {
   opener = document.activeElement;
@@ -597,6 +597,8 @@ function formHTML(sec, prefill = {}) {
 function sectionHTML(sec, si) {
   if (sec.type === "hero") return heroHTML(sec);
   if (sec.type === "team") return teamHTML();
+  if (sec.type === "tickets") return `<section class="section"><h2>${esc(TK.mine)}</h2><div id="tickets"><div class="empty">${esc(t.loading)}</div></div></section>`;
+  if (sec.type === "door") return `<section class="section"><h2>${esc(TK.door)}</h2><div id="door"><div class="empty">${esc(t.loading)}</div></div></section>`;
   if (sec.type === "manage") return `<section class="section"><div id="manage"><div class="empty">${esc(t.loading)}</div></div></section>`;
   if (sec.type === "form") return `<section class="section">${formHTML(sec)}</section>`;
   if (sec.type === "stat") { const st = views[sec.view + "/" + viewKey(sec)], rows = st ? st[sec.list] || [] : []; const n = st == null ? "–" : sec.count ? rows.length : sec.sum ? rows.reduce((a, r) => a + (Number(r[sec.sum]) || 0), 0) : st[sec.field]; const nShown = sec.sum && typeof n === "number" && priceCols().has(sec.sum) ? cash(n) : n; return `<div class="stat"><b>${esc(nShown)}</b><span>${esc(sec.label || "")}</span></div>`; }
@@ -666,6 +668,8 @@ function renderMain() {
   bindCards($("main"));
   bindTeam();
   bindManage();
+  bindTickets();
+  bindDoor();
 }
 // Buttons inside the cards (bound again whenever a list is redrawn on its own).
 function bindCards(root) {
@@ -783,6 +787,63 @@ async function ownerTools(box) {
     if ($("stsf")) $("stsf").onchange = async (e) => { const r = await postJ("/api/owner/settings", { twoStepStaff: e.currentTarget.checked }); toast(r.ok ? "ok" : "no", r.ok ? XT.saved : t.failed); };
   };
   draw();
+}
+
+// ---------- Tickets and check-in ----------
+const TK = ({ en: { mine: "My tickets", door: "Check-in", none: "No tickets yet. Book something and your ticket appears here.", show: "Show this at the door.", cal: "Add to calendar", feed: "Calendar link (stays up to date)", copied: "Copied", admitted: "Checked in", valid: "Valid ticket", invalid: "This is not a valid ticket. It may have been cancelled.", admit: "Check in", already: "Already checked in at {t}", ok: "Checked in", code: "Ticket code", scan: "Scan a ticket", stop: "Stop", noCam: "This browser can't scan. Type the code under the QR code instead.", places: "places", ofIn: "{n} of {m} in", noShow: "Did not come", search: "Find a name", go: "Check in" },
+  fr: { mine: "Mes billets", door: "Entrée", none: "Pas encore de billet. Réservez et votre billet apparaîtra ici.", show: "Montrez-le à l'entrée.", cal: "Ajouter au calendrier", feed: "Lien de calendrier (toujours à jour)", copied: "Copié", admitted: "Entré", valid: "Billet valide", invalid: "Ce billet n'est pas valide. Il a peut-être été annulé.", admit: "Faire entrer", already: "Déjà entré à {t}", ok: "Entré", code: "Code du billet", scan: "Scanner un billet", stop: "Arrêter", noCam: "Ce navigateur ne peut pas scanner. Tapez plutôt le code sous le code QR.", places: "places", ofIn: "{n} sur {m} entrés", noShow: "Absent", search: "Chercher un nom", go: "Faire entrer" },
+  es: { mine: "Mis entradas", door: "Entrada", none: "Aún no tienes entradas. Reserva algo y tu entrada aparecerá aquí.", show: "Muéstrala en la entrada.", cal: "Añadir al calendario", feed: "Enlace de calendario (siempre al día)", copied: "Copiado", admitted: "Dentro", valid: "Entrada válida", invalid: "Esta entrada no es válida. Puede que se haya cancelado.", admit: "Dejar pasar", already: "Ya entró a las {t}", ok: "Dentro", code: "Código de la entrada", scan: "Escanear una entrada", stop: "Parar", noCam: "Este navegador no puede escanear. Escribe el código que hay debajo del código QR.", places: "plazas", ofIn: "{n} de {m} dentro", noShow: "No vino", search: "Buscar un nombre", go: "Dejar pasar" } })[typeof lang === "string" && ["fr", "es"].includes(lang) ? lang : "en"];
+const when = (ms) => ms == null ? "" : new Date(ms).toLocaleString(lang, { weekday: "short", month: "short", day: "numeric", hour: "numeric", minute: "2-digit" });
+async function bindTickets() {
+  const box = $("tickets"); if (!box || box.dataset.on) return; box.dataset.on = "1";
+  const r = await fetch("/api/tickets").then((x) => x.json()).catch(() => ({}));
+  if (!r.ok) { box.innerHTML = `<div class="empty"><p>${esc(t.needSignIn)}</p></div>`; return; }
+  box.innerHTML = (r.tickets || []).length ? `<div class="tix">${r.tickets.map((x) => `<article class="tix-card"><img src="/api/ticket/${esc(x.code)}.svg" alt="QR code, ticket ${esc(x.code)}" width="168" height="168"><div><b>${esc(x.title)}</b>${x.at ? `<span>${esc(when(x.at))}</span>` : ""}${x.count > 1 ? `<span>${x.count} ${esc(TK.places)}</span>` : ""}<code>${esc(x.code.replace(/(.{5})/, "$1 "))}</code>${x.admitted ? `<span class="chip good">${esc(TK.admitted)}</span>` : `<small>${esc(TK.show)}</small>`}${x.at ? `<a class="btn ghost" href="/api/ticket/${esc(x.code)}.ics">${esc(TK.cal)}</a>` : ""}</div></article>`).join("")}</div>
+    <p class="s" style="margin-top:14px"><button class="link" id="tkFeed">${esc(TK.feed)}</button></p>` : `<div class="empty"><p>${esc(TK.none)}</p></div>`;
+  if ($("tkFeed")) $("tkFeed").onclick = async () => { try { await navigator.clipboard.writeText(r.calendar); toast("ok", TK.copied, r.calendar); } catch { toast("ok", TK.feed, r.calendar); } };
+}
+async function openTicket(code) {
+  const r = await fetch(`/api/ticket/${encodeURIComponent(code)}`).then((x) => x.json()).catch(() => ({}));
+  const staff = !!ME?.owner || (M.tickets?.checkin || []).some((x) => (ME?.roles || []).includes(x));
+  openLayer(`<div class="f tix-one"><h3>${esc(r.valid ? TK.valid : TK.invalid)}</h3>${r.valid ? `<p><b>${esc(r.title)}</b></p><p>${esc(r.who)}${r.count > 1 ? ` · ${r.count} ${esc(TK.places)}` : ""}</p>${r.at ? `<p>${esc(when(r.at))}</p>` : ""}${r.admitted ? `<p class="chip good">${esc(TK.already.replace("{t}", when(r.admitted)))}</p>` : staff ? `<button class="btn" id="tkAdmit">${esc(TK.admit)}</button>` : ""}` : ""}<div class="go"><button type="button" class="btn ghost" data-close>${esc(t.close)}</button></div></div>`, TK.valid);
+  if ($("tkAdmit")) $("tkAdmit").onclick = async () => { const a = await postJ("/api/checkin", { code }); closeLayer(); toast(a.ok ? "ok" : "no", a.ok ? TK.ok : a.error === "already_in" ? TK.already.replace("{t}", when(a.at)) : TK.invalid, a.ok ? `${a.who}${a.count > 1 ? ` · ${a.count} ${TK.places}` : ""}` : ""); };
+}
+async function bindDoor() {
+  const box = $("door"); if (!box || box.dataset.on) return; box.dataset.on = "1";
+  let list = [], scanning = null;
+  const load = async () => { const r = await fetch("/api/checkins").then((x) => x.json()).catch(() => ({})); list = r.tickets || []; draw(); };
+  const admit = async (code) => {
+    const a = await postJ("/api/checkin", { code });
+    toast(a.ok ? "ok" : "no", a.ok ? `${TK.ok}: ${a.who}` : a.error === "already_in" ? TK.already.replace("{t}", when(a.at)) : TK.invalid, a.ok || a.error === "already_in" ? `${a.title || ""}${a.count > 1 ? ` · ${a.count} ${TK.places}` : ""}` : "");
+    load();
+  };
+  const draw = () => {
+    const now = Date.now(), groups = new Map();
+    for (const x of list) { const k = `${x.title}|${x.at ?? ""}`; if (!groups.has(k)) groups.set(k, []); groups.get(k).push(x); }
+    const q = ($("doorQ")?.value || "").toLowerCase();
+    box.innerHTML = `<form class="f" id="doorF"><div class="grid2"><label class="fl">${esc(TK.code)}<input id="doorCode" autocomplete="off" autocapitalize="characters" maxlength="12" inputmode="text"></label></div><div class="go"><button class="btn">${esc(TK.go)}</button><button type="button" class="btn ghost" id="doorScan">${esc(scanning ? TK.stop : TK.scan)}</button></div><video id="doorCam" playsinline muted ${scanning ? "" : "hidden"} style="width:100%;max-width:420px;border-radius:14px;margin-top:10px"></video></form>
+      <label class="fl" style="margin-top:14px">${esc(TK.search)}<input id="doorQ" value="${esc(q)}"></label>
+      ${[...groups.entries()].sort((a, b) => (Number(a[0].split("|")[1]) || 0) - (Number(b[0].split("|")[1]) || 0)).map(([k, xs]) => { const [title, at] = k.split("|"), inn = xs.filter((x) => x.admitted).reduce((n, x) => n + x.count, 0), all = xs.reduce((n, x) => n + x.count, 0), over = at && Number(at) + 3600000 < now;
+        const rows = xs.filter((x) => !q || x.who.toLowerCase().includes(q)); if (!rows.length) return "";
+        return `<div class="mg-block"><div class="mg-head"><b>${esc(title)}</b><span>${esc(at ? when(Number(at)) : "")}</span><span>${esc(TK.ofIn.replace("{n}", inn).replace("{m}", all))}</span></div><div class="mg-wrap"><table class="mg"><tbody>${rows.map((x) => `<tr><td>${esc(x.who)}${x.count > 1 ? ` · ${x.count}` : ""}</td><td>${x.admitted ? `<span class="chip good">${esc(TK.admitted)} ${esc(new Date(x.admitted).toLocaleTimeString(lang, { hour: "numeric", minute: "2-digit" }))}</span>` : over ? `<span class="chip bad">${esc(TK.noShow)}</span>` : ""}</td><td class="a">${x.admitted ? "" : `<button class="btn quiet" data-admit="${esc(x.code)}">${esc(TK.admit)}</button>`}</td></tr>`).join("")}</tbody></table></div></div>`; }).join("")}`;
+    $("doorF").onsubmit = (e) => { e.preventDefault(); const c = $("doorCode").value.trim(); if (c) admit(c); };
+    $("doorQ").oninput = () => { const pos = $("doorQ").selectionStart; draw(); $("doorQ").focus(); $("doorQ").setSelectionRange(pos, pos); };
+    for (const b of box.querySelectorAll("[data-admit]")) b.onclick = () => admit(b.dataset.admit);
+    $("doorScan").onclick = async () => {
+      if (scanning) { scanning.stop(); scanning = null; draw(); return; }
+      // The browser's own QR reader where it has one (Chrome on Android, Mac and Windows); else type the code.
+      if (!("BarcodeDetector" in window) || !navigator.mediaDevices?.getUserMedia) { toast("no", TK.noCam); return; }
+      try {
+        const stream = await navigator.mediaDevices.getUserMedia({ video: { facingMode: "environment" } }), det = new BarcodeDetector({ formats: ["qr_code"] });
+        let live = true; scanning = { stop: () => { live = false; stream.getTracks().forEach((tr) => tr.stop()); } }; draw();
+        const v = $("doorCam"); v.srcObject = stream; await v.play();
+        let last = "";
+        const loop = async () => { if (!live) return; try { const r = await det.detect(v); const raw = r[0]?.rawValue || ""; const m = /\/t\/([A-Za-z0-9]{10})/.exec(raw); if (m && m[1] !== last) { last = m[1]; await admit(m[1]); } } catch {} setTimeout(loop, 350); };
+        loop();
+      } catch { scanning = null; toast("no", TK.noCam); }
+    };
+  };
+  load();
 }
 
 // ---------- Basket (priced actions marked "cart": several items, one checkout) ----------
@@ -903,6 +964,8 @@ fetch("/manifest.json").then((r) => r.json()).then(async (m) => {
   M = m; UI = m.ui && m.ui.screens?.length ? m.ui : defaultUI();
   // The owner's back office: orders, refunds and every record the app holds, on every app with sign-in.
   if (M.signIn && !UI.screens.some((x) => x.id === "__manage")) UI.screens.push({ id: "__manage", title: MG.title, icon: "shield", sections: [{ type: "manage" }] });
+  // Tickets: each booking's QR code for the person who booked, and a check-in screen for the door.
+  if (M.tickets && M.signIn && !UI.screens.some((x) => x.id === "__tickets")) UI.screens.push({ id: "__tickets", title: TK.mine, icon: "star", sections: [{ type: "tickets" }] }, { id: "__door", title: TK.door, icon: "shield", sections: [{ type: "door" }] });
   if ((UI.roles || []).length && M.signIn && !UI.screens.some((x) => x.id === "__team")) UI.screens.push({ id: "__team", title: t.team || "Team", icon: "users", sections: [{ type: "team" }] });
   await loadMe();
   renderChrome(); renderMain(); await refresh();
@@ -910,6 +973,7 @@ fetch("/manifest.json").then((r) => r.json()).then(async (m) => {
   basketButton();
   if (new URLSearchParams(location.search).get("paid")) { history.replaceState(null, "", "/"); if (BASKET.length) { BASKET = []; saveBasket(); toast("ok", BK.thanks); } else toast("ok", t.paid); setTimeout(refresh, 2500); }
   if (new URLSearchParams(location.search).get("basket")) { history.replaceState(null, "", "/"); openBasket(); }
+  { const tc = new URLSearchParams(location.search).get("ticket"); if (tc && M.tickets) { history.replaceState(null, "", "/"); openTicket(tc); } }
   if (new URLSearchParams(location.search).get("signin") === "expired") { history.replaceState(null, "", "/"); toast("no", t.expired); }
   poll = setInterval(() => { if (!document.hidden && !$("layer").innerHTML) refresh(); }, 5000);
 });
@@ -931,7 +995,11 @@ function total(f) {
 details.code{margin:6px 0 0}details.code summary{cursor:pointer;font-weight:650;color:var(--accent);padding:6px 0;min-height:44px;display:flex;align-items:center}
 .via{display:flex;flex-direction:column;gap:8px;margin-top:14px}.via span{text-align:center;opacity:.6;font-size:14px}.via .btn{justify-content:center;text-decoration:none}
 .acct h4{margin:18px 0 4px;font-size:16px}.acct .key code{display:block;font-size:17px;letter-spacing:.08em;word-break:break-all;padding:10px 12px;border-radius:10px;background:var(--line2,rgba(0,0,0,.06))}.acct form{display:flex;gap:10px;align-items:flex-end;flex-wrap:wrap}
-.acct a.btn{text-decoration:none}table.mg td.a{text-align:right;width:1%;white-space:nowrap}
+.acct a.btn{text-decoration:none}
+.tix{display:grid;grid-template-columns:repeat(auto-fill,minmax(300px,1fr));gap:14px}.tix-card{display:flex;gap:14px;align-items:flex-start;padding:14px;border-radius:16px;background:var(--card,#fff);border:1px solid var(--line2,rgba(0,0,0,.1))}
+.tix-card img{width:132px;height:132px;flex:none;border-radius:8px}.tix-card div{display:flex;flex-direction:column;gap:6px;min-width:0}.tix-card code{font-size:17px;letter-spacing:.1em}.tix-card .btn{text-decoration:none;align-self:flex-start;min-height:40px;padding:8px 14px}
+.tix-one .chip{display:inline-block}.tix-card .chip{align-self:flex-start}
+#tkFeed{border:0;background:none;color:var(--accent);font:inherit;font-weight:650;cursor:pointer;padding:10px 0;min-height:44px;text-decoration:underline;text-underline-offset:3px}table.mg td.a{text-align:right;width:1%;white-space:nowrap}
 #who .link{border:0;background:none;color:inherit;font:inherit;cursor:pointer;padding:6px 4px;min-height:44px}
 .basket-btn{position:fixed;right:16px;bottom:calc(84px + env(safe-area-inset-bottom));z-index:25;display:flex;align-items:center;gap:10px;min-height:52px;padding:10px 18px;border:0;border-radius:999px;background:var(--accent);color:var(--accent-ink);font:inherit;font-weight:750;box-shadow:0 14px 36px -12px rgba(0,0,0,.45);cursor:pointer}
 .basket-btn b{padding-left:10px;border-left:1px solid currentColor}

@@ -84,6 +84,28 @@ await t("a full class: the waitlist, then a cancel refunds and seats the first p
   assert.ok(m.some((x) => x.to === "cat@kiln.test" && /seat opened/.test(x.line)), "Cat is told");
   assert.ok(m.some((x) => x.to === "ann@kiln.test" && /refunded/.test(x.line)), "Ann is told");
 });
+await t("tickets: QR code, calendar file and link; staff admit once; a cancelled booking's ticket is void", async () => {
+  const mine = await req("/api/tickets", { tok: bob });
+  const tk = mine.j.tickets.find((x: any) => x.title === "Tiny");
+  assert.ok(tk && /^[A-Z0-9]{10}$/.test(tk.code), JSON.stringify(mine.j));
+  assert.ok(tk.at > 0 && tk.end === tk.at + 120 * 60000);
+  const png = Buffer.from(await (await fetch(`${B}/api/ticket/${tk.code}.png`)).arrayBuffer());
+  assert.equal(png.subarray(1, 4).toString(), "PNG");
+  const ics = await (await fetch(`${B}/api/ticket/${tk.code}.ics`)).text();
+  assert.match(ics, /BEGIN:VEVENT[\s\S]*SUMMARY:Tiny[\s\S]*END:VEVENT/);
+  const feed = await (await fetch(mine.j.calendar)).text();
+  assert.equal((feed.match(/BEGIN:VEVENT/g) ?? []).length, mine.j.tickets.filter((x: any) => x.at).length);
+  assert.equal((await req("/api/checkin", { tok: cat, body: { code: tk.code } })).status, 403, "a member cannot check people in");
+  const ok = await req("/api/checkin", { tok: owner, body: { code: `${B}/t/${tk.code}` } });
+  assert.equal(ok.j.ok, true, JSON.stringify(ok.j)); assert.match(ok.j.who, /^Bob/);
+  assert.equal((await req("/api/checkin", { tok: owner, body: { code: tk.code } })).j.error, "already_in");
+  assert.equal((await req(`/api/ticket/${tk.code}`)).j.admitted > 0, true);
+  // Ann cancelled Tiny: her old ticket code no longer matches a booking.
+  const annOld = (await req("/api/checkins", { tok: owner })).j.tickets.filter((x: any) => /^Ann/.test(x.who)).map((x: any) => x.title);
+  assert.ok(!annOld.includes("Tiny"), JSON.stringify(annOld));
+  assert.equal((await req("/api/checkin", { tok: owner, body: { code: "ABCDEFGHJK" } })).j.error, "not_a_ticket");
+  assert.equal((await fetch(`${B}/t/${tk.code}`, { redirect: "manual" })).headers.get("location"), `/?ticket=${tk.code}`);
+});
 await t("the time is the server's: a page cannot send an earlier one", async () => {
   // 4 days in: tiny starts at day 5, so a cancel now is within 24 hours.
   await move(4 * D + H);

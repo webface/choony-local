@@ -289,3 +289,46 @@ export async function nonceOk(mac: (s: string) => Promise<string>, n: string, no
   return want.length === m.length && want === m;
 }
 export async function sha256hex(s: string) { return hex(await crypto.subtle.digest("SHA-256", enc.encode(s))); }
+
+// ---------- Tickets, check-in and calendars ----------
+// "tickets": { "view", "list", "who": "<column naming the person>", "key": ["<columns that make a booking unique>"],
+//   "count"?: "<column with how many places>", "event": { "view", "list", "match": { "<booking column>": "<event column>" },
+//   "title": "<event column>", "at": "<time column>", "minutes"?: 60 }, "checkin"?: ["<role>", ...] }
+// A ticket is a booking row: its code is an HMAC of the row's key values, so it needs no storage, and a
+// cancelled booking (the row gone) is no longer a valid ticket. Admissions are kept by code.
+export type Tickets = { view: string; list: string; who: string; key: string[]; count: string | null; checkin: string[];
+  event: null | { view: string; list: string; match: Record<string, string>; title: string; at: string | null; minutes: number } };
+export function ticketsOf(ui: any): Tickets | null {
+  const t = ui?.tickets;
+  if (!t || !isName(t.view) || !isName(t.list) || !isName(t.who) || !Array.isArray(t.key) || !t.key.length || !t.key.every(isName)) return null;
+  const e = t.event, match = strMap(e?.match);
+  const event = e && isName(e.view) && isName(e.list) && match && isName(e.title)
+    ? { view: e.view, list: e.list, match, title: e.title, at: isName(e.at) ? e.at : null, minutes: Math.min(24 * 60, Math.max(5, Math.round(Number(e.minutes ?? 60)) || 60)) } : null;
+  return { view: t.view, list: t.list, who: t.who, key: t.key, count: isName(t.count) ? t.count : null, checkin: Array.isArray(t.checkin) ? t.checkin.filter((r: unknown) => typeof r === "string") : [], event };
+}
+const B32C = "ABCDEFGHJKMNPQRSTVWXYZ23456789"; // no I, L, O, U, 0, 1: easy to read out and type
+export async function ticketCode(mac: (s: string) => Promise<string>, t: Tickets, row: any) {
+  const h = await mac(`tk|${JSON.stringify(t.key.map((k) => String(row?.[k] ?? "")))}`);
+  let out = ""; for (let i = 0; i < 10; i++) out += B32C[parseInt(h.slice(i * 2, i * 2 + 2), 16) % 30];
+  return out;
+}
+export const cleanTicket = (x: unknown) => String(x ?? "").toUpperCase().replace(/[^A-Z0-9]/g, "").slice(0, 10);
+// A ticket as people see it: what, when, for whom, how many places.
+export function ticketView(t: Tickets, row: any, events: any[]) {
+  const ev = t.event ? (events ?? []).find((r) => Object.entries(t.event!.match).every(([bc, ec]) => String(r?.[ec]) === String(row?.[bc]))) : null;
+  const at = ev && t.event!.at != null && Number.isFinite(Number(ev[t.event!.at])) ? Number(ev[t.event!.at]) : null;
+  return { title: ev ? String(ev[t.event!.title] ?? "") : t.key.map((k) => String(row?.[k] ?? "")).filter((v) => v !== String(row?.[t.who])).join(" · "),
+    at, end: at != null ? at + t.event!.minutes * 60000 : null, who: String(row?.[t.who] ?? ""), count: t.count ? Math.max(1, Number(row?.[t.count]) || 1) : 1 };
+}
+// iCalendar (RFC 5545): one event per ticket, for "Add to calendar" and a feed that stays up to date.
+const icsText = (s: string) => String(s).replace(/\\/g, "\\\\").replace(/[;,]/g, (c) => "\\" + c).replace(/\r?\n/g, "\\n");
+const icsTime = (ms: number) => new Date(ms).toISOString().replace(/[-:]/g, "").replace(/\.\d{3}/, "");
+export function ics(calName: string, items: { uid: string; title: string; at: number; end: number; url?: string; note?: string }[]) {
+  const lines = ["BEGIN:VCALENDAR", "VERSION:2.0", "PRODID:-//Choony//Tickets//EN", "CALSCALE:GREGORIAN", "METHOD:PUBLISH", `X-WR-CALNAME:${icsText(calName)}`];
+  const stamp = icsTime(Date.now());
+  for (const x of items) lines.push("BEGIN:VEVENT", `UID:${x.uid}@choony.app`, `DTSTAMP:${stamp}`, `DTSTART:${icsTime(x.at)}`, `DTEND:${icsTime(x.end)}`, `SUMMARY:${icsText(x.title)}`,
+    ...(x.note ? [`DESCRIPTION:${icsText(x.note)}`] : []), ...(x.url ? [`URL:${x.url}`] : []), "END:VEVENT");
+  lines.push("END:VCALENDAR");
+  // Lines over 75 octets are folded (RFC 5545 3.1).
+  return lines.map((l) => { const b = new TextEncoder().encode(l); if (b.length <= 75) return l; let out = "", cur = ""; for (const ch of l) { if (new TextEncoder().encode(cur + ch).length > (out ? 74 : 75)) { out += (out ? "\r\n " : "") + cur; cur = ""; } cur += ch; } return out + "\r\n " + cur; }).join("\r\n") + "\r\n";
+}

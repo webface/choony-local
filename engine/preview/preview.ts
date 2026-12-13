@@ -14,6 +14,8 @@ import { shapeOf } from "./shape.ts";
 import { iapOf, normFieldsOf, normalized, meFieldsOf, pricesOf, unitsOf, ownerCmdsOf, viewAccessOf, viewFor, rolesOf, roleCmdsOf, myRoleFieldsOf, roleGate } from "./auth.ts";
 import fs from "node:fs";
 import * as More from "./more.ts";
+import { qrPng, qrSvg } from "./qr.ts";
+import { createHmac } from "node:crypto";
 const viewAccess = viewAccessOf((rules as any).ui);
 
 const OWNER = (process.env.PREVIEW_OWNER ?? "rui@bikecoop.test").toLowerCase();
@@ -41,6 +43,8 @@ const outbox: any[] = [];
 const OUTBOX = process.env.PREVIEW_DATA ? process.env.PREVIEW_DATA + "/outbox.jsonl" : "";
 const mailOut = (m: { to: string; line: string; fields?: any }) => { const x = { ...m, at: new Date(clock()).toISOString() }; outbox.push(x); if (OUTBOX) try { fs.appendFileSync(OUTBOX, JSON.stringify(x) + "\n"); } catch {} console.log("mail", m.to, m.line); };
 const TOTP_SECRET = "preview-two-step";
+const TICKETS = More.ticketsOf(R.ui);
+const pmac = async (x: string) => createHmac("sha256", "preview-tickets").update(x).digest("hex");
 // Payments in the preview are test charges: priced the same way as the cloud server (never from the page),
 // then the command runs and the charge is kept in a ledger only the owner can read. No card, no money.
 const prices = pricesOf(R.ui), iap = iapOf(R.ui);
@@ -64,7 +68,7 @@ for (const [name, uri] of Object.entries<string>(R.assets ?? {})) { const m = /^
 const manifest = {
   shape, ui: R.ui ?? null, assets: Object.fromEntries([...assetFiles].map(([k, f]) => [k, `/assets/${k}?v=${f.bytes.length.toString(36)}${(f.bytes[f.bytes.length >> 1] ?? 0).toString(36)}${(f.bytes[f.bytes.length >> 2] ?? 0).toString(36)}`])), title: R.title ?? "App", signIn: R.ui?.signIn === true, ownerOnly: [...ownerCmds], roles: ROLES, roleOnly: Object.fromEntries([...roleCmds].map(([k, v]) => [k, [...v]])), prices: Object.fromEntries([...prices].map(([k, v]) => [k, { ...(v.from ? { column: v.from.column } : { amount: v.amount }), currency: v.currency, per: v.per, ...(v.every ? { every: v.every } : {}), ...(v.cart ? { cart: true } : {}) }])), testPay: true,
   iap: Object.fromEntries(iap),
-  invite: More.inviteOnly(R.ui), twoStep: R.ui?.signIn === true, codes: [...prices.values()].some((p) => !p.every),
+  invite: More.inviteOnly(R.ui), twoStep: R.ui?.signIn === true, tickets: More.ticketsOf(R.ui) ? { checkin: More.ticketsOf(R.ui)!.checkin } : null, codes: [...prices.values()].some((p) => !p.every),
   // Other accounts to sign in with: simulated here, so only when the tester asks (PREVIEW_SIGNIN_WITH=apple).
   signInWith: String(process.env.PREVIEW_SIGNIN_WITH ?? "").split(",").filter((x) => x === "apple" || x === "google"),
   brief: R.brief ?? "", rules: R.rules ?? [], proof: R.proof ?? [],
@@ -263,6 +267,34 @@ const server = http.createServer(async (req, res) => {
       if (raw && !mayEnter(raw.email)) return send(res, 200, { signedIn: false, error: "not_invited" });
       if (raw && !raw.twoStep && kv[`2fa:${raw.email}`]?.on) return send(res, 200, { signedIn: false, twoStep: "needed", name: raw.name });
       const me = who(req); return send(res, 200, me ? { signedIn: true, name: me.name, handle: me.handle, owner: me.email === OWNER, roles: heldBy(me.email), twoStep: !!kv[`2fa:${me.email}`]?.on, twoStepStaff: kv.settings?.twoStepStaff === true } : { signedIn: false }); }
+    // Tickets, check-in and calendars, as the cloud server serves them.
+    const base = `http://${req.headers.host}`;
+    const tk = p.match(/^\/t\/([A-Za-z0-9]{10})$/);
+    if (tk) return send(res, 302, {}, { location: `/?ticket=${More.cleanTicket(tk[1])}` });
+    if (TICKETS && (p === "/api/tickets" || p === "/api/checkins" || p === "/api/checkin" || p.startsWith("/api/ticket/") || p.startsWith("/api/calendar/"))) {
+      const rows = await readList(TICKETS.view, TICKETS.list), events = TICKETS.event ? await readList(TICKETS.event.view, TICKETS.event.list) : [];
+      const all = await Promise.all(rows.map(async (r: any) => ({ code: await More.ticketCode(pmac, TICKETS, r), ...More.ticketView(TICKETS, r, events) })));
+      const staff = (me: any) => !!me && (me.email === OWNER || TICKETS.checkin.some((r) => heldBy(me.email).includes(r)));
+      const withIn = (x: any) => ({ ...x, admitted: kv[`in:${x.code}`]?.at ?? null });
+      if (p === "/api/tickets") { const me = who(req); if (!me) return send(res, 401, { ok: false, error: "sign_in" });
+        const feed = (await pmac(`cal|${me.email}`)).slice(0, 32); kv[`cal:${feed}`] = { h: me.handle }; kvSave();
+        return send(res, 200, { ok: true, tickets: all.filter((x) => x.who === me.handle).map(withIn).sort((a, b) => (a.at ?? 0) - (b.at ?? 0)), calendar: `${base}/api/calendar/${feed}.ics` }); }
+      if (p === "/api/checkins") { const me = who(req); if (!staff(me)) return send(res, me ? 403 : 401, { ok: false, error: me ? "owner_only" : "sign_in" }); return send(res, 200, { ok: true, tickets: all.map(withIn) }); }
+      if (p === "/api/checkin" && req.method === "POST") { const me = who(req); if (!staff(me)) return send(res, me ? 403 : 401, { ok: false, error: me ? "owner_only" : "sign_in" });
+        const b: any = await bodyOf(req), code = More.cleanTicket(String(b.code ?? "").replace(/^.*\/t\//, "")), t = all.find((x) => x.code === code);
+        if (!t) return send(res, 404, { ok: false, error: "not_a_ticket" });
+        if (kv[`in:${code}`]) return send(res, 409, { ok: false, error: "already_in", at: kv[`in:${code}`].at, title: t.title, who: t.who, count: t.count });
+        kv[`in:${code}`] = { at: clock(), by: me!.handle }; kvSave(); return send(res, 200, { ok: true, title: t.title, who: t.who, count: t.count, at: clock() }); }
+      const tq = p.match(/^\/api\/ticket\/([A-Za-z0-9]{10})(\.png|\.svg|\.ics)?$/);
+      if (tq) { const code = More.cleanTicket(tq[1]), t = all.find((x) => x.code === code);
+        if (tq[2] === ".png") { res.writeHead(200, { "content-type": "image/png" }); return res.end(Buffer.from(await qrPng(`${base}/t/${code}`))); }
+        if (tq[2] === ".svg") { res.writeHead(200, { "content-type": "image/svg+xml" }); return res.end(qrSvg(`${base}/t/${code}`)); }
+        if (tq[2] === ".ics") { if (!t || t.at == null) return send(res, 404, { ok: false, error: "no_ticket" }); res.writeHead(200, { "content-type": "text/calendar; charset=utf-8" }); return res.end(More.ics(brandName, [{ uid: code, title: t.title || brandName, at: t.at, end: t.end!, url: `${base}/t/${code}` }])); }
+        return send(res, 200, t ? { ok: true, valid: true, code, title: t.title, at: t.at, who: t.who, count: t.count, admitted: kv[`in:${code}`]?.at ?? null } : { ok: true, valid: false }); }
+      const cal = p.match(/^\/api\/calendar\/([a-f0-9]{32})\.ics$/);
+      if (cal) { const f = kv[`cal:${cal[1]}`]; if (!f) return send(res, 404, { ok: false, error: "no_calendar" }); res.writeHead(200, { "content-type": "text/calendar; charset=utf-8" });
+        return res.end(More.ics(brandName, all.filter((x) => x.who === f.h && x.at != null).map((x) => ({ uid: x.code, title: x.title || brandName, at: x.at!, end: x.end!, url: `${base}/t/${x.code}` })))); }
+    }
     if (p === "/auth/nonce" && req.method === "POST") return send(res, 200, { ok: true, nonce: `${Math.floor(clock() / 1000) + 600}.${randomUUID().slice(0, 8)}.preview` });
     // Sign in with Apple, simulated: the preview cannot reach Apple, so a token "preview:<email>" stands for a checked one.
     if (p === "/auth/apple" && req.method === "POST") { const b: any = await bodyOf(req); const m = /^preview:([^@\s]+@[^@\s]+\.[^@\s]+)$/.exec(String(b.token ?? ""));

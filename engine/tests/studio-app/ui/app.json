@@ -1,31 +1,248 @@
 {
-  "brand": { "name": "Kiln Club", "tagline": "Wheel classes", "accent": "#b4532a", "theme": { "look": "soft" } },
+  "brand": {
+    "name": "Kiln Club",
+    "tagline": "Wheel classes",
+    "accent": "#b4532a",
+    "theme": {
+      "look": "soft"
+    }
+  },
   "signIn": true,
   "invite": true,
-  "schedule": [ { "command": "CloseStarted", "every": "15min", "now": "now", "rows": { "view": "Classes", "list": "items", "fill": { "classId": "classId" }, "due": { "column": "startsAt", "before": 0 } } } ],
+  "schedule": [
+    {
+      "command": "CloseStarted",
+      "every": "15min",
+      "now": "now",
+      "rows": {
+        "view": "Classes",
+        "list": "items",
+        "fill": {
+          "classId": "classId"
+        },
+        "due": {
+          "column": "startsAt",
+          "before": 0
+        }
+      }
+    }
+  ],
   "screens": [
-    { "id": "classes", "title": "Classes", "icon": "calendar", "sections": [
-      { "type": "list", "view": "Classes", "list": "items", "title": "Classes", "item": { "title": "{name}", "meta": ["{taken} of {seats} taken"] },
-        "actions": [
-          { "label": "Book (CA$20)", "command": "Book", "fill": { "classId": "classId" }, "fields": { "by": { "me": true }, "at": { "now": true } },
-            "price": { "amount": 2000, "currency": "cad" }, "email": "me",
-            "remind": { "view": "Classes", "list": "items", "match": { "classId": "classId" }, "at": "startsAt", "before": 86400000, "line": "Your class is tomorrow" } },
-          { "label": "Book with a credit", "command": "BookWithCredit", "fill": { "classId": "classId" }, "fields": { "by": { "me": true }, "at": { "now": true } } },
-          { "label": "Cancel", "command": "Cancel", "fill": { "classId": "classId" }, "fields": { "by": { "me": true }, "at": { "now": true } },
-            "cancels": "Book", "refund": true,
-            "then": { "command": "SeatFromWaitlist", "view": "Waitlist", "list": "items", "match": { "classId": "classId" }, "fill": { "classId": "classId", "who": "who" }, "tell": "who", "line": "A seat opened and it is yours" } },
-          { "label": "Join the waitlist", "command": "Wait", "fill": { "classId": "classId" }, "fields": { "who": { "me": true } } }
-        ] },
-      { "type": "list", "view": "Bookings", "list": "items", "title": "My bookings", "private": true, "mine": "by", "item": { "title": "{classId}" } },
-      { "type": "form", "title": "Add a class", "command": "AddClass", "owner": true, "submit": "Add",
-        "repeat": { "date": "startsAt", "id": "classId", "every": "week", "max": 12 },
-        "fields": { "classId": { "label": "Short name" }, "name": { "label": "Class" }, "startsAt": { "label": "Starts", "type": "datetime" }, "seats": { "label": "Seats" } } }
-    ] },
-    { "id": "member", "title": "Membership", "icon": "star", "sections": [
-      { "type": "form", "title": "Monthly membership", "command": "Join", "submit": "Join for CA$49 a month", "fields": { "by": { "me": true } },
-        "price": { "amount": 4900, "currency": "cad", "every": "month", "ends": "EndMembership", "renews": "AddCredits" } },
-      { "type": "list", "view": "Members", "list": "items", "title": "My membership", "private": true, "mine": "by", "item": { "title": "{credits} credits" } },
-      { "type": "list", "view": "Waitlist", "list": "items", "title": "Waiting", "owner": true, "item": { "title": "{who}", "meta": ["{classId}"] } }
-    ] }
-  ]
+    {
+      "id": "classes",
+      "title": "Classes",
+      "icon": "calendar",
+      "sections": [
+        {
+          "type": "list",
+          "view": "Classes",
+          "list": "items",
+          "title": "Classes",
+          "item": {
+            "title": "{name}",
+            "meta": [
+              "{taken} of {seats} taken"
+            ]
+          },
+          "actions": [
+            {
+              "label": "Book (CA$20)",
+              "command": "Book",
+              "fill": {
+                "classId": "classId"
+              },
+              "fields": {
+                "by": {
+                  "me": true
+                },
+                "at": {
+                  "now": true
+                }
+              },
+              "price": {
+                "amount": 2000,
+                "currency": "cad"
+              },
+              "email": "me",
+              "remind": {
+                "view": "Classes",
+                "list": "items",
+                "match": {
+                  "classId": "classId"
+                },
+                "at": "startsAt",
+                "before": 86400000,
+                "line": "Your class is tomorrow"
+              }
+            },
+            {
+              "label": "Book with a credit",
+              "command": "BookWithCredit",
+              "fill": {
+                "classId": "classId"
+              },
+              "fields": {
+                "by": {
+                  "me": true
+                },
+                "at": {
+                  "now": true
+                }
+              }
+            },
+            {
+              "label": "Cancel",
+              "command": "Cancel",
+              "fill": {
+                "classId": "classId"
+              },
+              "fields": {
+                "by": {
+                  "me": true
+                },
+                "at": {
+                  "now": true
+                }
+              },
+              "cancels": "Book",
+              "refund": true,
+              "then": {
+                "command": "SeatFromWaitlist",
+                "view": "Waitlist",
+                "list": "items",
+                "match": {
+                  "classId": "classId"
+                },
+                "fill": {
+                  "classId": "classId",
+                  "who": "who"
+                },
+                "tell": "who",
+                "line": "A seat opened and it is yours"
+              }
+            },
+            {
+              "label": "Join the waitlist",
+              "command": "Wait",
+              "fill": {
+                "classId": "classId"
+              },
+              "fields": {
+                "who": {
+                  "me": true
+                }
+              }
+            }
+          ]
+        },
+        {
+          "type": "list",
+          "view": "Bookings",
+          "list": "items",
+          "title": "My bookings",
+          "private": true,
+          "mine": "by",
+          "item": {
+            "title": "{classId}"
+          }
+        },
+        {
+          "type": "form",
+          "title": "Add a class",
+          "command": "AddClass",
+          "owner": true,
+          "submit": "Add",
+          "repeat": {
+            "date": "startsAt",
+            "id": "classId",
+            "every": "week",
+            "max": 12
+          },
+          "fields": {
+            "classId": {
+              "label": "Short name"
+            },
+            "name": {
+              "label": "Class"
+            },
+            "startsAt": {
+              "label": "Starts",
+              "type": "datetime"
+            },
+            "seats": {
+              "label": "Seats"
+            }
+          }
+        }
+      ]
+    },
+    {
+      "id": "member",
+      "title": "Membership",
+      "icon": "star",
+      "sections": [
+        {
+          "type": "form",
+          "title": "Monthly membership",
+          "command": "Join",
+          "submit": "Join for CA$49 a month",
+          "fields": {
+            "by": {
+              "me": true
+            }
+          },
+          "price": {
+            "amount": 4900,
+            "currency": "cad",
+            "every": "month",
+            "ends": "EndMembership",
+            "renews": "AddCredits"
+          }
+        },
+        {
+          "type": "list",
+          "view": "Members",
+          "list": "items",
+          "title": "My membership",
+          "private": true,
+          "mine": "by",
+          "item": {
+            "title": "{credits} credits"
+          }
+        },
+        {
+          "type": "list",
+          "view": "Waitlist",
+          "list": "items",
+          "title": "Waiting",
+          "owner": true,
+          "item": {
+            "title": "{who}",
+            "meta": [
+              "{classId}"
+            ]
+          }
+        }
+      ]
+    }
+  ],
+  "tickets": {
+    "view": "Bookings",
+    "list": "items",
+    "who": "by",
+    "key": [
+      "classId",
+      "by"
+    ],
+    "event": {
+      "view": "Classes",
+      "list": "items",
+      "match": {
+        "classId": "classId"
+      },
+      "title": "name",
+      "at": "startsAt",
+      "minutes": 120
+    }
+  }
 }
