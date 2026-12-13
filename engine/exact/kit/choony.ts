@@ -15,21 +15,27 @@ const T: Record<Lang, Record<string, string>> = {
     ownerOnly: 'Only the person who runs this app can do that.', signIn: 'Sign in first.', offline: 'Can’t reach the app. Check your connection, then try again.',
     failed: 'Something went wrong. Try again.', invalid: 'Please check what you entered.', tooMany: 'Too many tries. Wait a few minutes, then try again.',
     badEmail: 'Enter a valid email.', badName: 'Enter your name.', badCode: 'That code is not right, or it has expired.', mailFailed: 'The email could not be sent. Try again.',
-    fileWeb: 'Add files on the web version of this app.', testPaid: 'Test payment taken', pay: 'Pay', more: 'more', perDay: '/ day', photoHint: 'A photo, up to 10 MB.', tooBig: 'That file is over 10 MB.', jpegOnly: 'Choose a JPEG or PNG photo (HEIC photos are not accepted here).', uploadFailed: 'The file could not be uploaded. Try again.' },
+    fileWeb: 'Add files on the web version of this app.', testPaid: 'Test payment taken', pay: 'Pay', more: 'more', perDay: '/ day', photoHint: 'A photo, up to 10 MB.', tooBig: 'That file is over 10 MB.', jpegOnly: 'Choose a JPEG or PNG photo (HEIC photos are not accepted here).', uploadFailed: 'The file could not be uploaded. Try again.',
+    repeatWeeks: 'How many weeks', repeatDays: 'How many days', made: '{n} added.', code: 'Discount code (optional)', codeUnknown: 'That discount code is not valid.', codeExpired: 'That discount code has expired.', codeUsedUp: 'That discount code has been used up.', codeMember: 'Discount codes don’t apply to memberships.', freeWithCode: 'Free with your code: nothing to pay.',
+    notInvited: 'This app is by invitation. Ask the person who runs it to invite your email.', twoStep: 'Two-step sign-in is on: type the six-digit code from your authenticator app in the code box, then sign in again.', badTwoStep: 'That six-digit code is not right. Codes change every 30 seconds.', staffTwoStep: 'Turn on two-step sign-in (Manage on the web, then your account) to do this.', perMonth: '/ month', perYear: '/ year' },
   fr: { yes: 'Oui', no: 'Non', empty: 'Rien pour l’instant.', needSignIn: 'Connectez-vous pour voir ceci.', loading: 'Chargement…', as: 'En tant que', acting: 'En tant que',
     choose: 'Choisir…', noneYet: 'Rien à choisir pour l’instant', fill: 'Remplissez', payNote: 'Vous payez sur une page Stripe sécurisée. Si l’app ne peut pas le faire, vous êtes remboursé.',
     done: 'C’est fait.', refused: 'Impossible.', roleOnly: 'Votre rôle ne le permet pas. La personne qui gère cette app peut vous donner un rôle.',
     ownerOnly: 'Seule la personne qui gère cette app peut faire cela.', signIn: 'Connectez-vous d’abord.', offline: 'Impossible de joindre l’app. Vérifiez votre connexion, puis réessayez.',
     failed: 'Un problème est survenu. Réessayez.', invalid: 'Vérifiez ce que vous avez saisi.', tooMany: 'Trop d’essais. Attendez quelques minutes, puis réessayez.',
     badEmail: 'Entrez un courriel valide.', badName: 'Entrez votre nom.', badCode: 'Ce code n’est pas bon, ou il a expiré.', mailFailed: 'Le courriel n’a pas pu partir. Réessayez.',
-    fileWeb: 'Ajoutez les fichiers sur la version web de cette app.', testPaid: 'Paiement test reçu', pay: 'Payer', more: 'de plus', perDay: '/ jour', photoHint: 'Une photo, 10 Mo au plus.', tooBig: 'Ce fichier dépasse 10 Mo.', jpegOnly: 'Choisissez une photo JPEG ou PNG (les photos HEIC ne sont pas acceptées ici).', uploadFailed: 'Le fichier n’a pas pu être envoyé. Réessayez.' },
+    fileWeb: 'Ajoutez les fichiers sur la version web de cette app.', testPaid: 'Paiement test reçu', pay: 'Payer', more: 'de plus', perDay: '/ jour', photoHint: 'Une photo, 10 Mo au plus.', tooBig: 'Ce fichier dépasse 10 Mo.', jpegOnly: 'Choisissez une photo JPEG ou PNG (les photos HEIC ne sont pas acceptées ici).', uploadFailed: 'Le fichier n’a pas pu être envoyé. Réessayez.',
+    repeatWeeks: 'Combien de semaines', repeatDays: 'Combien de jours', made: '{n} ajoutés.', code: 'Code promo (facultatif)', codeUnknown: 'Ce code promo n’est pas valide.', codeExpired: 'Ce code promo a expiré.', codeUsedUp: 'Ce code promo a déjà été utilisé.', codeMember: 'Les codes promo ne s’appliquent pas aux abonnements.', freeWithCode: 'Gratuit avec votre code : rien à payer.',
+    notInvited: 'Cette app est sur invitation. Demandez à la personne qui la gère d’inviter votre courriel.', twoStep: 'La connexion en deux étapes est activée : tapez le code à six chiffres de votre application d’authentification dans la case du code, puis connectez-vous à nouveau.', badTwoStep: 'Ce code à six chiffres n’est pas bon. Les codes changent toutes les 30 secondes.', staffTwoStep: 'Activez la connexion en deux étapes (Gérer sur le web, puis votre compte) pour faire cela.', perMonth: '/ mois', perYear: '/ an' },
   es: { yes: 'Sí', no: 'No', empty: 'Nada por ahora.', needSignIn: 'Entra para ver esto.', loading: 'Cargando…', as: 'Como', acting: 'Actuando como',
     choose: 'Elegir…', noneYet: 'Nada que elegir todavía', fill: 'Rellena', payNote: 'Pagas en una página segura de Stripe. Si la app no puede hacerlo, se te devuelve el dinero.',
     done: 'Hecho.', refused: 'No se puede hacer.', roleOnly: 'Tu rol no lo permite. Quien lleva esta app puede darte un rol.',
     ownerOnly: 'Solo quien lleva esta app puede hacer eso.', signIn: 'Entra primero.', offline: 'No se puede conectar con la app. Revisa tu conexión y vuelve a intentarlo.',
     failed: 'Algo salió mal. Vuelve a intentarlo.', invalid: 'Revisa lo que escribiste.', tooMany: 'Demasiados intentos. Espera unos minutos y vuelve a intentarlo.',
     badEmail: 'Escribe un correo válido.', badName: 'Escribe tu nombre.', badCode: 'Ese código no es correcto, o caducó.', mailFailed: 'No se pudo enviar el correo. Vuelve a intentarlo.',
-    fileWeb: 'Añade archivos en la versión web de esta app.', testPaid: 'Pago de prueba recibido', pay: 'Pagar', more: 'más', perDay: '/ día', photoHint: 'Una foto, hasta 10 MB.', tooBig: 'Ese archivo pasa de 10 MB.', jpegOnly: 'Elige una foto JPEG o PNG (aquí no se aceptan fotos HEIC).', uploadFailed: 'No se pudo subir el archivo. Vuelve a intentarlo.' },
+    fileWeb: 'Añade archivos en la versión web de esta app.', testPaid: 'Pago de prueba recibido', pay: 'Pagar', more: 'más', perDay: '/ día', photoHint: 'Una foto, hasta 10 MB.', tooBig: 'Ese archivo pasa de 10 MB.', jpegOnly: 'Elige una foto JPEG o PNG (aquí no se aceptan fotos HEIC).', uploadFailed: 'No se pudo subir el archivo. Vuelve a intentarlo.',
+    repeatWeeks: 'Cuántas semanas', repeatDays: 'Cuántos días', made: '{n} añadidos.', code: 'Código de descuento (opcional)', codeUnknown: 'Ese código de descuento no es válido.', codeExpired: 'Ese código de descuento caducó.', codeUsedUp: 'Ese código de descuento ya se usó.', codeMember: 'Los códigos no se aplican a las membresías.', freeWithCode: 'Gratis con tu código: nada que pagar.',
+    notInvited: 'Esta app es por invitación. Pide a quien la gestiona que invite tu correo.', twoStep: 'El acceso en dos pasos está activado: escribe el código de seis dígitos de tu app de autenticación en la casilla del código y vuelve a entrar.', badTwoStep: 'Ese código de seis dígitos no es correcto. Los códigos cambian cada 30 segundos.', staffTwoStep: 'Activa el acceso en dos pasos (Gestionar en la web y luego tu cuenta) para hacer esto.', perMonth: '/ mes', perYear: '/ año' },
 };
 
 // A screen's tab route and path, exactly as engine/exact/translate.mjs writes them into app.contract.
@@ -105,7 +111,8 @@ export function makeAnswer(API: string, purchases?: Purchases) {
   function fieldsOf(key: string, sec: Any, prefill: Any, views: Map<string, Any>) {
     const c = cmdOf(sec.command); if (!c) return null;
     const spec = sec.fields || {}, hidden = new Set<string>(sec.hide || []);
-    for (const f of c.fields) if (spec[f.name]?.me || spec[f.name]?.myRole || f.name in prefill) hidden.add(f.name);
+    // "me", "myRole" and "now" (the time) are filled by the server: never typed.
+    for (const f of c.fields) if (spec[f.name]?.me || spec[f.name]?.myRole || spec[f.name]?.now || f.name in prefill) hidden.add(f.name);
     const allowed = roleList(sec.role), usable = (ME?.owner ? roleList(M.roles) : ME?.roles || []).filter((r: string) => !allowed.length || allowed.includes(r));
     const roleField = c.fields.find((f: Any) => spec[f.name]?.myRole);
     // The two date fields a per-day price counts between are dates, whatever they are called.
@@ -129,9 +136,13 @@ export function makeAnswer(API: string, purchases?: Purchases) {
       if (f.type === 'integer' || f.type === 'number') { fields.push({ ...base, kind: 'number' }); continue; }
       fields.push({ ...base, kind: /email/i.test(f.name) ? 'email' : 'text' });
     }
+    // A weekly (or daily) series from one owner's form; a discount code on anything paid once.
+    if (sec.repeat) fields.push({ key: `${key}/_repeat`, name: '_repeat', label: sec.repeat.every === 'day' ? t.repeatDays : t.repeatWeeks, hint: '', placeholder: '1', required: false, options: [], kind: 'number' });
+    const pr0 = priceOf(c.tag);
+    if (pr0 && !pr0.every && !pr0.cart && M.codes && !(M?.iap || {})[c.tag]) fields.push({ key: `${key}/_code`, name: '_code', label: t.code, hint: '', placeholder: '', required: false, options: [], kind: 'text' });
     const pr = priceOf(c.tag), mine = c.fields.some((f: Any) => spec[f.name]?.me);
     const unitCost = pr ? (pr.amount ? cash(pr.amount, String(pr.currency).toUpperCase()) : (pr.column && prefill.__row ? moneyLabel(sec, prefill.__row) : '')) : '';
-    const cost = unitCost && dayFields.length ? `${unitCost} ${t.perDay}` : unitCost;
+    const cost = unitCost && dayFields.length ? `${unitCost} ${t.perDay}` : unitCost && pr?.every ? `${unitCost} ${pr.every === 'year' ? t.perYear : t.perMonth}` : unitCost;
     const roleNote = roleField && usable.length === 1 ? ` · ${usable[0]}` : '';
     FORMS.set(key, { command: c.tag, fields: c.fields, spec, prefill, dayFields, done: sec.done || '', role: roleField && usable.length === 1 ? { name: roleField.name, value: usable[0] } : null });
     return {
@@ -249,6 +260,7 @@ export function makeAnswer(API: string, purchases?: Purchases) {
       const o = form.spec[f.name] || {};
       if (f.name in body) continue;
       if (o.me) { body[f.name] = 'me'; continue; }
+      if (o.now) continue;
       if (o.myRole) { body[f.name] = form.role?.value ?? val(f.name); continue; }
       const raw = val(f.name).trim();
       if (raw === '') { if (!f.optional) return { error: `${t.fill}: ${o.label || words(f.name)}` }; continue; }
@@ -258,9 +270,14 @@ export function makeAnswer(API: string, purchases?: Purchases) {
       else if (f.type === 'integer' || f.type === 'number') { const n = Number(raw); if (!Number.isFinite(n)) return { error: `${t.invalid} (${o.label || words(f.name)})` }; body[f.name] = f.type === 'integer' ? Math.round(n) : n; }
       else body[f.name] = raw;
     }
+    const rp = val('_repeat').trim(), code = val('_code').trim();
+    if (rp) { const n = Math.round(Number(rp)); if (!(n >= 1 && n <= 52)) return { error: `${t.invalid} (${t.repeatWeeks})` }; if (n > 1) body._repeat = n; }
+    if (code) body.code = code;
     return { body };
   }
   const explain = (b: Any) => b.refused ? (ruleFor(b.refused)?.always || ruleFor(b.refused)?.story || words(b.refused))
+    : b.error === 'code_unknown' ? t.codeUnknown : b.error === 'code_expired' ? t.codeExpired : b.error === 'code_used_up' ? t.codeUsedUp : b.error === 'code_not_for_membership' ? t.codeMember
+    : b.error === 'not_invited' ? t.notInvited : b.error === 'two_step_required' ? t.staffTwoStep
     : b.error === 'role_only' ? t.roleOnly : b.error === 'owner_only' ? t.ownerOnly : b.error === 'sign_in' ? t.signIn : b.error === 'too_many' ? t.tooMany : b.error === 'invalid' || b.error === 'please check this' ? t.invalid : t.failed;
 
   const UPLOAD_TYPES = ['image/jpeg', 'image/png', 'image/webp', 'image/gif', 'application/pdf'];
@@ -289,15 +306,28 @@ export function makeAnswer(API: string, purchases?: Purchases) {
     askCode: async ([email, name], store) => {
       try {
         const r = await post(store, '/auth/start', { email, name, client: 'native', lang });
-        return r.body.ok ? { ok: true, error: '', url: '', message: '' } : { ok: false, error: r.body.error === 'bad_email' ? t.badEmail : r.body.error === 'bad_name' ? t.badName : r.body.error === 'too_many' ? t.tooMany : t.mailFailed, url: '', message: '' };
+        return r.body.ok ? { ok: true, error: '', url: '', message: '' } : { ok: false, error: r.body.error === 'bad_email' ? t.badEmail : r.body.error === 'bad_name' ? t.badName : r.body.error === 'too_many' ? t.tooMany : r.body.error === 'not_invited' ? t.notInvited : t.mailFailed, url: '', message: '' };
       } catch (e) { return offline(e); }
     },
     // Step two: the code gives the session, kept in the secure store.
+    // With two-step sign-in on, the emailed code gives a session that still needs the authenticator's
+    // six-digit code: it waits in the store, and the same code box takes the six digits next.
     signIn: async ([email, name, code], store) => {
       try {
+        const typed = String(code || '').replace(/\s+/g, '');
+        if (store.get('pending') && /^\d{6}$/.test(typed)) {
+          store.set('session', store.get('pending'));
+          const v = await post(store, '/auth/2fa/verify', { code: typed });
+          if (!v.body.ok || typeof v.body.token !== 'string') { store.forget('session'); return { ok: false, error: v.body.error === 'too_many' ? t.tooMany : t.badTwoStep, url: '', message: '' }; }
+          store.forget('pending'); store.set('session', v.body.token);
+          return { ok: true, error: '', url: '', message: '' };
+        }
         const r = await post(store, '/auth/code', { email, name, code });
-        if (!r.body.ok || typeof r.body.token !== 'string') return { ok: false, error: r.body.error === 'too_many' ? t.tooMany : t.badCode, url: '', message: '' };
+        if (!r.body.ok || typeof r.body.token !== 'string') return { ok: false, error: r.body.error === 'too_many' ? t.tooMany : r.body.error === 'not_invited' ? t.notInvited : t.badCode, url: '', message: '' };
         store.set('session', r.body.token);
+        const me = await get(store, '/auth/me');
+        if (me.status === 200 && me.body.twoStep === 'needed') { store.forget('session'); store.set('pending', r.body.token); return { ok: false, error: t.twoStep, url: '', message: '' }; }
+        if (me.status === 200 && me.body.error === 'not_invited') { store.forget('session'); return { ok: false, error: t.notInvited, url: '', message: '' }; }
         return { ok: true, error: '', url: '', message: '' };
       } catch (e) { return offline(e); }
     },
@@ -331,7 +361,7 @@ export function makeAnswer(API: string, purchases?: Purchases) {
       }
       return { ok: true, error: '', url: base, message: '' };
     },
-    signOut: async (_args, store) => { store.forget('session'); ME = { signedIn: false }; return { ok: true, error: '', url: '', message: '' }; },
+    signOut: async (_args, store) => { store.forget('session'); store.forget('pending'); ME = { signedIn: false }; return { ok: true, error: '', url: '', message: '' }; },
     submit: async ([key, drafts], store) => {
       const form = FORMS.get(key); if (!form) return { ok: false, error: t.failed, url: '', message: '' };
       const b = bodyOf(form, drafts || [], key); if (b.error) return { ok: false, error: b.error, url: '', message: '' };
@@ -350,11 +380,12 @@ export function makeAnswer(API: string, purchases?: Purchases) {
         if (priceOf(form.command)) {
           const r = await post(store, `/api/pay/${form.command}`, body);
           if (r.body.url) return { ok: true, error: '', url: String(r.body.url), message: '' };
+          if (r.body.ok && r.body.free) return { ok: true, error: '', url: '', message: `${(form.done || t.done).replace(/([^.!?])$/, '$1.')} ${t.freeWithCode}` };
           if (r.body.ok && r.body.paid) return { ok: true, error: '', url: '', message: `${(form.done || t.done).replace(/([^.!?])$/, '$1.')} ${t.testPaid}: ${cash(r.body.paid.amount, String(r.body.paid.currency).toUpperCase())}.` };
           return { ok: false, error: explain(r.body), url: '', message: '' };
         }
         const r = await post(store, `/api/cmd/${form.command}`, body);
-        return r.body.ok ? { ok: true, error: '', url: '', message: form.done || t.done } : { ok: false, error: explain(r.body), url: '', message: '' };
+        return r.body.ok ? { ok: true, error: '', url: '', message: r.body.made ? t.made.replace('{n}', String(r.body.made)) : form.done || t.done } : { ok: false, error: explain(r.body), url: '', message: '' };
       } catch (e) { return offline(e); }
     },
   };
