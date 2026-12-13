@@ -152,7 +152,7 @@ function iconFrom(out, app) {
   return r.status === 0 && fs.existsSync(png);
 }
 
-function readme({ name, api, bundleId, missing, icon }) {
+function readme({ name, api, bundleId, missing, icon, commit }) {
   return `# ${name}: the native app
 
 Built by Choony from the app at ${api}. The screens, rules, sign-in and payments all come from that
@@ -162,6 +162,16 @@ platform's own controls.
 
 Exact is a preview from Expo (pre-1.0, built from a checkout of github.com/expo/exact). This app is
 not an Expo SDK or React Native project; Expo Build only compiles and signs it.
+
+## Set up once
+
+You need Bun and a checkout of Exact${commit ? ` at the commit this app was made with, \`${commit.slice(0, 12)}\`` : ""}:
+
+    git clone https://github.com/expo/exact.git ~/exact${commit ? ` && git -C ~/exact checkout ${commit}` : ""}
+    cd ~/exact && bun install --frozen-lockfile && bun scripts/exact.mjs setup
+    cd <this folder> && EXACT=~/exact bun exact.mjs --help && bun install
+
+iPhone and Mac builds need Xcode 27 or later.
 
 ## Run it
 
@@ -250,7 +260,8 @@ export function translate({ appDir, api, out, exact = process.env.EXACT || path.
       if (to.endsWith(".sh")) fs.chmodSync(to, 0o755);
     }
   }
-  fs.writeFileSync(path.join(out, "README.md"), readme({ name, api, bundleId, missing, icon }));
+  const commit = hasCheckout ? spawnSync("git", ["-C", exact, "rev-parse", "HEAD"], { encoding: "utf8" }).stdout.trim() : fs.readFileSync(path.join(SCAFFOLD, "COMMIT"), "utf8").trim();
+  fs.writeFileSync(path.join(out, "README.md"), readme({ name, api, bundleId, missing, icon, commit }));
   return { out, name, slug, bundleId, screens: app.ui.screens.length, icon, expoMissing: missing };
 }
 
