@@ -60,7 +60,7 @@ try {
     const t = await G.types(dir);
     if (!t.ok) throw new Error("the packed app does not type-check: " + t.detail.slice(0, 400));
     restoreState(dir, job.state);
-    const r = await G.run(dir, join(dir, "node_modules/.bin/alchemy"), ["deploy", "--stage", job.stage, "--yes", "--no-input"], { env: alchemyEnv(job.broker), user: {}, timeoutMs: 300_000 });
+    const r = await G.run(dir, join(dir, "node_modules/.bin/alchemy"), ["deploy", "--stage", job.stage, "--yes", "--no-input"], { env: alchemyEnv(job.broker), user: {}, timeoutMs: 720_000 }); // a list rebuilt from history (a view whose version went up) can take minutes
     const url = (r.out.match(/url:\s*'([^']+)'/) ?? [])[1];
     const log = r.out.split("\n").filter((l) => /INFO: \[|Done|ERROR|refused/.test(l)).slice(-30).map((l) => l.replace(/^\[[\d:.]+\] /, "").slice(0, 300));
     out({ results: results.map(({ spec, ...x }) => x), shipped: r.code === 0 && !!url, url, log, state: saveState(dir), error: r.code === 0 ? undefined : log.filter((l) => /ERROR|refused/.test(l)).slice(-4).join(" | ") });
