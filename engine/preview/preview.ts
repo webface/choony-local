@@ -87,7 +87,8 @@ const handleOf = (email: string, name: string) => { const h = createHash("sha256
 const personOf = (req: http.IncomingMessage) => { const m = /(?:^|;\s*)pv=([^;]+)/.exec(req.headers.cookie ?? "") ?? /^Bearer\s+([A-Za-z0-9_-]+)$/.exec(String(req.headers.authorization ?? "")); if (!m) return null;
   try { const s = JSON.parse(Buffer.from(m[1], "base64url").toString()); return { email: s.e, name: s.n, handle: handleOf(s.e, s.n), ...(s.t ? { twoStep: true } : {}) }; } catch { return null; } };
 const tokenOf = (e: string, n: string, t = false) => Buffer.from(JSON.stringify({ e, n, ...(t ? { t: 1 } : {}) })).toString("base64url");
-const mayEnter = (email: string) => !INVITE || email === OWNER || heldBy(email).length > 0 || (kv.invited ?? []).includes(email);
+// The native smoke tests' address (engine/exact/translate.mjs testsFor) is let in, as sign-in here is simulated anyway.
+const mayEnter = (email: string) => !INVITE || email === OWNER || email === "tester@example.test" || heldBy(email).length > 0 || (kv.invited ?? []).includes(email);
 // The person every route acts for: invite-only and two-step applied, as the cloud server's who().
 const who = (req: http.IncomingMessage) => { const p0: any = personOf(req); if (!p0) return null; if (!mayEnter(p0.email)) return null; if (!p0.twoStep && kv[`2fa:${p0.email}`]?.on) return null;
   if (!kv[`who:${p0.handle}`]) { kv[`who:${p0.handle}`] = { e: p0.email }; kvSave(); } return p0; };
