@@ -219,13 +219,11 @@ async function startPreview(p) {
   for (const old of fs.readdirSync(root)) fs.rmSync(path.join(root, old), { recursive: true, force: true });
   fs.mkdirSync(app, { recursive: true });
   for (const d of ["src", "server", "ui"]) fs.cpSync(path.join(p.dir, d), path.join(app, d), { recursive: true });
+  // server/ is ours, never the model's: always today's whole folder, so a fix reaches old builds and
+  // today's preview.ts finds every file it imports (an app built before more.ts existed crashed on start).
+  // assets.ts is made again by pack.mjs below.
+  fs.cpSync(path.join(ROOT, "engine/template/server"), path.join(app, "server"), { recursive: true, filter: (f) => path.basename(f) !== "assets.ts" });
   fs.copyFileSync(path.join(ROOT, "engine/preview/preview.ts"), path.join(app, "server/preview.ts"));
-  // The page is ours, not the model's: always serve the current one.
-  fs.copyFileSync(path.join(ROOT, "engine/template/server/page.html"), path.join(app, "server/page.html"));
-  // Fixed files (never written by the model): always today's rules, so a server fix reaches old builds.
-  fs.copyFileSync(path.join(ROOT, "engine/template/server/auth.ts"), path.join(app, "server/auth.ts"));
-  fs.cpSync(path.join(ROOT, "engine/template/server/fonts"), path.join(app, "server/fonts"), { recursive: true });
-  fs.copyFileSync(path.join(ROOT, "engine/template/server/pack.mjs"), path.join(app, "server/pack.mjs"));
   const rules = { title: p.ui?.brand?.name ?? "App", brief: p.brief, rules: p.decisions.map((d) => ({ id: d.id, branch: d.branch, story: d.story, always: d.always, refusal: d.refusal })), ui: p.ui, assets: p.assets ?? {},
     proof: (p.report?.rules ?? []).map((r) => ({ name: r.name, kind: r.kind, standing: r.standing, seen: r.seen, depth: r.depth })) };
   fs.writeFileSync(path.join(app, "server/rules.json"), JSON.stringify(rules));
@@ -237,8 +235,15 @@ async function startPreview(p) {
   execFileSync("docker", ["run", "-d", "--name", name, "-p", `127.0.0.1:${port}:8899`, "-e", "PORT=8899", "-e", "PREVIEW_DATA=/data", "-v", `${keep}:/data`, "-e", `PREVIEW_OWNER=${ownerEmail()}`,
     "--user", "65534", "--read-only", "--cap-drop", "ALL", "--security-opt", "no-new-privileges", "--memory", "512m", "--pids-limit", "128",
     "-v", `${app}/src:/app/template/src:ro`, "-v", `${app}/server:/app/template/server:ro`, "-v", `${app}/ui:/app/template/ui:ro`, "-w", "/app/template", IMAGE, "node", "server/preview.ts"]);
-  for (let i = 0; i < 40; i++) { await new Promise((r) => setTimeout(r, 500)); try { if ((await fetch(`http://127.0.0.1:${port}/manifest.json`)).ok) break; } catch {} }
+  let up = false;
+  for (let i = 0; i < 40 && !up; i++) { await new Promise((r) => setTimeout(r, 500)); try { up = (await fetch(`http://127.0.0.1:${port}/manifest.json`)).ok; } catch {} if (!up && !isUp(p.id)) break; }
   p.preview = { port, url: `http://127.0.0.1:${port}` }; save(p);
+  if (!up) {
+    let log = ""; try { log = execFileSync("docker", ["logs", "--tail", "40", name], { encoding: "utf8", stdio: ["ignore", "pipe", "pipe"] }); } catch (e) { log = String(e.stderr ?? ""); }
+    stopPreview(p);
+    const why = log.split("\n").find((l) => /Error|Cannot|not found/i.test(l))?.trim();
+    throw new Error("the app did not start" + (why ? ": " + why.slice(0, 200) : ""));
+  }
   emit(p, { type: "preview", url: p.preview.url });
 }
 
@@ -406,7 +411,7 @@ http.createServer(async (req, res) => {
     if (parts[0] === "api" && parts[1] === "p" && parts[2]) {
       const p = load(parts[2]); if (!p) return send(res, 404, { error: "no such project" });
       const act = parts[3];
-      if (!act) return send(res, 200, { ...p, files: undefined, events: undefined, assetsPrev: Object.fromEntries(Object.entries(p.assetsPrev ?? {}).map(([k, v]) => [k, !!v])), versions: (p.versions ?? []).map((v) => ({ at: v.at, label: v.label })), replay: (() => { try { return JSON.parse(fs.readFileSync(path.join(DATA, "keep", p.id, "replay.json"), "utf8")); } catch { return null; } })(), busy: busy.has(p.id), deploy: { needs: D.needsOf(p), blockers: D.blockers(p, S.load()), stage: D.appSecrets(p.id).stage ?? null } });
+      if (!act) return send(res, 200, { ...p, files: undefined, events: undefined, assetsPrev: Object.fromEntries(Object.entries(p.assetsPrev ?? {}).map(([k, v]) => [k, !!v])), versions: (p.versions ?? []).map((v) => ({ at: v.at, label: v.label })), replay: (() => { try { return JSON.parse(fs.readFileSync(path.join(DATA, "keep", p.id, "replay.json"), "utf8")); } catch { return null; } })(), busy: busy.has(p.id), running: !!p.preview && isUp(p.id), deploy: { needs: D.needsOf(p), blockers: D.blockers(p, S.load()), stage: D.appSecrets(p.id).stage ?? null } });
       if (act === "events") {
         res.writeHead(200, { "content-type": "text/event-stream", "cache-control": "no-cache", connection: "keep-alive" });
         for (const ev of p.events ?? []) res.write(`data: ${JSON.stringify(ev)}\n\n`);

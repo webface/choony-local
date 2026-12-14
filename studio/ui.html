@@ -450,7 +450,16 @@ function result(){const r=$("#result");if(!r)return;const s=P.stats||{};
  <p class="note">"Checked" means the rule held in every sequence of up to 3 requests on up to 2 records of each kind, plus random longer sequences. It covers the app's rules, not its screens.</p>
  ${P.status==="stopped"?`<div class="row"><button class="btn main" id="again">Try the build again</button></div>`:""}`;
  $("#again")&&($("#again").onclick=()=>api(`/api/p/${P.id}/build`,{}));
- const lb=$("#livebox");cloudBox();deployBox();nativeBox();changeBox();brandBox();ovCards();if(lb&&!P.preview&&P.status==="green")lb.innerHTML=`<h2>The app</h2><div class="card"><p class="empty" style="margin:0 0 12px">Not running right now. Opening it starts it again, with its data.</p><a class="btn main" href="/open/${P.id}" target="_blank">Open the app ↗</a></div>`;if(lb&&P.preview)lb.innerHTML=`<h2>The app <span class="note" style="text-transform:none;letter-spacing:0;font-weight:400">· sign in with any name; the owner is ${esc(H?.owner||"owner@local.test")}</span></h2><div class="live"><a class="btn main" href="/open/${P.id}" target="_blank">Open full size ↗</a><button class="btn" id="stopApp">Stop it</button><span class="note">${esc(P.preview.url)} · stops by itself when nobody has used it for a while</span></div><iframe class="phone" src="/open/${P.id}"></iframe>`;$("#stopApp").onclick=async()=>{await api(`/api/p/${P.id}/stop`,{});toast("Stopped. Opening it again starts it, with its data.","ok");runningChip()}}
+ cloudBox();deployBox();nativeBox();changeBox();brandBox();ovCards();liveBox()}
+// The app on this computer: running (the app, Open, Stop) or stopped (Start). P.running comes from Docker, not from the saved address.
+let startingId=null;
+function liveBox(){const lb=$("#livebox");if(!lb)return;const starting=startingId===P.id&&!P.running;if(P.status!=="green"){lb.innerHTML="";return}
+ const owner=`<span class="note" style="text-transform:none;letter-spacing:0;font-weight:400">· sign in with any name; the owner is ${esc(H?.owner||"owner@local.test")}</span>`;
+ if(P.running&&lb.dataset.on===P.id&&lb.querySelector("iframe"))return;lb.dataset.on=P.running?P.id:"";
+ if(P.running){lb.innerHTML=`<h2>The app ${owner}</h2><div class="live"><span class="chip ok">● Running</span><a class="btn main" href="/open/${P.id}" target="_blank">Open full size ↗</a><button class="btn" id="stopApp">Stop it</button><span class="note">stops by itself when nobody has used it for a while</span></div><iframe class="phone" src="/open/${P.id}"></iframe>`;
+  $("#stopApp").onclick=async()=>{const b=$("#stopApp");b.disabled=true;b.textContent="Stopping…";try{await api(`/api/p/${P.id}/stop`,{});P.running=false;liveBox();toast("Stopped. Start it again any time, with its data.","ok")}catch(e){toast(e.message);b.disabled=false;b.textContent="Stop it"}runningChip()};return}
+ lb.innerHTML=`<h2>The app ${owner}</h2><div class="card"><div class="live" style="margin:0"><span class="chip">${starting?"◌ Starting…":"○ Stopped"}</span><button class="btn main" id="startApp" ${starting?"disabled":""}>${starting?"Starting…":"Start it"}</button><span class="note">${starting?"Takes a few seconds.":"Its data is kept while it is stopped."}</span></div></div>`;
+ $("#startApp").onclick=async()=>{startingId=P.id;liveBox();try{await api(`/api/p/${P.id}/preview`,{})}catch(e){toast(e.message);startingId=null;liveBox()}}}
 // Look and brand: name, colours, look, and the two pictures (upload, make from a prompt, refine the prompt, remove, put back).
 function brandBox(){const b=$("#brandbox");if(!b||P.status!=="green"){b&&(b.innerHTML="");return}const br=P.ui?.brand||{},A=P.assets||{},prev=P.assetsPrev||{};
  const LOOKS=["editorial","bold","night","soft","ledger","market","civic","gallery"];
@@ -653,10 +662,10 @@ function deployBox(){const b=$("#deploybox");if(!b||P.status!=="green")return;co
 
 async function onEv(e){
  if(e.type==="status"){const was=P.status,kind=s=>["interview","ready"].includes(s)?"q":s==="green"?"tabs":"build";P=await api("/api/p/"+P.id);if(kind(was)!==kind(P.status)||!$("#stage")){render()}else if(["interview","ready"].includes(P.status)){rail();qbox()}else{rail();result()}plist();$("#think").textContent=""}
- if(e.type==="thinking")$("#think").textContent=e.what?(/^(deploying|setting|registering|waiting|taking|starting)/.test(e.what)?e.what[0].toUpperCase()+e.what.slice(1):"The model is "+e.what)+"…":"";
+ if(e.type==="thinking"&&!(P.status==="green"&&!P.busy&&e.what&&!/^(deploying|setting|registering|waiting|taking|starting)/.test(e.what)))$("#think").textContent=e.what?(/^(deploying|setting|registering|waiting|taking|starting)/.test(e.what)?e.what[0].toUpperCase()+e.what.slice(1):"The model is "+e.what)+"…":"";
  if(e.type==="writing"&&P.status!=="green"){const th=$("#think");if(th)th.textContent=e.replies?`The model is writing · ${e.tokens.toLocaleString()} tokens so far${e.tps?` · ${e.tps} tok/s on ${esc(e.engine||"the engine")}`:""}${e.jobs>1?` · shared by ${e.jobs} jobs`:""}`:"Qwen4 is reading the reply and running the checks…"}
  if(e.type==="rule"){P=await api("/api/p/"+P.id);rail()}
- if(e.type==="error"){$("#err").textContent=e.msg}
+ if(e.type==="error"){$("#err").textContent=e.msg;if(/did not start|^preview:/.test(e.msg)){startingId=null;liveBox()}}
  if(e.type==="build-start"){t0=e.t;gates={};{const er=$("#err");if(er)er.textContent=""}if(logEl&&logEl.children.length){const old=document.createElement("details");old.className="dim";const sm=document.createElement("summary");sm.textContent=`Earlier attempt (${logEl.children.length} lines)`;old.appendChild(sm);while(logEl.firstChild&&logEl.firstChild!==old)old.appendChild(logEl.firstChild);logEl.appendChild(old)}for(const g of ["pure","types","stories","ui","proof"])paintGate(g,{});clearInterval(timer);timer=setInterval(()=>{const c=$("#clock");if(c&&t0&&P.status==="building"){const s=Math.floor((Date.now()-t0)/1000);c.textContent=`${Math.floor(s/60)}:${String(s%60).padStart(2,"0")}`}},500);line(e.followUp?"▶ rebuilding with the new answer, earlier rules locked":"▶ build started in a fresh workspace","dim")}
  if(e.type==="turn")line(`— turn ${e.turn}`,"dim");
  if(e.type==="tool")line(`  ${esc(e.name)} ${esc(e.path||"")}`);
@@ -665,7 +674,7 @@ async function onEv(e){
  if(e.type==="gate"){gates[e.name]={state:e.ok?"ok":"bad",text:e.summary?.slice(0,40)};paintGate(e.name,gates[e.name]);
   line(`<span class="${e.ok?"g-ok":"g-bad"}">${e.ok?"PASS":"FAIL"} ${esc(e.name)}</span> ${esc(e.summary)} <span class="dim">(${(e.ms/1000).toFixed(1)}s)</span>${!e.ok&&e.detail?`<details><summary>what failed</summary><pre style="white-space:pre-wrap">${esc(e.detail.slice(0,1500))}</pre></details>`:""}`)}
  if(e.type==="build-end"){line(`■ ${e.status} after ${e.turns} turns, ${Math.round(e.ms/1000)} s`,e.status==="green"?"g-ok":"g-bad");clearInterval(timer)}
- if(e.type==="preview"){P=await api("/api/p/"+P.id);result()}
+ if(e.type==="preview"){P=await api("/api/p/"+P.id);if(P.running)startingId=null;result();runningChip()}
  if(e.type==="build-end"||e.type==="error"){P=await api("/api/p/"+P.id);changeBox()}
  if(e.type==="cloud"){P=await api("/api/p/"+P.id);cloudBox()}
  if(e.type==="deployed"){P=await api("/api/p/"+P.id);deployBox();nativeBox()}
