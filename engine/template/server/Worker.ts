@@ -564,7 +564,7 @@ export default class AppWorker extends Cloudflare.Worker<AppWorker>()(
             const two: any = raw ? yield* twoStepOf(raw.email) : null;
             if (raw && two && !raw.twoStep) return json({ signedIn: false, twoStep: "needed", name: raw.name });
             const p = yield* who(request);
-            return json(p ? { signedIn: true, name: p.name, handle: p.handle, owner: isOwner(p), roles: yield* heldBy(p.email), twoStep: !!two, twoStepStaff: (yield* settingsOf()).twoStepStaff === true } : { signedIn: false });
+            return json(p ? { signedIn: true, name: p.name, handle: p.handle, email: p.email, owner: isOwner(p), roles: yield* heldBy(p.email), twoStep: !!two, twoStepStaff: (yield* settingsOf()).twoStepStaff === true } : { signedIn: false });
           }
           // Which other accounts a person may sign in with, and the one-time value a sign-in carries.
           if (url.pathname === "/auth/nonce" && request.method === "POST") return json({ ok: true, nonce: yield* Effect.promise(() => More.makeNonce(auth.mac)) });
@@ -850,12 +850,16 @@ export default class AppWorker extends Cloudflare.Worker<AppWorker>()(
           return json({ ok: true, phone });
         }
         if (url.pathname === "/api/push" && store && signIn) {
-          if (request.method === "GET") { const jwk = yield* vapidKey(); return json({ ok: true, publicKey: jwk ? More.vapidPublic(jwk) : "" }); }
+          if (request.method === "GET") {
+            const jwk = yield* vapidKey(), me = yield* who(request), cur: any = me ? (yield* kvGet(`push:${me.email.toLowerCase()}`)) ?? {} : null;
+            // A signed-in person sees which of their own devices get notifications (so a device can say on or off).
+            return json({ ok: true, publicKey: jwk ? More.vapidPublic(jwk) : "", ...(cur ? { mine: { web: (cur.web ?? []).map((s: any) => s.endpoint), apns: (cur.apns ?? []).map((a: any) => a.t), fcm: (cur.fcm ?? []).map((a: any) => a.t) } } : {}) });
+          }
           const person = yield* who(request);
           if (!person) return json({ ok: false, error: "sign_in" }, 401);
           const b: any = yield* Effect.orElseSucceed(request.json, () => ({}));
           const k = `push:${person.email.toLowerCase()}`, cur: any = (yield* kvGet(k)) ?? { web: [], expo: [] };
-          if (b?.off === true) { yield* kvPut(k, { web: (cur.web ?? []).filter((s: any) => s.endpoint !== b?.endpoint), expo: (cur.expo ?? []).filter((x: string) => x !== b?.expo), apns: (cur.apns ?? []).filter((a: any) => a.t !== String(b?.apns?.token ?? "").toLowerCase()) }, 400 * 86400); return json({ ok: true }); }
+          if (b?.off === true) { yield* kvPut(k, { web: (cur.web ?? []).filter((s: any) => s.endpoint !== b?.endpoint), expo: (cur.expo ?? []).filter((x: string) => x !== b?.expo), apns: (cur.apns ?? []).filter((a: any) => a.t !== String(b?.apns?.token ?? "").toLowerCase()), fcm: (cur.fcm ?? []).filter((a: any) => a.t !== String(b?.android?.token ?? "")) }, 400 * 86400); return json({ ok: true }); }
           const apns = b?.apns ? More.cleanApns(b.apns, iapBundles) : null, fcm = b?.android ? More.cleanFcm(b.android, iapBundles) : null;
           const sub = b?.web ? More.cleanSubscription(b.web) : null;
           if (sub) cur.web = [...(cur.web ?? []).filter((s: any) => s.endpoint !== sub.endpoint), sub].slice(-5);

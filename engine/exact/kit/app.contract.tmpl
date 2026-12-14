@@ -15,6 +15,8 @@ shape Me
   name: string
   owner: bool
   roles: string[]
+  pushOn: bool
+  email: string
 
 shape Chip
   text: string
@@ -186,7 +188,8 @@ component App
 #SIW   resource identities = getIdentityCapabilities() as shape IdentityCapabilities
 #PUSH   // Notifications on this phone: the system asks, then the app's server keeps this phone's push token.
 #PUSH   mutation pushOn as shape PushSubscription then afterPushOn
-#PUSH   mutation pushSaved as shape Reply then afterPushSaved
+#PUSH   mutation pushSaved as shape Reply refreshes app then afterPushSaved
+#PUSH   mutation pushOff as shape Reply refreshes app
 #IAP   mutation bought as shape PurchaseDetails then afterBuy
 #IAP   resource queue = unfinishedPurchases() as shape PurchaseDetails[] else empty()
 #IAP   mutation delivered as shape Reply refreshes app, queue then afterDeliver
@@ -287,6 +290,14 @@ component App
 #PUSH         send pushSaved = registerPush(s)
 #PUSH       case none
 #PUSH         formError = t("pushFailed")
+#PUSH   action pushSwitch(on: bool)
+#PUSH     if on
+#PUSH       if not pending(pushOn)
+#PUSH         send pushOn = subscribePush()
+#PUSH     else
+#PUSH       send pushOff = unregisterPush()
+#PUSH   action disablePush
+#PUSH     send pushOff = unregisterPush()
 #PUSH   action afterPushSaved
 #PUSH     match pushSaved
 #PUSH       case some(r)
@@ -409,10 +420,9 @@ component App
                     text t("sendCode")
                   text t("emailNote") font="-exact-footnote" color="-exact-secondary-label"
 #SIW                   if app.signInWith.includes("apple") and identities.providers.apple.active
-#SIW                     exact-sign-in-button provider="apple" press=appleSignIn testId="apple-sign-in" width="100%" height=44 flex-shrink=0
+#SIW                     exact-sign-in-button provider="apple" press=appleSignIn cornerRadius=8 testId="apple-sign-in" width="100%" height=48 flex-shrink=0
 #SIW                   if app.signInWith.includes("google")
-#SIW                     button press=googleSignIn buttonStyle="bordered" disabled=pending(signedIn) testId="google-sign-in"
-#SIW                       text t("withGoogle")
+#SIW                     exact-sign-in-button provider="google" press=googleSignIn testId="google-sign-in" width="100%" height=48 flex-shrink=0
                 if signInError != ""
                   text signInError color="-exact-system-red" testId="signin-error"
       else
@@ -442,7 +452,7 @@ component App
                   column navigationKey=`${e.id}` navigationScroll=`content-${e.id}` position="absolute" inset=0
                     display="flex" flex-direction="column"
                     header display="flex" align-items="center" gap=8 padding="8px 16px"
-                      text titleOf(app, tb.name) role="heading" aria-level=1 flex=1
+                      text (tb.name == "r___account" ? t("account") : titleOf(app, tb.name)) role="heading" aria-level=1 flex=1
                     if loadError != "" and app.screens.length == 0
                       EmptyState(symbol="symbol:alert", title=t("cantLoadTitle"), message=loadError)
                         button press=pull testId="retry"
@@ -450,6 +460,40 @@ component App
                     else if app.screens.length == 0
                       column flex=1 justify-content="center" align-items="center"
                         progress aria-label=t("loading") testId="loading"
+                    else if tb.name == "r___account"
+                      // The person's own page, laid out like the phone's settings.
+                      list id=`content-${e.id}` appearance="auto" listStyle="inset-grouped" flex=1 min-height=0
+                        if notice != ""
+                          section
+                            row
+                              image "symbol:checkmark" color="-exact-system-green" aria-hidden=true
+                              text notice flex=1 min-width=0 testId="account-notice"
+                        if formError != ""
+                          section
+                            row
+                              image "symbol:alert" color="-exact-system-red" aria-hidden=true
+                              text formError color="-exact-system-red" flex=1 min-width=0
+                        section
+                          row gap=12 padding-top=8 padding-bottom=8
+                            column width=44 height=44 border-radius=22 background-color="-exact-grouped-background" align-items="center" justify-content="center" flex-shrink=0
+                              image "symbol:person" color="-exact-secondary-label" aria-hidden=true
+                            column flex=1 min-width=0 gap=2
+                              text app.me.name font="-exact-headline" testId="account-name"
+                              if app.me.email != ""
+                                text app.me.email font="-exact-subheadline" color="-exact-secondary-label" testId="account-email"
+#PUSH                         section
+#PUSH                           row
+#PUSH                             text t("notifications") flex=1 min-width=0
+#PUSH                             input type="checkbox" switch checked=app.me.pushOn disabled=(pending(pushOn) or pending(pushSaved) or pending(pushOff)) change=pushSwitch aria-label=t("notifications") testId="push-switch"
+#PUSH                           footer
+#PUSH                             text t("pushNote")
+                        if app.me.owner
+                          section
+                            button press=manage testId="manage"
+                              text t("manage")
+                        section
+                          button press=askSignOut destructive=true testId="signout"
+                            text t("signOut")
                     else if not tabShown(app, tb.name)
                       // Every tab stays (a panel needs its tab); a screen that is not for this person says why.
                       EmptyState(symbol="symbol:lock", title=t("notForYouTitle"), message=t("notForYou"))
@@ -515,21 +559,6 @@ component App
                                     text sec.empty color="-exact-secondary-label" testId=`empty-${sec.key}`
                                 for r in sec.rows key=r.key
 #ROW 34
-                        // Who is signed in, signing out, and the owner's back office: at the foot of the first screen.
-                        if tb.name == firstRoute(app) and (app.me.signedIn or app.me.owner)
-                          section
-                            header
-                              text t("account")
-                            row
-                              text t("signedInAs", name=app.me.name) flex=1 min-width=0 testId="account-name"
-                            if app.me.owner
-                              button press=manage testId="manage"
-                                text t("manage")
-#PUSH                             if app.me.signedIn
-#PUSH                               button press=enablePush testId="push-on"
-#PUSH                                 text t("pushTurnOn")
-                            button press=askSignOut destructive=true testId="signout"
-                              text t("signOut")
         row role="tablist" testId="tabs"
 __TABS__
       dialog id="signout" role="alertdialog" aria-label=t("signOutQ")

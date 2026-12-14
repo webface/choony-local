@@ -45,5 +45,9 @@
   "pushTurnOn": "Activer les notifications",
   "pushOn": "Les notifications sont activées sur ce téléphone.",
   "pushFailed": "Impossible d’activer les notifications sur ce téléphone.",
-  "purpose.notifications": "Rappels et nouvelles sur vos réservations."
+  "purpose.notifications": "Rappels et nouvelles sur vos réservations.",
+  "pushIsOn": "Les notifications sont activées sur ce téléphone.",
+  "pushTurnOff": "Désactiver les notifications",
+  "notifications": "Notifications",
+  "pushNote": "Rappels et messages de cette app sur ce téléphone."
 }

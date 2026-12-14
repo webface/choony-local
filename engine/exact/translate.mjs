@@ -25,7 +25,7 @@ const q = (s) => JSON.stringify(String(s));
 // What other people see for a signed-in person: as server/auth.ts handleOf (name plus four digits).
 export const handleOf = (email, name) => { const h = createHash("sha256").update(email).digest(); return `${name} (${String(((h[0] << 8) | h[1]) % 10000).padStart(4, "0")})`; };
 
-const ICONS = { calendar: "calendar", users: "people", box: "package", tool: "settings", book: "book", cart: "cart", star: "star", home: "home", list: "list", plus: "add", chat: "messages", heart: "heart", clock: "timer", shield: "lock" };
+const ICONS = { person: "person", ticket: "bookmark", door: "checkmark", calendar: "calendar", users: "people", box: "package", tool: "settings", book: "book", cart: "cart", star: "star", home: "home", list: "list", plus: "add", chat: "messages", heart: "heart", clock: "timer", shield: "lock" };
 const hex = (s) => typeof s === "string" && /^#[0-9a-f]{6}$/i.test(s);
 const mix = (h, w, t) => "#" + [1, 3, 5].map((i) => Math.round(parseInt(h.slice(i, i + 2), 16) * (1 - t) + parseInt(w.slice(i, i + 2), 16) * t).toString(16).padStart(2, "0")).join("");
 
@@ -72,7 +72,8 @@ function expand(tmpl, parts, withIap = false, withSiw = false, withPush = false)
 }
 
 // Screens the app's server adds by itself: tickets for people who booked, check-in for the door.
-export const extraScreens = (ui) => (ui?.tickets ? [{ id: "__tickets", icon: "star", key: "tabTickets" }, { id: "__door", icon: "shield", key: "tabDoor" }] : []);
+// The person's own Account tab (name, notifications, sign out) comes last on apps with sign-in.
+export const extraScreens = (ui) => [...(ui?.tickets ? [{ id: "__tickets", icon: "ticket", key: "tabTickets" }, { id: "__door", icon: "door", key: "tabDoor" }] : []), ...(ui?.signIn ? [{ id: "__account", icon: "person", key: "account" }] : [])];
 export function contractFor(app, web) {
   const { ui, title } = app, screens = [...ui.screens, ...extraScreens(ui)];
   const routes = screens.map((s, i) => {
@@ -137,7 +138,7 @@ export function testsFor(app) {
   if (ui.signIn) {
     out.push(`test "nothing shows until signed in"`, `  clock data`, ...past, `  expect tree has "signin-page"`, `  expect tree missing "tabs"`, ``);
     out.push(`test "sign in with an emailed code"`, `  clock data`, ...past, ...signIn, `  expect tree missing "signin-page"`, `  expect tree has "tabs"`,
-      `  expect state app.me.name == ${q(handleOf("tester@example.test", "Tester"))}`, ``);
+      `  expect state app.me.name == "Tester"`, ``);
   } else out.push(`test "the app loads its first screen"`, `  clock data`, ...past, `  expect tree missing "retry"`, ...(hero >= 0 ? [`  expect tree has ${q(`headline-${screens[0].id}.s${hero}`)}`] : []), ``);
   out.push(`test "every tab opens"`, `  clock data`, ...past, ...signIn);
   for (const sc of screens) { const r = routeOf(sc.id); out.push(`  tap ${q(`tab-${r}`)}`, `  clock data`, `  expect tree missing "retry"`); }

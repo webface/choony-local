@@ -45,5 +45,9 @@
   "pushTurnOn": "Turn on notifications",
   "pushOn": "Notifications are on for this phone.",
   "pushFailed": "Couldn’t turn on notifications on this phone.",
-  "purpose.notifications": "Reminders and news about your bookings."
+  "purpose.notifications": "Reminders and news about your bookings.",
+  "pushIsOn": "Notifications are on for this phone.",
+  "pushTurnOff": "Turn off notifications",
+  "notifications": "Notifications",
+  "pushNote": "Reminders and messages from this app on this phone."
 }

@@ -96,7 +96,12 @@ export function makeAnswer(API: string, purchases?: Purchases, siw?: Siw) {
   const cash = (cents: number, cur = currency()) => (cents / 100).toLocaleString(lang, { style: 'currency', currency: cur, maximumFractionDigits: cents % 100 ? 2 : 0 });
   const day = (v: number) => new Date(v).toLocaleDateString(lang, { weekday: 'short', month: 'short', day: 'numeric', timeZone: 'UTC' });
   const stamp = (v: number | string) => new Date(v).toLocaleString(lang, { dateStyle: 'medium', timeStyle: 'short' });
+  // People's names: the server tells same-named people apart with a tag ("Maya (4821)"); it shows only
+  // where two people on screen share a name.
+  let PEOPLE = new Set<string>(), TWINS = new Set<string>();
+  const plainName = (v: string) => { const m = /^(.*\S) \((\d{4})\)$/.exec(v); return m && !TWINS.has(m[1]!) ? m[1]! : v; };
   const fmt = (k: string, v: Any): string => {
+    if (typeof v === 'string' && PEOPLE.has(k)) return plainName(v);
     if (typeof v === 'boolean') return v ? t.yes : t.no;
     if (typeof v === 'number' && priceCols().has(k)) return cash(v);
     if (typeof v === 'number' && v > 1e12 && v < 1e14) return v % 86400000 === 0 ? day(v) : stamp(v);
@@ -167,8 +172,8 @@ export function makeAnswer(API: string, purchases?: Purchases, siw?: Siw) {
     return {
       key, command: c.tag, title: sec.title || sec.label || words(c.tag), text: sec.text || '', submit: pr ? `${sec.submit || sec.label || t.pay}${cost && !/\d/.test(sec.submit || sec.label || '') ? ` · ${cost}` : ''}` : (sec.submit || sec.label || words(c.tag)),
       done: sec.done || '', paid: !!pr, needSignIn: !!M.signIn && !ME?.signedIn && (mine || !!roleField || !!sec.owner || roleList(sec.role).length > 0),
-      note: [sec.text, ...fields.map((f) => f.hint).filter(Boolean), (mine || roleField) && ME?.signedIn ? `${t.as} ${ME.handle}${roleNote}` : '', pr ? t.payNote : ''].filter(Boolean).join(' · '),
-      asLine: (mine || roleField) && ME?.signedIn ? `${t.as} ${ME.handle}${roleNote}` : '',
+      note: [sec.text, ...fields.map((f) => f.hint).filter(Boolean), (mine || roleField) && ME?.signedIn ? `${t.as} ${plainName(String(ME.handle))}${roleNote}` : '', pr ? t.payNote : ''].filter(Boolean).join(' · '),
+      asLine: (mine || roleField) && ME?.signedIn ? `${t.as} ${plainName(String(ME.handle))}${roleNote}` : '',
       blocked: '', fields,
     };
   }
@@ -271,6 +276,15 @@ export function makeAnswer(API: string, purchases?: Purchases, siw?: Siw) {
       const r = await get(store, `/api/view/${n}/${encodeURIComponent(viewShape(n)?.constKey ?? 'all')}`);
       if (r.status === 200 && r.body.ok) views.set(n, r.body.state); else if (r.status === 401 || r.status === 403) denied.add(n); else throw new Error('The app could not load a list.');
     }));
+    // Which columns name a person (filled from "me", the tickets' who, a list's mine), and which names repeat.
+    PEOPLE = new Set<string>([UI.tickets?.who].filter(Boolean));
+    for (const sc of UI.screens || []) for (const sec of sc.sections || []) { if (sec.mine) PEOPLE.add(sec.mine); for (const a of [sec, ...(sec.actions || [])]) for (const [f, o] of Object.entries<Any>(a.fields || {})) if (o?.me) PEOPLE.add(f); }
+    const bases = new Map<string, Set<string>>();
+    for (const st of views.values()) for (const list of Object.values<Any>(st || {})) if (Array.isArray(list)) for (const r of list) for (const k of PEOPLE) { const m = /^(.*\S) \((\d{4})\)$/.exec(String(r?.[k] ?? '')); if (m) bases.set(m[1]!, new Set([...(bases.get(m[1]!) ?? []), m[0]])); }
+    TWINS = new Set([...bases].filter(([, s]) => s.size > 1).map(([b]) => b));
+    // Notifications: on when this phone's token is one the app's server keeps for this person.
+    let pushOn = false;
+    if (M.nativePush && ME?.signedIn && store.get('pushToken')) { const p = await get(store, '/api/push'); pushOn = !!(p.status === 200 && [...(p.body.mine?.apns ?? []), ...(p.body.mine?.fcm ?? [])].includes(store.get('pushToken'))); if (!pushOn) store.forget('pushToken'); }
     FORMS.clear();
     const screens = (UI.screens || []).map((sc: Any, sn: number) => {
       const path = pathOf(sc.id, sn === 0);
@@ -327,7 +341,7 @@ export function makeAnswer(API: string, purchases?: Purchases, siw?: Siw) {
       screens.push({ id: '__door', route: routeOf('__door'), title: t.door, icon: 'symbol:lock', visible: staff, needsSignIn: false, sections: [
         { ...section('__door.s0', { type: 'form', title: t.door }), forms: [{ key: '__door.s0', command: '__checkin', title: t.door, text: '', submit: t.admit, done: '', paid: false, needSignIn: false, note: '', asLine: '', blocked: '',
           fields: [{ key: '__door.s0/code', name: 'code', label: t.ticketCode, hint: '', placeholder: 'ABCDE FGHJK', required: true, options: [], kind: 'text' }] }] },
-        section('__door.s1', { title: t.door, layout: 'table', rows: list.map((x, i) => row(`__door.s1.r${i}`, { title: `${x.who}${x.count > 1 ? ` · ${x.count}` : ''}`, subtitle: `${x.title}${x.at ? ` · ${stamp(x.at)}` : ''}`,
+        section('__door.s1', { title: t.door, layout: 'table', rows: list.map((x, i) => row(`__door.s1.r${i}`, { title: `${plainName(String(x.who))}${x.count > 1 ? ` · ${x.count}` : ''}`, subtitle: `${x.title}${x.at ? ` · ${stamp(x.at)}` : ''}`,
           chips: x.admitted ? [{ text: t.checkedIn, tone: 'good' }] : x.at && x.at + 3600000 < now ? [{ text: t.noShow, tone: 'bad' }] : [],
           actions: x.admitted ? [] : [button(`__door.s1.r${i}.a0`, t.admit, { command: '__admit', code: x.code })] })) }),
       ] });
@@ -340,7 +354,7 @@ export function makeAnswer(API: string, purchases?: Purchases, siw?: Siw) {
     const r = ({ sharp: 0, soft: 10, round: 26 } as Record<string, number>)[th.corners] ?? LOOK_R[th.look] ?? 24; // no look: the original web look's rounded cards
     const corners = r === 0 ? { thumb: 0, image: 0 } : r <= 6 ? { thumb: 4, image: 6 } : r <= 14 ? { thumb: 10, image: 12 } : { thumb: 16, image: 20 };
     return { title: M.title || UI.brand?.name || 'App', tagline: UI.brand?.tagline || '', signIn: !!M.signIn, signInWith: siw ? roleList(M.signInWith).filter((x) => x === 'apple' || (x === 'google' && !!M.signInVia)) : [], cover, corners,
-      me: { signedIn: !!ME?.signedIn, name: String(ME?.handle ?? ''), owner: !!ME?.owner, roles: roleList(ME?.roles) }, screens };
+      me: { signedIn: !!ME?.signedIn, name: plainName(String(ME?.handle ?? '')), email: String(ME?.email ?? ''), owner: !!ME?.owner, roles: roleList(ME?.roles), pushOn }, screens };
   }
 
   // A form's drafts become the command's body, typed as the model wants.
@@ -441,7 +455,17 @@ export function makeAnswer(API: string, purchases?: Purchases, siw?: Siw) {
         const a = sub?.apple, g = sub?.android;
         if (!a?.deviceToken && !g?.token) return { ok: false, error: t.pushFailed, url: '', message: '' };
         const r = await post(store, '/api/push', a?.deviceToken ? { apns: { token: a.deviceToken, bundle: a.appId, env: a.environment || 'production' } } : { android: { token: g.token, app: g.appId } });
+        if (r.body.ok) store.set('pushToken', a?.deviceToken ? String(a.deviceToken).toLowerCase() : String(g.token));
         return r.body.ok ? { ok: true, error: '', url: '', message: '' } : { ok: false, error: t.pushFailed, url: '', message: '' };
+      } catch (e) { return offline(e); }
+    },
+    // Notifications off for this phone: the app's server forgets its token (the system permission stays as it was).
+    unregisterPush: async (_args, store) => {
+      try {
+        const tok = String(store.get('pushToken') || '');
+        if (tok) await post(store, '/api/push', /^[0-9a-f]{64,200}$/.test(tok) ? { off: true, apns: { token: tok } } : { off: true, android: { token: tok } });
+        store.forget('pushToken');
+        return { ok: true, error: '', url: '', message: '' };
       } catch (e) { return offline(e); }
     },
     signInWith: async ([provider], store) => {
@@ -544,7 +568,7 @@ export function makeAnswer(API: string, purchases?: Purchases, siw?: Siw) {
     },
   };
   // Every reply the view reads as a Reply carries iap (empty unless the App Store should take over).
-  const REPLY = new Set(['askCode', 'signIn', 'signInWith', 'signOut', 'submit', 'deliver', 'handoff', 'registerPush']);
+  const REPLY = new Set(['askCode', 'signIn', 'signInWith', 'signOut', 'submit', 'deliver', 'handoff', 'registerPush', 'unregisterPush']);
   return (source: string, args: Any[], store: Any, storage?: Any) => REPLY.has(source)
     ? sources[source]!(args, store, storage).then((r: Any) => ({ iap: '', ...r }))
     : sources[source]!(args, store, storage);

@@ -79,6 +79,8 @@ const manifest = {
   langs: More.appLangs(R.ui), nativePush: process.env.PREVIEW_PUSH === "1", sms: process.env.PREVIEW_SMS === "1" && !!R.ui?.signIn, invite: More.inviteOnly(R.ui), twoStep: R.ui?.signIn === true, tickets: More.ticketsOf(R.ui) ? { checkin: More.ticketsOf(R.ui)!.checkin } : null, codes: [...prices.values()].some((p) => !p.every),
   // Other accounts to sign in with: simulated here, so only when the tester asks (PREVIEW_SIGNIN_WITH=apple).
   signInWith: String(process.env.PREVIEW_SIGNIN_WITH ?? "").split(",").filter((x) => x === "apple" || x === "google"),
+  // Where Google sign-in would start (simulated here only so the button shows; it goes nowhere real).
+  ...(process.env.PREVIEW_SIGNIN_VIA ? { signInVia: process.env.PREVIEW_SIGNIN_VIA } : {}),
   brief: R.brief ?? "", rules: R.rules ?? [], proof: R.proof ?? [],
   commands: commands.map((c: any) => ({ tag: c.tag ?? c.identifier, schema: Schema.toJsonSchemaDocument(c), rejects: (c.rejects ?? []).map((r: any) => r.identifier ?? r.name), events: (c.events ?? []).map((e: any) => e.identifier ?? e.name) })),
 };
@@ -279,7 +281,7 @@ const server = http.createServer(async (req, res) => {
     if (p === "/auth/me") { const raw: any = personOf(req);
       if (raw && !mayEnter(raw.email)) return send(res, 200, { signedIn: false, error: "not_invited" });
       if (raw && !raw.twoStep && kv[`2fa:${raw.email}`]?.on) return send(res, 200, { signedIn: false, twoStep: "needed", name: raw.name });
-      const me = who(req); return send(res, 200, me ? { signedIn: true, name: me.name, handle: me.handle, owner: me.email === OWNER, roles: heldBy(me.email), twoStep: !!kv[`2fa:${me.email}`]?.on, twoStepStaff: kv.settings?.twoStepStaff === true } : { signedIn: false }); }
+      const me = who(req); return send(res, 200, me ? { signedIn: true, name: me.name, handle: me.handle, email: me.email, owner: me.email === OWNER, roles: heldBy(me.email), twoStep: !!kv[`2fa:${me.email}`]?.on, twoStepStaff: kv.settings?.twoStepStaff === true } : { signedIn: false }); }
     // Tickets, check-in and calendars, as the cloud server serves them.
     const base = `http://${req.headers.host}`;
     const tk = p.match(/^\/t\/([A-Za-z0-9]{10})$/);
@@ -313,10 +315,11 @@ const server = http.createServer(async (req, res) => {
     }
     if (p === "/sw.js") { res.writeHead(200, { "content-type": "text/javascript; charset=utf-8", "cache-control": "no-cache" }); return res.end(`self.addEventListener("push", (e) => e.waitUntil(fetch("/api/push/inbox", { credentials: "include" }).then((r) => r.json()).catch(() => ({ items: [] })).then((j) => { const items = (j && j.items) || []; if (!items.length) return self.registration.showNotification(${JSON.stringify(brandName)}, { body: "", tag: "app" }); return Promise.all(items.map((x) => self.registration.showNotification(x.title, { body: x.body, tag: x.id, data: { url: "/" } }))); })));\nself.addEventListener("notificationclick", (e) => { e.notification.close(); e.waitUntil(self.clients.matchAll({ type: "window" }).then((ws) => ws.length ? ws[0].focus() : self.clients.openWindow("/"))); });`); }
     if (p === "/api/push" && manifest.signIn) {
-      if (req.method === "GET") { if (!kv.vapid) { kv.vapid = await More.newVapid(); kvSave(); } return send(res, 200, { ok: true, publicKey: More.vapidPublic(kv.vapid) }); }
+      if (req.method === "GET") { if (!kv.vapid) { kv.vapid = await More.newVapid(); kvSave(); } const me0 = who(req), c0 = me0 ? kv[`push:${me0.email}`] ?? {} : null;
+        return send(res, 200, { ok: true, publicKey: More.vapidPublic(kv.vapid), ...(c0 ? { mine: { web: (c0.web ?? []).map((x: any) => x.endpoint), apns: (c0.apns ?? []).map((x: any) => x.t), fcm: (c0.fcm ?? []).map((x: any) => x.t) } } : {}) }); }
       const me = who(req); if (!me) return send(res, 401, { ok: false, error: "sign_in" });
       const b: any = await bodyOf(req), k = `push:${me.email}`, cur = kv[k] ?? { web: [], expo: [] };
-      if (b.off === true) { cur.web = cur.web.filter((s: any) => s.endpoint !== b.endpoint); kv[k] = cur; kvSave(); return send(res, 200, { ok: true }); }
+      if (b.off === true) { cur.web = cur.web.filter((s: any) => s.endpoint !== b.endpoint); cur.apns = (cur.apns ?? []).filter((x: any) => x.t !== String(b.apns?.token ?? "").toLowerCase()); cur.fcm = (cur.fcm ?? []).filter((x: any) => x.t !== String(b.android?.token ?? "")); kv[k] = cur; kvSave(); return send(res, 200, { ok: true }); }
       const sub = b.web ? More.cleanSubscription(b.web) : null;
       const apns = b.apns ? More.cleanApns(b.apns, bundleIdsOf(R.ui)) : null, fcm = b.android ? More.cleanFcm(b.android, bundleIdsOf(R.ui)) : null;
       if (sub) cur.web = [...cur.web.filter((s: any) => s.endpoint !== sub.endpoint), sub].slice(-5); else if (More.isExpoToken(b.expo)) cur.expo = [...(cur.expo ?? []), b.expo].slice(-5); else if (apns) cur.apns = [...(cur.apns ?? []).filter((x: any) => x.t !== apns.t), apns].slice(-5); else if (fcm) cur.fcm = [...(cur.fcm ?? []).filter((x: any) => x.t !== fcm.t), fcm].slice(-5); else return send(res, 400, { ok: false, error: "bad_subscription" });
