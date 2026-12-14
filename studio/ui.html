@@ -201,6 +201,14 @@ iframe.phone{height:min(680px,80vh)}.live{margin:8px 0 12px}
 .pic .pv{border-radius:10px;background:#0d0b1c;display:grid;place-items:center;overflow:hidden;aspect-ratio:1;width:110px}.pic .pv.hero{width:100%}.pic .pv.hero{aspect-ratio:16/9;align-self:start}.pic .pv img{width:100%;height:100%;object-fit:cover}.pic .pv.logo img{object-fit:contain;padding:12px;background:#fff}
 .pic .pv span{color:var(--dim);font-size:12px;text-align:center;padding:8px}.pic textarea{min-height:58px;font-size:14px;padding:10px;border-radius:10px;margin-top:6px}.pic .btn{padding:7px 11px;font-size:13px}
 @media (max-width:640px){.pic{grid-template-columns:1fr}}
+/* project tabs */
+.ptabs{display:flex;gap:4px;margin:6px 0 20px;border-bottom:1px solid var(--line);overflow-x:auto;-webkit-overflow-scrolling:touch;scrollbar-width:none}
+.ptab{flex:none;background:transparent;border:0;border-bottom:2px solid transparent;margin-bottom:-1px;color:var(--dim);font:inherit;font-weight:600;padding:10px 14px;white-space:nowrap;cursor:pointer}
+.ptab:hover{color:var(--ink)}.ptab.on{color:var(--ink);border-bottom-color:var(--lime)}
+.ovc{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:10px;margin-bottom:8px}
+.ovcard{text-align:left;background:var(--navy2);border:1px solid var(--line);border-radius:14px;padding:12px 14px;color:var(--ink);font:inherit;cursor:pointer}
+.ovcard:hover{border-color:#3d3768}.ovcard b{display:block;font-size:12px;text-transform:uppercase;letter-spacing:.06em;color:var(--dim)}.ovcard span{display:block;margin-top:4px;font-weight:600;overflow-wrap:anywhere}
+@media (max-width:700px){.ovc{grid-template-columns:repeat(2,minmax(0,1fr))}}
 /* settings */
 .set{display:grid;grid-template-columns:220px minmax(0,1fr);gap:22px;align-items:start}
 .tabs{display:flex;flex-direction:column;gap:6px;position:sticky;top:12px}
@@ -383,7 +391,7 @@ async function home(){cur=null;es?.close();clearInterval(timer);clearTimeout(con
  document.querySelectorAll("[data-cap]").forEach(b=>b.onclick=()=>{$("#brief").value=CAPS[b.dataset.cap].brief;window.scrollTo({top:0,behavior:"smooth"});$("#brief").focus({preventScroll:true})});
  const live=sorted.filter(a=>a.code&&a.top?.length);
  if(live.length)consoleRun(live);else{$("#con").querySelector("pre").innerHTML=hl("// Your first app's domain model appears here,\n// with every rule the solver proved.");wires()}}
-async function open(id){cur=id;if(location.hash.slice(1)!==id)history.replaceState(null,"","#"+id);es?.close();gates={};plist();P=await api("/api/p/"+id);render();
+async function open(id,tab){if(tab)ptab=PTABS.some(x=>x[0]===tab)?tab:"overview";else if(cur!==id)ptab="overview";if(cur===id&&P?.id===id&&$("#stage .ptabs")){showTab(ptab);return}cur=id;{const h=id+(ptab!=="overview"?"/"+ptab:"");if(location.hash.slice(1)!==h)history.replaceState(null,"","#"+h)}es?.close();gates={};plist();P=await api("/api/p/"+id);render();
  es=new EventSource(`/api/p/${id}/events`);let qq=Promise.resolve();es.onmessage=m=>{const ev=JSON.parse(m.data);qq=qq.then(()=>onEv(ev)).catch(()=>{})}}
 function stepState(){const s=P.status;const order=["interview","building","checked","live"];
  const at=s==="interview"||s==="ready"?0:s==="building"?1:s==="green"?(P.preview?3:2):1;return order.map((n,i)=>({n,cls:i<at?"done":i===at?"on":""}))}
@@ -396,11 +404,28 @@ function render(){
  stage()}
 function stage(){const s=P.status, el=$("#stage");
  if(s==="interview"||s==="ready"){el.innerHTML=`<div class="grid"><div id="qbox"></div><div><h2 style="margin-top:0">Settled</h2><div class="rail" id="rail"></div></div></div>`;rail();qbox();return}
+ if(s==="green"){el.innerHTML=`<nav class="ptabs">${PTABS.map(([k,n])=>`<button class="ptab" data-t="${k}">${n}</button>`).join("")}</nav>
+ <div class="pt" data-p="overview"><div id="ovcards" class="ovc"></div><div id="livebox"></div><div id="changebox"></div></div>
+ <div class="pt" data-p="phones" hidden><div id="nativebox"></div></div>
+ <div class="pt" data-p="web" hidden><div id="deploybox"></div><div id="cloudbox"></div></div>
+ <div class="pt" data-p="rules" hidden><div class="grid"><div id="result"></div><div><h2 style="margin-top:0">Gates <span id="clock" style="float:right;text-transform:none;letter-spacing:0"></span></h2>
+ <div class="gates">${["pure","types","stories","ui","proof"].map(g=>`<div class="gate" id="G-${g}"><b>${g}</b><span>—</span></div>`).join("")}</div>
+ <h2>Rules from the interview <span class="note" style="text-transform:none;letter-spacing:0;font-weight:400">· tap one for the question</span></h2><div class="rail" id="rail"></div><h2>What the model did</h2><div class="log" id="log"></div></div></div></div>
+ <div class="pt" data-p="settings" hidden><div id="brandbox"></div></div>`;
+ el.querySelectorAll(".ptab").forEach(b=>b.onclick=()=>goTab(b.dataset.t));
+ logEl=$("#log");rail();if(!Object.keys(gates).length)for(const g of ["pure","types","stories","ui","proof"])gates[g]={state:"ok",text:"passed"};for(const [g,v] of Object.entries(gates))paintGate(g,v);result();showTab(ptab);return}
  el.innerHTML=`<div class="grid"><div><h2 style="margin-top:0">Gates <span id="clock" style="float:right;text-transform:none;letter-spacing:0"></span></h2>
  <div class="gates">${["pure","types","stories","ui","proof"].map(g=>`<div class="gate" id="G-${g}"><b>${g}</b><span>—</span></div>`).join("")}</div>
  <h2>What the model is doing</h2><div class="log" id="log"></div><h2>Rules from the interview <span class="note" style="text-transform:none;letter-spacing:0;font-weight:400">· tap one for the question</span></h2><div class="rail" id="rail"></div></div>
  <div><div id="result"></div><div id="livebox"></div><div id="changebox"></div><div id="brandbox"></div><div id="cloudbox"></div><div id="deploybox"></div><div id="nativebox"></div></div></div>`;
  logEl=$("#log");rail();if(P.status==="green"&&!Object.keys(gates).length)for(const g of ["pure","types","stories","ui","proof"])gates[g]={state:"ok",text:"passed"};for(const [g,v] of Object.entries(gates))paintGate(g,v);result()}
+// A finished app's page is in tabs (#<id>/<tab>), like choony.app, instead of one long scroll.
+const PTABS=[["overview","Overview"],["phones","Phones"],["web","Web address"],["rules","Rules"],["settings","Settings"]];let ptab="overview";
+function showTab(t){if(!PTABS.some(x=>x[0]===t))t="overview";ptab=t;document.querySelectorAll(".ptab").forEach(b=>b.classList.toggle("on",b.dataset.t===t));document.querySelectorAll(".pt").forEach(x=>x.hidden=x.dataset.p!==t)}
+function goTab(t){showTab(t);history.replaceState(null,"","#"+P.id+(ptab==="overview"?"":"/"+ptab));window.scrollTo(0,0)}
+function ovCards(){const o=$("#ovcards");if(!o)return;const d=P.deployment,x=P.exact,n=(P.report?.rules||[]).length,br=P.ui?.brand||{};
+ const c=[["rules","Rules",n?`${n} rule${n===1?"":"s"} held`:`${P.decisions.length} decisions`],["web","Web address",d?.url?esc((d.domain||d.url).replace(/^https:\/\//,"")):"Not deployed yet"],["phones","Phones",x?(x.compile?"Native app exported":"Export needs a fix"):"Not exported yet"],["settings","Settings",esc(br.look?`Look: ${br.look}`:"Name, colours, pictures")]];
+ o.innerHTML=c.map(([t,h,v])=>`<button class="ovcard" data-go="${t}"><b>${h}</b><span>${v}</span></button>`).join("");o.querySelectorAll("[data-go]").forEach(b=>b.onclick=()=>goTab(b.dataset.go))}
 function rail(){const r=$("#rail");if(!r)return;r.innerHTML=P.decisions.length?P.decisions.map(d=>`<details class="dec"><summary><span class="did">${esc(d.id)}</span><span class="rule">${esc(d.always||d.story||d.answer)}</span>${d.kind==="setup"?`<span class="k">setup</span>`:""}</summary><div class="qq">${esc(d.question)}</div><div class="aa">${esc(d.answer)}</div>${d.always&&d.story?`<div class="qq">Example: ${esc(d.story)}</div>`:""}</details>`).join(""):`<p class="empty">Nothing yet.</p>`}
 function qbox(){const b=$("#qbox"),q=P.pending;
  if(!q){b.innerHTML=P.status==="ready"?`<div class="card"><h3 style="margin:0 0 6px">Interview done: ${P.decisions.length} decisions</h3><p class="empty">Qwen4 will now write the app's rules as an Alchemy domain model, plus stories and screens. Every attempt is checked in a sealed container.</p><div class="row"><button class="btn main" id="build">Build it</button></div></div>`:`<div class="card"><p class="empty">Thinking…</p></div>`;
@@ -425,7 +450,7 @@ function result(){const r=$("#result");if(!r)return;const s=P.stats||{};
  <p class="note">"Checked" means the rule held in every sequence of up to 3 requests on up to 2 records of each kind, plus random longer sequences. It covers the app's rules, not its screens.</p>
  ${P.status==="stopped"?`<div class="row"><button class="btn main" id="again">Try the build again</button></div>`:""}`;
  $("#again")&&($("#again").onclick=()=>api(`/api/p/${P.id}/build`,{}));
- const lb=$("#livebox");cloudBox();deployBox();nativeBox();changeBox();brandBox();if(lb&&P.preview)lb.innerHTML=`<h2>The app <span class="note" style="text-transform:none;letter-spacing:0;font-weight:400">· sign in with any name; the owner is ${esc(H?.owner||"owner@local.test")}</span></h2><div class="live"><a class="btn main" href="/open/${P.id}" target="_blank">Open full size ↗</a><button class="btn" id="stopApp">Stop it</button><span class="note">${esc(P.preview.url)} · stops by itself when nobody has used it for a while</span></div><iframe class="phone" src="/open/${P.id}"></iframe>`;$("#stopApp").onclick=async()=>{await api(`/api/p/${P.id}/stop`,{});toast("Stopped. Opening it again starts it, with its data.","ok");runningChip()}}
+ const lb=$("#livebox");cloudBox();deployBox();nativeBox();changeBox();brandBox();ovCards();if(lb&&!P.preview&&P.status==="green")lb.innerHTML=`<h2>The app</h2><div class="card"><p class="empty" style="margin:0 0 12px">Not running right now. Opening it starts it again, with its data.</p><a class="btn main" href="/open/${P.id}" target="_blank">Open the app ↗</a></div>`;if(lb&&P.preview)lb.innerHTML=`<h2>The app <span class="note" style="text-transform:none;letter-spacing:0;font-weight:400">· sign in with any name; the owner is ${esc(H?.owner||"owner@local.test")}</span></h2><div class="live"><a class="btn main" href="/open/${P.id}" target="_blank">Open full size ↗</a><button class="btn" id="stopApp">Stop it</button><span class="note">${esc(P.preview.url)} · stops by itself when nobody has used it for a while</span></div><iframe class="phone" src="/open/${P.id}"></iframe>`;$("#stopApp").onclick=async()=>{await api(`/api/p/${P.id}/stop`,{});toast("Stopped. Opening it again starts it, with its data.","ok");runningChip()}}
 // Look and brand: name, colours, look, and the two pictures (upload, make from a prompt, refine the prompt, remove, put back).
 function brandBox(){const b=$("#brandbox");if(!b||P.status!=="green"){b&&(b.innerHTML="");return}const br=P.ui?.brand||{},A=P.assets||{},prev=P.assetsPrev||{};
  const LOOKS=["editorial","bold","night","soft","ledger","market","civic","gallery"];
@@ -627,7 +652,7 @@ function deployBox(){const b=$("#deploybox");if(!b||P.status!=="green")return;co
  $("#dp-down")&&($("#dp-down").onclick=async()=>{if(!await confirmTyped({title:"Take this app down?",text:"This deletes the app and all its data on Cloudflare. It cannot be undone.",word:"take down",go:"Take it down"}))return;try{await api(`/api/p/${P.id}/undeploy`,{confirm:"take down"})}catch(e){toast(e.message)}})}
 
 async function onEv(e){
- if(e.type==="status"){const was=P.status;P=await api("/api/p/"+P.id);if((["interview","ready"].includes(was))!==(["interview","ready"].includes(P.status))||!$("#stage")){render()}else if(["interview","ready"].includes(P.status)){rail();qbox()}else{rail();result()}plist();$("#think").textContent=""}
+ if(e.type==="status"){const was=P.status,kind=s=>["interview","ready"].includes(s)?"q":s==="green"?"tabs":"build";P=await api("/api/p/"+P.id);if(kind(was)!==kind(P.status)||!$("#stage")){render()}else if(["interview","ready"].includes(P.status)){rail();qbox()}else{rail();result()}plist();$("#think").textContent=""}
  if(e.type==="thinking")$("#think").textContent=e.what?(/^(deploying|setting|registering|waiting|taking|starting)/.test(e.what)?e.what[0].toUpperCase()+e.what.slice(1):"The model is "+e.what)+"…":"";
  if(e.type==="writing"&&P.status!=="green"){const th=$("#think");if(th)th.textContent=e.replies?`The model is writing · ${e.tokens.toLocaleString()} tokens so far${e.tps?` · ${e.tps} tok/s on ${esc(e.engine||"the engine")}`:""}${e.jobs>1?` · shared by ${e.jobs} jobs`:""}`:"Qwen4 is reading the reply and running the checks…"}
  if(e.type==="rule"){P=await api("/api/p/"+P.id);rail()}
@@ -648,7 +673,7 @@ async function onEv(e){
  if(e.type==="log"&&$("#deploylog")){const d=document.createElement("div");d.textContent=e.line;$("#deploylog").appendChild(d)}
 }
 $("#newBtn").onclick=()=>{history.replaceState(null,""," ");home()};$("#homeLink").onclick=e=>{e.preventDefault();history.replaceState(null,""," ");home()};$("#setBtn").onclick=()=>{location.hash="settings"};window.addEventListener("resize",()=>fillGal());
-const route=()=>{document.querySelectorAll(".gear").forEach(g=>g.classList.remove("on"));const id=location.hash.slice(1);if(id==="settings"||id.startsWith("settings/"))return settings(id.split("/")[1]);id?open(id):home()};
+const route=()=>{document.querySelectorAll(".gear").forEach(g=>g.classList.remove("on"));const id=location.hash.slice(1);if(id==="settings"||id.startsWith("settings/"))return settings(id.split("/")[1]);id?open(...id.split("/")):home()};
 health().then(()=>{if(!H?.setup&&!H?.modelServer&&!location.hash&&!localStorage.choonyWizard){localStorage.choonyWizard="1";location.hash="settings"}else route()});setInterval(health,15000);
 window.addEventListener("hashchange",route);
 </script></body></html>
