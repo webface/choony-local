@@ -26,6 +26,7 @@
   behaviour.test.contract`): a member's ticket, an invite-only refusal, a discount code on a paid
   booking, an owner's weekly series and a check-in at the door. Start the preview on 8933 with
   `PREVIEW_OWNER=owner@kiln.test`, run the seed script, then the test from the exported app.
+  `sh engine/tests/native.sh [ios|macos]` does all of that in a temporary folder.
 - `passkey-browser.mjs`: passkeys in Chrome with a virtual authenticator (add from the account sheet,
   sign out, sign in with the passkey alone). Needs the studio preview on 8933 at `localhost` (an IP
   address cannot hold a passkey) and a folder with `playwright`.

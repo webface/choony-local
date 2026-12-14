@@ -5,3 +5,4 @@ engine/template/server/assets.ts
 .env
 .env.*
 !.env.example
+exports/
