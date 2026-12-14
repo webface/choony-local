@@ -80,7 +80,7 @@ const manifest = {
   // Other accounts to sign in with: simulated here, so only when the tester asks (PREVIEW_SIGNIN_WITH=apple).
   signInWith: String(process.env.PREVIEW_SIGNIN_WITH ?? "").split(",").filter((x) => x === "apple" || x === "google"),
   // Where Google sign-in would start (simulated here only so the button shows; it goes nowhere real).
-  ...(process.env.PREVIEW_SIGNIN_VIA ? { signInVia: process.env.PREVIEW_SIGNIN_VIA } : {}),
+  ...(process.env.PREVIEW_SIGNIN_VIA ? { signInVia: process.env.PREVIEW_SIGNIN_VIA, signInPath: "/auth/via" } : {}),
   brief: R.brief ?? "", rules: R.rules ?? [], proof: R.proof ?? [],
   commands: commands.map((c: any) => ({ tag: c.tag ?? c.identifier, schema: Schema.toJsonSchemaDocument(c), rejects: (c.rejects ?? []).map((r: any) => r.identifier ?? r.name), events: (c.events ?? []).map((e: any) => e.identifier ?? e.name) })),
 };
@@ -330,6 +330,8 @@ const server = http.createServer(async (req, res) => {
       const phone = More.cleanPhone(b.phone); if (!phone) return send(res, 400, { ok: false, error: "bad_number" });
       kv[k] = { phone, at: clock() }; kvSave(); return send(res, 200, { ok: true, phone }); }
     if (p === "/api/push/inbox") { const me = who(req); if (!me) return send(res, 200, { ok: true, items: [] }); const items = kv[`inbox:${me.email}`] ?? []; kv[`inbox:${me.email}`] = []; kvSave(); return send(res, 200, { ok: true, items }); }
+    if (p === "/auth/via" && req.method === "GET") { const q = new URL(req.url ?? "/", "http://x").searchParams, o = new URLSearchParams(); for (const k of ["provider", "client", "state", "lang", "ret"]) { const v = q.get(k); if (v != null) o.set(k, v); }
+      if (!process.env.PREVIEW_SIGNIN_VIA) return send(res, 404, { ok: false, error: "not_offered" }); res.writeHead(302, { location: `${process.env.PREVIEW_SIGNIN_VIA}&${o}` }); return res.end(); }
     if (p === "/auth/nonce" && req.method === "POST") return send(res, 200, { ok: true, nonce: `${Math.floor(clock() / 1000) + 600}.${randomUUID().slice(0, 8)}.preview` });
     // Sign in with Apple, simulated: the preview cannot reach Apple, so a token "preview:<email>" stands for a checked one.
     if (p === "/auth/apple" && req.method === "POST") { const b: any = await bodyOf(req); const m = /^preview:([^@\s]+@[^@\s]+\.[^@\s]+)$/.exec(String(b.token ?? ""));

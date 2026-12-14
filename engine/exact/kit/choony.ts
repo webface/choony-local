@@ -487,7 +487,9 @@ export function makeAnswer(API: string, purchases?: Purchases, siw?: Siw) {
         if (provider === 'google' && M.signInVia) {
           const state = Array.from(crypto.getRandomValues(new Uint8Array(18)), (b) => 'abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789'[b % 62]).join('');
           let back: URL;
-          try { back = new URL(await siw.openAuthSession(`${M.signInVia}&provider=google&client=native&state=${state}&lang=${lang}`, { callback: siw.authCallback(), state })); }
+          // The app's own address when its server offers it (the phone's prompt then names this app), else the service.
+          const start = M.signInPath ? `${API}${M.signInPath}?provider=google&client=native&state=${state}&lang=${lang}` : `${M.signInVia}&provider=google&client=native&state=${state}&lang=${lang}`;
+          try { back = new URL(await siw.openAuthSession(start, { callback: siw.authCallback(), state })); }
           catch (e) { const n = String((e as Any)?.name ?? ''); return { ok: false, error: n === 'AbortError' ? t.cancelledSignIn : `${t.failed} (${n || 'error'})`, url: '', message: '' }; }
           const q = back.searchParams;
           if (q.get('error') || !q.get('c')) return { ok: false, error: q.get('error') === 'not_verified' ? t.failed : t.cancelledSignIn, url: '', message: '' };

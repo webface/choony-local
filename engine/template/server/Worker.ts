@@ -86,6 +86,7 @@ const manifest = {
   signInWith: ((rules as any).auth?.oauth ?? []).filter((x: unknown) => x === "google" || x === "apple"),
   // Where those sign-ins start on the web: Choony's own sign-in service, which ends on this app's /auth/link.
   // Choony's backend answers on choony.app too: the phone apps are allowed to open that address.
+  signInPath: (rules as any).auth?.relay && (rules as any).auth?.project ? "/auth/via" : "",
   signInVia: (rules as any).auth?.relay && (rules as any).auth?.project ? `${String((rules as any).auth.relay).replace(/\/app-mail$/, "/oauth/start").replace(/^https:\/\/proofbox\.webface\.cloud\//, "https://choony.app/")}?project=${encodeURIComponent((rules as any).auth.project)}` : "",
   codes: [...pricesOf((rules as any).ui).values()].some((p) => !p.every),
   tickets: More.ticketsOf((rules as any).ui) ? { checkin: More.ticketsOf((rules as any).ui)!.checkin } : null,
@@ -568,6 +569,14 @@ export default class AppWorker extends Cloudflare.Worker<AppWorker>()(
             return json(p ? { signedIn: true, name: p.name, handle: p.handle, email: p.email, owner: isOwner(p), roles: yield* heldBy(p.email), twoStep: !!two, twoStepStaff: (yield* settingsOf()).twoStepStaff === true } : { signedIn: false });
           }
           // Which other accounts a person may sign in with, and the one-time value a sign-in carries.
+          // Other accounts (Google) start here, at the app's own address, then go on to Choony's sign-in service:
+          // the phone's "wants to use … to sign in" prompt names this app, not the service behind it.
+          if (url.pathname === "/auth/via" && request.method === "GET") {
+            if (!manifest.signInVia) return json({ ok: false, error: "not_offered" }, 404);
+            const q = new URLSearchParams();
+            for (const k of ["provider", "client", "state", "lang", "ret"]) { const v = url.searchParams.get(k); if (v != null && v.length <= 300) q.set(k, v); }
+            return HttpServerResponse.text("", { status: 302, headers: { location: `${manifest.signInVia}&${q.toString()}`, "cache-control": "no-store" } });
+          }
           if (url.pathname === "/auth/nonce" && request.method === "POST") return json({ ok: true, nonce: yield* Effect.promise(() => More.makeNonce(auth.mac)) });
           // Sign in with Apple in the iPhone or Mac app: Apple's identity token, checked here against this app's bundle id.
           if (url.pathname === "/auth/apple" && request.method === "POST") {
