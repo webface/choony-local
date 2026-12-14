@@ -29,7 +29,7 @@ case "$HOSTS" in *ios*) xcrun simctl boot "$EXACT_SIM" 2>/dev/null || true ;; es
 fail=0
 for host in $HOSTS; do
   stop; rm -rf "$A/data"; mkdir -p "$A/data"
-  (cd "$A" && PORT=$PORT PREVIEW_DATA="$A/data" PREVIEW_OWNER=owner@kiln.test node server/preview.ts > "$T/preview.log" 2>&1 < /dev/null & echo $! > "$T/pid")
+  (cd "$A" && PORT=$PORT PREVIEW_DATA="$A/data" PREVIEW_OWNER=owner@kiln.test exec node server/preview.ts > "$T/preview.log" 2>&1 < /dev/null) & echo $! > "$T/pid"
   for i in $(seq 1 40); do curl -s -o /dev/null "http://127.0.0.1:$PORT/manifest.json" && break; sleep 1; done
   node "$R/engine/tests/studio-native-seed.mjs" "http://127.0.0.1:$PORT" > /dev/null
   for f in behaviour.test.contract app.test.contract; do
