@@ -49,5 +49,6 @@
   "pushIsOn": "Las notificaciones están activadas en este teléfono.",
   "pushTurnOff": "Desactivar notificaciones",
   "notifications": "Notificaciones",
-  "pushNote": "Recordatorios y mensajes de esta app en este teléfono."
+  "pushNote": "Recordatorios y mensajes de esta app en este teléfono.",
+  "pushIsOff": "Las notificaciones están desactivadas en este teléfono."
 }

@@ -115,7 +115,7 @@ import type { Answer } from './app.contract.d.ts';
 import { makeAnswer } from './choony.ts';
 ${withIap ? "import { unfinishedPurchases, consume } from '@exact/purchases';\n" : ""}${siw.length ? "import { credentials } from '@exact/passkeys';\n" : ""}
 export const API = ${q(api)};
-export const grants = \`net.fetch \${API}\\nsecret.keep session\\nsecret.keep pending\\nfs.read app:/tmp/picked${push ? "\\ndevice.notifications purpose.notifications\\ndevice.push" : ""}${withIap ? "\\nsecret.keep iap" : ""}${siw.includes("apple") ? `\\nauth.apple ${bundleId}` : ""}${siw.includes("google") ? `\\nauth.session https://choony.app\\nauth.callback ${bundleId}:/oauth` : ""}\`;
+export const grants = \`net.fetch \${API}\\nsecret.keep session\\nsecret.keep pending\\nfs.read app:/tmp/picked${push ? "\\ndevice.notifications purpose.notifications\\ndevice.push\\nsecret.keep push-token" : ""}${withIap ? "\\nsecret.keep iap" : ""}${siw.includes("apple") ? `\\nauth.apple ${bundleId}` : ""}${siw.includes("google") ? `\\nauth.session https://choony.app\\nauth.callback ${bundleId}:/oauth` : ""}\`;
 const run = makeAnswer(API, ${withIap ? "{ unfinishedPurchases, consume }" : "undefined"}${siw.length ? `, { credentials, bundleId: ${q(bundleId)}, openAuthSession: (u: string, o: any) => openAuthSession(u, o), authCallback: () => authCallback() }` : ""});
 export const answer: Answer = (source, args, store, storage) => run(source, args as any, store, storage) as any;
 `;

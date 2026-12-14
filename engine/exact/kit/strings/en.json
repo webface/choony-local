@@ -49,5 +49,6 @@
   "pushIsOn": "Notifications are on for this phone.",
   "pushTurnOff": "Turn off notifications",
   "notifications": "Notifications",
-  "pushNote": "Reminders and messages from this app on this phone."
+  "pushNote": "Reminders and messages from this app on this phone.",
+  "pushIsOff": "Notifications are off for this phone."
 }

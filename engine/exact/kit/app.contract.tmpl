@@ -189,7 +189,7 @@ component App
 #PUSH   // Notifications on this phone: the system asks, then the app's server keeps this phone's push token.
 #PUSH   mutation pushOn as shape PushSubscription then afterPushOn
 #PUSH   mutation pushSaved as shape Reply refreshes app then afterPushSaved
-#PUSH   mutation pushOff as shape Reply refreshes app
+#PUSH   mutation pushOff as shape Reply refreshes app then afterPushOff
 #IAP   mutation bought as shape PurchaseDetails then afterBuy
 #IAP   resource queue = unfinishedPurchases() as shape PurchaseDetails[] else empty()
 #IAP   mutation delivered as shape Reply refreshes app, queue then afterDeliver
@@ -295,7 +295,10 @@ component App
 #PUSH       if not pending(pushOn)
 #PUSH         send pushOn = subscribePush()
 #PUSH     else
+#PUSH       notice = ""
 #PUSH       send pushOff = unregisterPush()
+#PUSH   action afterPushOff
+#PUSH     notice = t("pushIsOff")
 #PUSH   action disablePush
 #PUSH     send pushOff = unregisterPush()
 #PUSH   action afterPushSaved

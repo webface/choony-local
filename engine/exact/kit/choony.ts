@@ -284,7 +284,7 @@ export function makeAnswer(API: string, purchases?: Purchases, siw?: Siw) {
     TWINS = new Set([...bases].filter(([, s]) => s.size > 1).map(([b]) => b));
     // Notifications: on when this phone's token is one the app's server keeps for this person.
     let pushOn = false;
-    if (M.nativePush && ME?.signedIn && store.get('pushToken')) { const p = await get(store, '/api/push'); pushOn = !!(p.status === 200 && [...(p.body.mine?.apns ?? []), ...(p.body.mine?.fcm ?? [])].includes(store.get('pushToken'))); if (!pushOn) store.forget('pushToken'); }
+    if (M.nativePush && ME?.signedIn && store.get('push-token')) { const p = await get(store, '/api/push'); pushOn = !!(p.status === 200 && [...(p.body.mine?.apns ?? []), ...(p.body.mine?.fcm ?? [])].includes(store.get('push-token'))); if (!pushOn) store.forget('push-token'); }
     FORMS.clear();
     const screens = (UI.screens || []).map((sc: Any, sn: number) => {
       const path = pathOf(sc.id, sn === 0);
@@ -454,17 +454,17 @@ export function makeAnswer(API: string, purchases?: Purchases, siw?: Siw) {
       try {
         const a = sub?.apple, g = sub?.android;
         if (!a?.deviceToken && !g?.token) return { ok: false, error: t.pushFailed, url: '', message: '' };
-        const r = await post(store, '/api/push', a?.deviceToken ? { apns: { token: a.deviceToken, bundle: a.appId, env: a.environment || 'production' } } : { android: { token: g.token, app: g.appId } });
-        if (r.body.ok) store.set('pushToken', a?.deviceToken ? String(a.deviceToken).toLowerCase() : String(g.token));
+        const r = await post(store, '/api/push', a?.deviceToken ? { apns: { token: a.deviceToken, bundle: String(a.appId || '').replace(/^[A-Z0-9]{10}\./, ''), env: a.environment || 'production' } } : { android: { token: g.token, app: String(g.appId || '') } });
+        if (r.body.ok) store.set('push-token', a?.deviceToken ? String(a.deviceToken).toLowerCase() : String(g.token));
         return r.body.ok ? { ok: true, error: '', url: '', message: '' } : { ok: false, error: t.pushFailed, url: '', message: '' };
       } catch (e) { return offline(e); }
     },
     // Notifications off for this phone: the app's server forgets its token (the system permission stays as it was).
     unregisterPush: async (_args, store) => {
       try {
-        const tok = String(store.get('pushToken') || '');
+        const tok = String(store.get('push-token') || '');
         if (tok) await post(store, '/api/push', /^[0-9a-f]{64,200}$/.test(tok) ? { off: true, apns: { token: tok } } : { off: true, android: { token: tok } });
-        store.forget('pushToken');
+        store.forget('push-token');
         return { ok: true, error: '', url: '', message: '' };
       } catch (e) { return offline(e); }
     },
