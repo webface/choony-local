@@ -85,7 +85,8 @@ const manifest = {
   twoStep: !!(rules as any).ui?.signIn,
   signInWith: ((rules as any).auth?.oauth ?? []).filter((x: unknown) => x === "google" || x === "apple"),
   // Where those sign-ins start on the web: Choony's own sign-in service, which ends on this app's /auth/link.
-  signInVia: (rules as any).auth?.relay && (rules as any).auth?.project ? `${String((rules as any).auth.relay).replace(/\/app-mail$/, "/oauth/start")}?project=${encodeURIComponent((rules as any).auth.project)}` : "",
+  // Choony's backend answers on choony.app too: the phone apps are allowed to open that address.
+  signInVia: (rules as any).auth?.relay && (rules as any).auth?.project ? `${String((rules as any).auth.relay).replace(/\/app-mail$/, "/oauth/start").replace(/^https:\/\/proofbox\.webface\.cloud\//, "https://choony.app/")}?project=${encodeURIComponent((rules as any).auth.project)}` : "",
   codes: [...pricesOf((rules as any).ui).values()].some((p) => !p.every),
   tickets: More.ticketsOf((rules as any).ui) ? { checkin: More.ticketsOf((rules as any).ui)!.checkin } : null,
   // Apple Wallet passes: signed by Choony's backend, so only for apps that run on Choony's cloud.

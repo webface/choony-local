@@ -50,5 +50,6 @@
   "pushTurnOff": "Désactiver les notifications",
   "notifications": "Notifications",
   "pushNote": "Rappels et messages de cette app sur ce téléphone.",
-  "pushIsOff": "Les notifications sont désactivées sur ce téléphone."
+  "pushIsOff": "Les notifications sont désactivées sur ce téléphone.",
+  "resendCode": "Renvoyer le code"
 }

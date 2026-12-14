@@ -163,10 +163,11 @@ component App
   state lastKey = ""
   state formError = ""
   state notice = ""
-  state email = ""
-  state name = ""
+  // Kept across leaving the app (to copy the code from Mail) and coming back: the person lands on the code field.
+  state email = "" persist
+  state name = "" persist
   state code = ""
-  state codeSent = false
+  state codeSent = false persist
   state signInError = ""
   // The cover shows at first launch until Get Started or Sign In; remembered on the device.
   state seenCover = false persist
@@ -345,6 +346,9 @@ component App
     name = v
   action editCode(v: string)
     code = v
+    // A pasted or typed code (8 characters, spaces and dashes aside) signs in at once.
+    if v.split(" ").join("").split("-").join("").trim().length == 8 and not pending(signedIn)
+      send signedIn = signIn(email.trim(), name.trim(), v.trim())
   action askCode
     if email.trim() != "" and name.trim() != "" and not pending(codeAsked)
       signInError = ""
@@ -412,6 +416,8 @@ component App
                     autocomplete="one-time-code" testId="signin-code"
                   button press=signIn buttonStyle="filled" disabled=(code.trim() == "" or pending(signedIn)) testId="signin-go"
                     text t("signIn")
+                  button press=askCode disabled=pending(codeAsked) testId="signin-resend"
+                    text t("resendCode")
                   button press=restartSignIn testId="signin-restart"
                     text t("otherEmail")
                 else

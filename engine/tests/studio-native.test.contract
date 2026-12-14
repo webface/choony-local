@@ -8,7 +8,6 @@ test "a member sees their ticket with its code"
   tap "signin-ask"
   clock data
   type "signin-code" "TEST-CODE"
-  tap "signin-go"
   clock data
   clock settle
   tap "tab-r___tickets"
@@ -31,7 +30,6 @@ test "a discount code takes half off a booking"
   tap "signin-ask"
   clock data
   type "signin-code" "TEST-CODE"
-  tap "signin-go"
   clock data
   clock settle
   tap "act-classes.s0.a0.r0"
@@ -49,7 +47,6 @@ test "the owner adds a weekly series and checks someone in at the door"
   tap "signin-ask"
   clock data
   type "signin-code" "TEST-CODE"
-  tap "signin-go"
   clock data
   clock settle
   type "field-classes.s2/classId" "glaze"

@@ -115,7 +115,7 @@ import type { Answer } from './app.contract.d.ts';
 import { makeAnswer } from './choony.ts';
 ${withIap ? "import { unfinishedPurchases, consume } from '@exact/purchases';\n" : ""}${siw.length ? "import { credentials } from '@exact/passkeys';\n" : ""}
 export const API = ${q(api)};
-export const grants = \`net.fetch \${API}\\nsecret.keep session\\nsecret.keep pending\\nfs.read app:/tmp/picked${push ? "\\ndevice.notifications purpose.notifications\\ndevice.push\\nsecret.keep push-token" : ""}${withIap ? "\\nsecret.keep iap" : ""}${siw.includes("apple") ? `\\nauth.apple ${bundleId}` : ""}${siw.includes("google") ? `\\nauth.session https://choony.app\\nauth.callback ${bundleId}:/oauth` : ""}\`;
+export const grants = \`net.fetch \${API}\\nsecret.keep session\\nsecret.keep pending\\nfs.read app:/tmp/picked${push ? "\\ndevice.notifications purpose.notifications\\ndevice.push\\nsecret.keep push-token" : ""}${withIap ? "\\nsecret.keep iap" : ""}${siw.includes("apple") ? `\\nauth.apple ${bundleId}` : ""}${siw.includes("google") ? `\\nauth.session https://choony.app\\nauth.session https://proofbox.webface.cloud\\nauth.callback ${bundleId}:/oauth` : ""}\`;
 const run = makeAnswer(API, ${withIap ? "{ unfinishedPurchases, consume }" : "undefined"}${siw.length ? `, { credentials, bundleId: ${q(bundleId)}, openAuthSession: (u: string, o: any) => openAuthSession(u, o), authCallback: () => authCallback() }` : ""});
 export const answer: Answer = (source, args, store, storage) => run(source, args as any, store, storage) as any;
 `;
@@ -130,7 +130,7 @@ export function testsFor(app) {
   const cover = !!app.rules.assets?.hero;
   const past = cover ? [`  expect tree has "cover-headline"`, `  tap "cover-start"`, `  clock settle`] : [];
   const signIn = ui.signIn ? [`  type "signin-email" "tester@example.test"`, `  type "signin-name" "Tester"`, `  tap "signin-ask"`, `  clock data`,
-    `  type "signin-code" "TEST-CODE"`, `  tap "signin-go"`, `  clock data`, `  clock settle`] : [];
+    `  type "signin-code" "TEST-CODE"`, `  clock data`, `  clock settle`] : [];
   const out = [`// Generated smoke tests. They run against the app's local preview (choony studio), where sign-in`,
     `// accepts any eight-character code; the live server emails a real one.`, ``];
   if (cover) out.push(`test "the cover shows once"`, `  clock data`, `  expect tree has "cover-headline"`, `  expect tree missing "tabs"`, `  tap "cover-start"`, `  clock settle`,
