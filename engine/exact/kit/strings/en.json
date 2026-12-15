@@ -51,5 +51,10 @@
   "notifications": "Notifications",
   "pushNote": "Reminders and messages from this app on this phone.",
   "pushIsOff": "Notifications are off for this phone.",
-  "resendCode": "Send the code again"
+  "resendCode": "Send the code again",
+  "appearance": "Appearance",
+  "lookLight": "Light",
+  "lookDark": "Dark",
+  "lookPhone": "Match phone",
+  "lookNote": "Match phone follows your phone's light and dark setting. Light and Dark stay as you set them."
 }

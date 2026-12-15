@@ -151,6 +151,8 @@ shape Uploaded
   error: string
 
 fn webAddress(): string = "__WEB__"
+// The look the app opens in: the brand's own (light, or dark for a dark brand) until the person picks one.
+fn brandLook(): string = "__LOOK__"
 fn draftOf(ds: Draft[], k: string): string = match first(ds.filter(d => d.key == k)) { case some(d) => d.value, case none => "" }
 fn screensOf(app: AppData, route: string): Screen[] = app.screens.filter(s => s.route == route)
 fn tabShown(app: AppData, route: string): bool = app.screens.length == 0 or app.screens.filter(s => s.route == route and s.visible).length > 0
@@ -171,6 +173,8 @@ component App
   state signInError = ""
   // The cover shows at first launch until Get Started or Sign In; remembered on the device.
   state seenCover = false persist
+  // Light, Dark or Match phone, chosen on the account page and kept on the device; never the phone's pick by default.
+  state appearance = "" persist
   resource app = loadApp(t("lang")) as shape AppData else empty()
   mutation sent as shape Reply refreshes app then afterSend
   mutation codeAsked as shape Reply then afterAsk
@@ -204,6 +208,8 @@ component App
 
   task poll mount
     every(5000, pull)
+  task firstLook mount
+    after(1, applyLook)
   // A notice or a refusal says its piece, then gets out of the way.
   task noticeShown when notice != "" key=notice
     after(4000, clearNotice)
@@ -220,6 +226,14 @@ component App
     formError = ""
   action startApp
     seenCover = true
+  action applyLook
+    if appearance == ""
+      appearance = brandLook()
+      setScheme(brandLook())
+  action pickLook(v: string)
+    appearance = v
+    setScheme(v)
+    haptic("selection")
   action pick(tab: string)
     notice = ""
     formError = ""
@@ -496,6 +510,16 @@ component App
 #PUSH                             input type="checkbox" switch checked=app.me.pushOn disabled=(pending(pushOn) or pending(pushSaved) or pending(pushOff)) change=pushSwitch aria-label=t("notifications") testId="push-switch"
 #PUSH                           footer
 #PUSH                             text t("pushNote")
+                        section
+                          row
+                            text t("appearance") flex=1
+                            select value=(appearance == "" ? brandLook() : appearance) change=pickLook aria-label=t("appearance")
+                              testId="appearance"
+                              option t("lookLight") value="light"
+                              option t("lookDark") value="dark"
+                              option t("lookPhone") value="system"
+                          footer
+                            text t("lookNote")
                         if app.me.owner
                           section
                             button press=manage testId="manage"

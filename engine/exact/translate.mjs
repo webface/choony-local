@@ -86,14 +86,15 @@ export function contractFor(app, web) {
       `            image ${q(`symbol:${ICONS[s.icon] || "list"}`)}`,
       s.key ? `            text t(${q(s.key)})` : `            text ${q(s.title || s.id)}`].join("\n");
   }).join("\n");
-  // The brand: its accent (lighter in dark mode so it keeps its contrast) and, for a dark look, a dark scheme.
+  // The brand: its accent, lighter in dark mode so it keeps its contrast.
   const b = ui.brand || {}, attrs = [];
   if (hex(b.accent)) attrs.push(`accent-color="light-dark(${b.accent}, ${mix(b.accent, "#ffffff", 0.35)})"`);
-  if (b.theme?.base === "dark" || (b.theme?.look === "night" && b.theme?.base !== "light")) attrs.push(`color-scheme="dark"`);
+  // The app opens in the brand's look (dark for a dark brand); the person can change it on the account page.
+  const look = b.theme?.base === "dark" || (b.theme?.look === "night" && b.theme?.base !== "light") ? "dark" : "light";
   const parts = { row: fs.readFileSync(path.join(KIT, "row.part"), "utf8"), fields: fs.readFileSync(path.join(KIT, "fields.part"), "utf8"), submit: fs.readFileSync(path.join(KIT, "submit.part"), "utf8") };
   return expand(fs.readFileSync(path.join(KIT, "app.contract.tmpl"), "utf8"), parts, iapOf(ui).size > 0, siwOf(app).length > 0, pushOf(app))
     .replace("__TITLE__", title.replace(/[\r\n]/g, " ")).replace("__ROUTES__", routes).replace("__TABS__", tabs)
-    .replace("__WEB__", web).replace("__MAIN_ATTRS__", attrs.length ? "\n      " + attrs.join(" ") : "");
+    .replace("__WEB__", web).replace("__LOOK__", look).replace("__MAIN_ATTRS__", attrs.length ? "\n      " + attrs.join(" ") : "");
 }
 
 // Actions sold through the App Store in the native app (a price with "iap": "<product id>").

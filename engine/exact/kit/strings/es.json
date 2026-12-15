@@ -51,5 +51,10 @@
   "notifications": "Notificaciones",
   "pushNote": "Recordatorios y mensajes de esta app en este teléfono.",
   "pushIsOff": "Las notificaciones están desactivadas en este teléfono.",
-  "resendCode": "Enviar el código otra vez"
+  "resendCode": "Enviar el código otra vez",
+  "appearance": "Apariencia",
+  "lookLight": "Claro",
+  "lookDark": "Oscuro",
+  "lookPhone": "Como el teléfono",
+  "lookNote": "«Como el teléfono» sigue el ajuste claro u oscuro de su teléfono. Claro y Oscuro se quedan como los eligió."
 }

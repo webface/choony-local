@@ -63,3 +63,8 @@ test "the owner adds a weekly series and checks someone in at the door"
   clock data
   clock settle
   expect text "notice" == "Checked in: Bob (0893)"
+
+test "the app opens in its brand's look, not the phone's"
+  clock data
+  clock settle
+  expect state appearance == "light"
